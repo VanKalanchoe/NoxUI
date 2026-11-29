@@ -71,7 +71,7 @@ namespace NoxUI
 
         // Associates a .nstyle file path and flags a pending hot-reload request.
         void SetWatchedFile(const std::filesystem::path& path) { m_WatchedPath = path; }
-        void RequestHotReload() { m_PendingReload = true; }
+        void RequestHotReload() { m_PendingReload.store(true, std::memory_order_release); }
 
         // Polls any pending hot reload on the main thread. Returns true if reloaded.
         bool PollHotReload();
@@ -88,10 +88,18 @@ namespace NoxUI
         UIStyleBox Resolve(std::string_view className, std::string_view variant, UIState state) const;
 
     private:
-        std::unordered_map<std::string, UIColor> m_Tokens;
-        std::unordered_map<std::string, UIStyleBox> m_Styles;
+        struct StringHash
+        {
+            using is_transparent = void;
+            size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+            size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+            size_t operator()(const char* s) const noexcept { return std::hash<std::string_view>{}(s); }
+        };
+
+        std::unordered_map<std::string, UIColor, StringHash, std::equal_to<>> m_Tokens;
+        std::unordered_map<std::string, UIStyleBox, StringHash, std::equal_to<>> m_Styles;
         std::filesystem::path m_WatchedPath;
-        bool m_PendingReload = false;
+        std::atomic<bool> m_PendingReload{ false };
         uint64_t m_Version = 0;
     };
 }

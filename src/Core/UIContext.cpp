@@ -69,11 +69,19 @@ namespace NoxUI
     void UIContext::SetRoot(const Ref<UIElement>& root)
     {
         m_ChangedSinceFrame = true; // (input, or a change outside the fingerprint: the next frame is drawn)
-        m_Root = root;
-        m_Overlay = nullptr;
+        SetFocus(nullptr);
+        if (m_Hovered)
+            m_Hovered->SetStateFlag(UIState::Hovered, false);
+        if (m_Captured)
+            m_Captured->SetStateFlag(UIState::Pressed, false);
         m_Hovered = nullptr;
         m_Captured = nullptr;
-        m_Focused = nullptr;
+        m_CaptureButton = -1;
+        m_DragPending = false;
+        m_DragActive = false;
+        m_ActivePayload = {};
+        m_Overlay = nullptr;
+        m_Root = root;
     }
 
     void UIContext::SetOverlay(const Ref<UIElement>& overlay)
@@ -215,6 +223,8 @@ namespace NoxUI
         else
         {
             m_Focused = nullptr;
+            if (prev && m_PlatformCallbacks.StopTextInput)
+                m_PlatformCallbacks.StopTextInput();
         }
     }
 
@@ -362,9 +372,22 @@ namespace NoxUI
             return false;
         }
 
-        SetFocus(hovered.get());
+        UIElement* focusTarget = nullptr;
+        for (UIElement* cur = hovered.get(); cur != nullptr; cur = cur->GetParent())
+        {
+            if (cur->Focusable && cur->IsEnabled())
+            {
+                focusTarget = cur;
+                break;
+            }
+        }
+        SetFocus(focusTarget);
         hovered->SetStateFlag(UIState::Pressed, true);
-        m_Captured = hovered;
+        if (!m_Captured || button == UIMouseButton::Left)
+        {
+            m_Captured = hovered;
+            m_CaptureButton = button;
+        }
         if (button == UIMouseButton::Left)
         {
             m_DragOrigin = pos;
@@ -373,7 +396,7 @@ namespace NoxUI
         }
 
         UIPointerEvent ev{ pos, {}, {}, button, m_Modifiers, false };
-        for (UIElement* cur = hovered.get(); cur != nullptr; cur = cur->GetParent())
+        for (Ref<UIElement> cur = hovered; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
         {
             if (cur->OnPointerDown(ev))
             {
@@ -388,16 +411,21 @@ namespace NoxUI
     bool UIContext::DispatchPointerUp(const UIVec2& pos, int button)
     {
         m_LastMousePos = pos;
-        Ref<UIElement> captured = m_Captured;
-        m_Captured = nullptr;
+        const bool matchesCapture = (m_CaptureButton < 0 || m_CaptureButton == button);
+        Ref<UIElement> captured = matchesCapture ? m_Captured : nullptr;
+        if (matchesCapture)
+        {
+            m_Captured = nullptr;
+            m_CaptureButton = -1;
+        }
 
         bool handled = false;
         if (m_DragActive && button == UIMouseButton::Left)
         {
-            UIElement* target = m_Overlay ? m_Overlay->HitTest(pos) : nullptr;
+            Ref<UIElement> target(m_Overlay ? m_Overlay->HitTest(pos) : nullptr);
             if (!target && m_Root)
-                target = m_Root->HitTest(pos);
-            for (UIElement* cur = target; cur != nullptr; cur = cur->GetParent())
+                target = Ref<UIElement>(m_Root->HitTest(pos));
+            for (Ref<UIElement> cur = target; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
             {
                 if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type))
                 {
@@ -417,7 +445,8 @@ namespace NoxUI
             UpdateSystemCursor(pos);
             return handled;
         }
-        m_DragPending = false;
+        if (button == UIMouseButton::Left)
+            m_DragPending = false;
 
         if (captured)
         {
@@ -438,7 +467,7 @@ namespace NoxUI
             return false;
 
         UIPointerEvent ev{ m_LastMousePos, {}, scrollDelta, 0, m_Modifiers, false };
-        for (UIElement* cur = target.get(); cur != nullptr; cur = cur->GetParent())
+        for (Ref<UIElement> cur = target; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
         {
             if (cur->OnMouseWheel(ev))
                 return true;
@@ -466,7 +495,8 @@ namespace NoxUI
             return true;
         }
 
-        if (keyCode == static_cast<int>(UIKey::Tab) && !(m_Focused && m_Focused->CapturesTab))
+        const bool hasNonShiftMod = (mods & (UIMod::Ctrl | UIMod::Alt | UIMod::Super)) != 0;
+        if (keyCode == static_cast<int>(UIKey::Tab) && !hasNonShiftMod && !(m_Focused && m_Focused->CapturesTab))
         {
             std::vector<UIElement*> focusables;
             auto collect = [&](auto& self, UIElement* node) -> void
@@ -617,6 +647,7 @@ namespace NoxUI
         m_Root->SyncRecursive();
         if (m_Overlay)
             m_Overlay->SyncRecursive();
+        DropDetachedInput();
         ++UIElement::s_FrameSerial; // (what callbacks give is settled for this frame now)
 
         // Hover follows the pointer over what is on screen -- the last frame's layout, as pointer events see it -- before anything
@@ -1132,7 +1163,8 @@ namespace NoxUI
 
         for (auto& toast : m_Toasts)
         {
-            toast.Age += dt;
+            if (toast.Age < 1.0f)
+                toast.Age = std::min(1.0f, toast.Age + dt);
             if (!toast.Bounds.Contains(m_LastMousePos))
                 toast.Remaining -= dt;
         }

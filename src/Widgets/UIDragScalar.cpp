@@ -1,6 +1,7 @@
 #include "NoxUI/Widgets/UIDragScalar.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -43,7 +44,15 @@ namespace NoxUI
 
     std::string UIDragScalar::DisplayText() const
     {
-        std::string text = std::vformat(Format, std::make_format_args(Value));
+        std::string text;
+        try
+        {
+            text = std::vformat(Format, std::make_format_args(Value));
+        }
+        catch (const std::format_error&)
+        {
+            text = std::format("{:.3f}", Value);
+        }
         if (TrimZeros)
         {
             const size_t dot = text.find('.');
@@ -112,9 +121,13 @@ namespace NoxUI
         if (!apply || m_EditText.empty())
             return;
 
-        char* endPtr = nullptr;
-        const float parsed = std::strtof(m_EditText.c_str(), &endPtr);
-        if (endPtr != m_EditText.c_str() && std::isfinite(parsed))
+        float parsed = 0.0f;
+        const char* begin = m_EditText.data();
+        const char* end = begin + m_EditText.size();
+        while (begin < end && (*begin == ' ' || *begin == '\t'))
+            ++begin;
+        const auto [ptr, ec] = std::from_chars(begin, end, parsed);
+        if (ec == std::errc{} && ptr != begin && std::isfinite(parsed))
         {
             SetValue(parsed);
             if (OnCommitted)
@@ -549,7 +562,8 @@ namespace NoxUI
     void UIDragScalar::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
+        const bool caretVisible = m_Editing && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
         h(Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, DefaultValue, ResetOnPrefixClick, Format, TrimZeros);
-        h(m_HoverPrefix, m_Pressed, m_Scrubbing, m_PressX, m_ScrubValue, m_Editing, m_SelectAll, m_EditText, m_Cursor, m_BlinkTimer);
+        h(m_HoverPrefix, m_Pressed, m_Scrubbing, m_PressX, m_ScrubValue, m_Editing, m_SelectAll, m_EditText, m_Cursor, caretVisible);
     }
 }

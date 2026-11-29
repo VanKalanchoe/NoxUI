@@ -207,7 +207,10 @@ namespace NoxUI::Detail
         case SDL_EVENT_MOUSE_BUTTON_UP:
             return ctx.OnPointerUp({ e.button.x, e.button.y }, static_cast<int>(e.button.button));
         case SDL_EVENT_MOUSE_WHEEL:
-            return ctx.OnScroll({ e.wheel.x, e.wheel.y });
+        {
+            const float sign = (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) ? -1.0f : 1.0f;
+            return ctx.OnScroll({ e.wheel.x * sign, e.wheel.y * sign });
+        }
         case SDL_EVENT_KEY_DOWN:
         {
             const UIKey key = TranslateSDLScancode(e.key.scancode);
@@ -371,8 +374,11 @@ inline void NoxUI_ImplSDL3_Shutdown()
             c = nullptr;
         }
     }
+    if (st.MainWindow)
+        SDL_StopTextInput(st.MainWindow);
     st.MainWindow = nullptr;
     st.MainWindowID = 0;
+    st.LastCursor = NoxUI::UICursorShape::Default;
     st.Initialized = false;
 }
 

@@ -204,6 +204,7 @@ namespace NoxUI
 
         Ref<UIElement> m_Hovered;
         Ref<UIElement> m_Captured;
+        int m_CaptureButton = -1;
         Ref<UIElement> m_Focused;
 
         UIVec2 m_LastMousePos{ 0.0f, 0.0f };

@@ -107,7 +107,12 @@ namespace NoxUI
 
     bool UIKeyChord::TypesText() const
     {
-        return !Ctrl && !Alt && !(Key >= UIKey::F1 && Key <= UIKey::F12);
+        if (Ctrl || Alt)
+            return false;
+        const bool isLetter = (Key >= UIKey::A && Key <= UIKey::Z);
+        const bool isDigit = (Key >= UIKey::D0 && Key <= UIKey::D9);
+        const bool isPunct = (Key >= UIKey::Minus && Key <= UIKey::Slash);
+        return isLetter || isDigit || isPunct || Key == UIKey::Space;
     }
 
     const UICommand* UICommandList::FindForKey(const UIKeyChord& chord, const std::function<bool(const UICommand&)>& allowed) const
@@ -139,6 +144,9 @@ namespace NoxUI
             for (UICommand& other : m_Commands)
             {
                 if (&other == command)
+                    continue;
+                // Only evict bindings in the same scope (or global scope 0).
+                if (command->Scope != 0 && other.Scope != 0 && command->Scope != other.Scope)
                     continue;
                 if (other.Key == chord) { other.Key = {}; taken = other.Id; }
                 if (other.AltKey == chord) { other.AltKey = {}; taken = other.Id; }

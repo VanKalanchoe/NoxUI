@@ -281,6 +281,7 @@ namespace NoxUI
     void UITextInput::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Text, Placeholder, ReadOnly, m_Cursor, m_SelectAll, m_WasFocusedOnPress, m_BlinkTimer, m_LastClickTicks);
+        const bool caretVisible = HasState(GetState(), UIState::Focused) && !ReadOnly && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
+        h(Text, Placeholder, ReadOnly, m_Cursor, m_SelectAll, m_WasFocusedOnPress, caretVisible, m_LastClickTicks);
     }
 }

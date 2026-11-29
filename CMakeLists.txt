@@ -205,4 +205,7 @@ if(NOXUI_BUILD_TESTS)
     add_executable(UIFrameReplay tests/UIFrameReplay.cpp)
     target_link_libraries(UIFrameReplay PRIVATE NoxUI::Core)
     target_compile_definitions(UIFrameReplay PRIVATE NOXUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+
+    add_executable(NoxUITests tests/NoxUITests.cpp)
+    target_link_libraries(NoxUITests PRIVATE NoxUI::Core)
 endif()

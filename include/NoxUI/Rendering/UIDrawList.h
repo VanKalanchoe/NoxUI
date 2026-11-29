@@ -170,7 +170,7 @@ namespace NoxUI
         }
 
     private:
-        void Touch() { m_Revision = ++s_RevisionCounter; }
+        void Touch() { m_Revision = s_RevisionCounter.fetch_add(1, std::memory_order_relaxed) + 1; }
         uint32_t CurrentClipIndex() const { return m_ClipStack.empty() ? 0u : m_ClipStack.back(); }
         // One glyph from the glyph cache at the pen (snapped to the pixel grid); false: draw it from the distance field.
         bool DrawCachedGlyph(UIGlyphCache& cache, const UIFont& font, float fontSizePx, uint32_t codepoint, double penX, double baselineY,
@@ -182,6 +182,6 @@ namespace NoxUI
         glm::vec2 m_ViewportSize{ 1.0f, 1.0f };
         uint64_t m_Revision = 0;
         bool m_FingerprintOnly = false;
-        inline static uint64_t s_RevisionCounter = 0;
+        inline static std::atomic<uint64_t> s_RevisionCounter{ 0 };
     };
 }

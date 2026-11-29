@@ -1390,7 +1390,10 @@ namespace NoxUI
                     }
 
                     if (leaf->TabPanel->GetTabCount() == 0)
+                    {
+                        m_DockHost->RemoveChild(leaf->TabPanel);
                         return nullptr;
+                    }
 
                     if (HasFlag(leaf->Flags, UIDockNodeFlags::NoTabBar))
                     {

@@ -23,7 +23,7 @@ namespace NoxUI
             if (hex.size() != 6 && hex.size() != 8)
                 return false;
 
-            auto byteAt = [&](size_t idx) -> uint8_t
+            auto byteAt = [&](size_t idx, uint8_t& outByte) -> bool
             {
                 auto hexVal = [](char c) -> int
                 {
@@ -34,14 +34,21 @@ namespace NoxUI
                 };
                 int hi = hexVal(hex[idx]);
                 int lo = hexVal(hex[idx + 1]);
-                if (hi < 0 || lo < 0) return 0;
-                return static_cast<uint8_t>((hi << 4) | lo);
+                if (hi < 0 || lo < 0) return false;
+                outByte = static_cast<uint8_t>((hi << 4) | lo);
+                return true;
             };
 
-            out.r = static_cast<float>(byteAt(0)) / 255.0f;
-            out.g = static_cast<float>(byteAt(2)) / 255.0f;
-            out.b = static_cast<float>(byteAt(4)) / 255.0f;
-            out.a = (hex.size() == 8) ? static_cast<float>(byteAt(6)) / 255.0f : 1.0f;
+            uint8_t r = 0, g = 0, b = 0, a = 255;
+            if (!byteAt(0, r) || !byteAt(2, g) || !byteAt(4, b))
+                return false;
+            if (hex.size() == 8 && !byteAt(6, a))
+                return false;
+
+            out.r = static_cast<float>(r) / 255.0f;
+            out.g = static_cast<float>(g) / 255.0f;
+            out.b = static_cast<float>(b) / 255.0f;
+            out.a = static_cast<float>(a) / 255.0f;
             return true;
         }
 
@@ -539,7 +546,6 @@ namespace NoxUI
 
     bool UITheme::LoadFromFile(const std::filesystem::path& path)
     {
-        ++m_Version; // (even a failed load may have changed some styles before it stopped)
         std::ifstream stream(path);
         if (!stream.is_open())
         {
@@ -558,10 +564,15 @@ namespace NoxUI
                 return false;
             }
 
+            // Stage into a temporary theme so parse failures never leave m_Tokens/m_Styles half-mutated.
+            UITheme staged;
+            staged.m_Tokens = m_Tokens;
+            staged.m_Styles = m_Styles;
+
             if (const YAML::Node tokens = root["tokens"]; tokens && tokens.IsMap())
             {
                 for (const auto& kv : tokens)
-                    SetToken(kv.first.as<std::string>(), ReadColorNode(kv.second, *this, UIColor(1.0f)));
+                    staged.SetToken(kv.first.as<std::string>(), ReadColorNode(kv.second, staged, UIColor(1.0f)));
             }
 
             if (const YAML::Node styles = root["styles"]; styles && styles.IsMap())
@@ -573,30 +584,33 @@ namespace NoxUI
                     if (const size_t colonPos = key.find(':'); colonPos != std::string::npos)
                     {
                         const std::string baseKey = key.substr(0, colonPos);
-                        if (m_Styles.contains(baseKey))
-                            box = m_Styles[baseKey];
-                        else if (const size_t dotPos = baseKey.find('.'); dotPos != std::string::npos && m_Styles.contains(baseKey.substr(0, dotPos)))
-                            box = m_Styles[baseKey.substr(0, dotPos)];
-                        else if (m_Styles.contains(key))
-                            box = m_Styles[key];
+                        if (staged.m_Styles.contains(baseKey))
+                            box = staged.m_Styles[baseKey];
+                        else if (const size_t dotPos = baseKey.find('.'); dotPos != std::string::npos && staged.m_Styles.contains(baseKey.substr(0, dotPos)))
+                            box = staged.m_Styles[baseKey.substr(0, dotPos)];
+                        else if (staged.m_Styles.contains(key))
+                            box = staged.m_Styles[key];
                     }
                     else if (const size_t dotPos = key.find('.'); dotPos != std::string::npos)
                     {
                         const std::string baseKey = key.substr(0, dotPos);
-                        if (m_Styles.contains(baseKey))
-                            box = m_Styles[baseKey];
-                        else if (m_Styles.contains(key))
-                            box = m_Styles[key];
+                        if (staged.m_Styles.contains(baseKey))
+                            box = staged.m_Styles[baseKey];
+                        else if (staged.m_Styles.contains(key))
+                            box = staged.m_Styles[key];
                     }
-                    else if (m_Styles.contains(key))
+                    else if (staged.m_Styles.contains(key))
                     {
-                        box = m_Styles[key];
+                        box = staged.m_Styles[key];
                     }
-                    ApplyStyleNode(kv.second, *this, box);
-                    m_Styles[key] = box;
+                    ApplyStyleNode(kv.second, staged, box);
+                    staged.m_Styles[key] = box;
                 }
             }
 
+            m_Tokens = std::move(staged.m_Tokens);
+            m_Styles = std::move(staged.m_Styles);
+            ++m_Version;
             m_WatchedPath = path;
             LogMessage(LogLevel::Info, "UITheme: Loaded '" + path.string() + "'");
             return true;
@@ -610,9 +624,8 @@ namespace NoxUI
 
     bool UITheme::PollHotReload()
     {
-        if (!m_PendingReload || m_WatchedPath.empty())
+        if (!m_PendingReload.exchange(false, std::memory_order_acq_rel) || m_WatchedPath.empty())
             return false;
-        m_PendingReload = false;
         return LoadFromFile(m_WatchedPath);
     }
 
@@ -624,7 +637,7 @@ namespace NoxUI
 
     UIColor UITheme::GetToken(std::string_view name, const UIColor& fallback) const
     {
-        if (auto it = m_Tokens.find(std::string(name)); it != m_Tokens.end())
+        if (auto it = m_Tokens.find(name); it != m_Tokens.end())
             return it->second;
         return fallback;
     }
@@ -639,28 +652,48 @@ namespace NoxUI
     {
         UIStyleBox result{};
 
-        auto applyIfFound = [&](const std::string& key)
+        auto applyIfFound = [&](std::string_view key) -> bool
         {
             if (auto it = m_Styles.find(key); it != m_Styles.end())
+            {
                 result = it->second;
+                return true;
+            }
+            return false;
         };
 
-        const std::string cls(className);
-        applyIfFound(cls);
+        applyIfFound(className);
 
-        std::string base = cls;
+        std::string base(className);
+        bool hasVariantStyle = false;
         if (!variant.empty())
         {
             base += ".";
             base += variant;
-            applyIfFound(base);
+            hasVariantStyle = applyIfFound(base);
         }
 
+        std::string scratch;
         auto applyStateSuffix = [&](std::string_view suffix)
         {
-            applyIfFound(cls + std::string(suffix));
-            if (!variant.empty())
-                applyIfFound(base + std::string(suffix));
+            if (!variant.empty() && hasVariantStyle)
+            {
+                scratch.assign(base);
+                scratch.append(suffix);
+                applyIfFound(scratch);
+            }
+            else
+            {
+                scratch.assign(className);
+                scratch.append(suffix);
+                applyIfFound(scratch);
+                if (!variant.empty())
+                {
+                    scratch.assign(base);
+                    scratch.append(suffix);
+                    applyIfFound(scratch);
+                }
+            }
         };
 
         const UIThickness basePadding = result.Padding;

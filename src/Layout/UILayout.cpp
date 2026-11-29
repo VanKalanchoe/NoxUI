@@ -251,7 +251,8 @@ namespace NoxUI
             const uint32_t row = idx / cols;
             if (row >= rowHeights.size())
                 rowHeights.resize(row + 1, 0.0f);
-            rowHeights[row] = std::max(rowHeights[row], child->HeightForWidth(cellW));
+            const float cw = std::max(0.0f, cellW - child->Margin.Horizontal());
+            rowHeights[row] = std::max(rowHeights[row], child->HeightForWidth(cw) + child->Margin.Vertical());
             ++idx;
         }
         const float totalH = std::accumulate(rowHeights.begin(), rowHeights.end(), 0.0f)
@@ -342,8 +343,7 @@ namespace NoxUI
                 w *= scale;
         }
 
-        // Recompute row heights using actual column widths when responsive
-        if (MinColumnWidth > 0.0f)
+        // Recompute row heights using actual column widths so wrapping children fit properly.
         {
             std::fill(rowHeights.begin(), rowHeights.end(), 0.0f);
             idx = 0;
@@ -353,7 +353,8 @@ namespace NoxUI
                     continue;
                 const uint32_t col = idx % cols;
                 const uint32_t row = idx / cols;
-                rowHeights[row] = std::max(rowHeights[row], child->HeightForWidth(colWidths[col]));
+                const float cw = std::max(0.0f, colWidths[col] - child->Margin.Horizontal());
+                rowHeights[row] = std::max(rowHeights[row], child->HeightForWidth(cw) + child->Margin.Vertical());
                 ++idx;
             }
         }

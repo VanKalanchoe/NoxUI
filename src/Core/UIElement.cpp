@@ -88,6 +88,8 @@ namespace NoxUI
         if (!Visible)
         {
             m_DesiredSize = { 0.0f, 0.0f };
+            m_MeasureValid = false;
+            m_HeightForWidthCacheKey = 0;
             return m_DesiredSize;
         }
 
@@ -422,13 +424,21 @@ namespace NoxUI
         const size_t depth = s_Depth;
         s_Snapshots[depth].assign(m_Children.begin(), m_Children.end());
         ++s_Depth;
+        struct DepthGuard
+        {
+            std::vector<std::vector<Ref<UIElement>>>& Snapshots;
+            size_t& Depth;
+            ~DepthGuard()
+            {
+                --Depth;
+                Snapshots[Depth].clear();
+            }
+        } guard{ s_Snapshots, s_Depth };
         for (size_t i = 0; i < s_Snapshots[depth].size(); ++i) // (indexed each time: a deeper level may grow s_Snapshots)
         {
             const Ref<UIElement> child = s_Snapshots[depth][i];
             child->SyncRecursive();
         }
-        --s_Depth;
-        s_Snapshots[s_Depth].clear();
     }
 
     void UIElement::ClearSyncsRecursive()
@@ -745,10 +755,14 @@ namespace NoxUI
             return m_Bounds.Contains(pos) ? this : nullptr;
 
         // Reverse order: last painted child is visually on top.
-        for (auto it = m_Children.rbegin(); it != m_Children.rend(); ++it)
+        const bool insideChildClip = !ClipChildren || GetChildClipRect().Contains(pos);
+        if (insideChildClip)
         {
-            if (UIElement* hit = (*it)->HitTest(pos))
-                return hit;
+            for (auto it = m_Children.rbegin(); it != m_Children.rend(); ++it)
+            {
+                if (UIElement* hit = (*it)->HitTest(pos))
+                    return hit;
+            }
         }
 
         if (HitTestMode == UIHitTestMode::Self && m_Bounds.Contains(pos))

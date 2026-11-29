@@ -87,8 +87,8 @@ namespace NoxUI
             if (!child->Visible)
                 continue;
             const UIVec2 cs = child->Measure();
-            maxW = std::max(maxW, cs.x + child->Margin.Horizontal());
-            totalH += cs.y + child->Margin.Vertical();
+            maxW = std::max(maxW, cs.x);
+            totalH += cs.y;
             ++visibleCount;
         }
         if (visibleCount > 1)
@@ -173,12 +173,13 @@ namespace NoxUI
 
                 const float cw = std::max(0.0f, availW - child->Margin.Horizontal());
                 const float ch = child->HeightForWidth(cw);
+                const float slotH = ch + child->Margin.Vertical();
                 const UIRect slot{
-                    { contentRect.Min.x + child->Margin.Left, cursorY + child->Margin.Top },
-                    { contentRect.Min.x + availW - child->Margin.Right, cursorY + child->Margin.Top + ch }
+                    { contentRect.Min.x, cursorY },
+                    { contentRect.Min.x + availW, cursorY + slotH }
                 };
                 child->Arrange(slot);
-                cursorY += ch + child->Margin.Vertical() + ChildSpacing;
+                cursorY += slotH + ChildSpacing;
             }
         };
 

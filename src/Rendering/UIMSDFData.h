@@ -40,13 +40,12 @@ namespace NoxUI
             PairAdvances.assign(1, 0.0);
             for (uint32_t first = 0; first < 256; ++first)
             {
-                if (!FontGeometry.getGlyph(static_cast<char>(first))) // (getAdvance fails for every pair of this row)
+                if (!FontGeometry.getGlyph(first)) // (getAdvance fails for every pair of this row)
                     continue;
                 for (uint32_t second = 0; second < 256; ++second)
                 {
-                    const char c1 = static_cast<char>(first), c2 = static_cast<char>(second);
                     double advance = 0.0;
-                    if (!FontGeometry.getAdvance(advance, c1, c2)) // (as text drawing calls it: chars to codepoints)
+                    if (!FontGeometry.getAdvance(advance, first, second))
                         continue;
                     auto found = std::find(PairAdvances.begin() + 1, PairAdvances.end(), advance);
                     if (found == PairAdvances.end())

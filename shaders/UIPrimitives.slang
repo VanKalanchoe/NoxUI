@@ -180,7 +180,7 @@ float sdRoundedBox(float2 p, float2 halfSize, float4 radii)
 {
     float2 r = (p.x > 0.0) ? float2(radii.y, radii.z) : float2(radii.x, radii.w);
     float radius = (p.y > 0.0) ? r.y : r.x;
-    radius = min(radius, min(halfSize.x, halfSize.y));
+    radius = max(0.0, min(radius, min(halfSize.x, halfSize.y)));
     float2 q = abs(p) - halfSize + radius;
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
 }

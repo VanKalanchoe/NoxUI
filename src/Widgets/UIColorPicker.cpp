@@ -567,10 +567,10 @@ namespace NoxUI
         const UIColor markerFill{ 1.0f, 1.0f, 1.0f, 1.0f };
         const UIColor markerEdge{ 0.04f, 0.05f, 0.07f, 1.0f };
 
-        // 1. The saturation (left to right) / value (top to bottom) square, in small gradient tiles (each exact HSV at its
-        //    corners: a single gradient from the hue to black would not follow the value's curve).
+        // 1. The saturation (left to right) / value (top to bottom) square.
+        //    HsvToRgb(h, s, v) is linear in v for fixed h, s, so 1 row of vertical gradients per column is exact.
         constexpr int kColumns = 32;
-        constexpr int kRows = 10;
+        constexpr int kRows = 1;
         const float tileW = r.SV.Width() / static_cast<float>(kColumns);
         const float tileH = r.SV.Height() / static_cast<float>(kRows);
         drawList.PushClipRect(r.SV.Min, r.SV.Max, glm::vec4(3.0f));

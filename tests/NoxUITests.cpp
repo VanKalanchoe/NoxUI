@@ -1,0 +1,333 @@
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+#include <NoxUI/NoxUI.h>
+
+using namespace NoxUI;
+
+namespace
+{
+    int g_Failures = 0;
+
+    void Check(bool cond, const char* expr, int line)
+    {
+        if (!cond)
+        {
+            std::fprintf(stderr, "[FAIL] line %d: %s\n", line, expr);
+            ++g_Failures;
+        }
+    }
+
+    bool Near(float a, float b, float eps = 0.01f)
+    {
+        return std::abs(a - b) <= eps;
+    }
+
+#define CHECK(expr) Check((expr), #expr, __LINE__)
+
+    class WrapTestBox : public UIElement
+    {
+    public:
+        NOXUI_STATE_HASH(WrapTestBox)
+        float ComputeHeightForWidth(float width) override
+        {
+            return width < 100.0f ? 80.0f : 30.0f;
+        }
+        UIVec2 ComputeDesiredSize() override { return { 120.0f, 30.0f }; }
+    };
+
+    void WrapTestBox::HashState(UIStateHasher& h) const
+    {
+        UIElement::HashState(h);
+    }
+
+    void TestRefAndWeakRef()
+    {
+        // Reassigning parent ref to its own child must not UAF.
+        auto parent = CreateRef<UIElement>();
+        auto child = CreateRef<UIButton>("Child");
+        child->Name = "SurvivingChild";
+        parent->AddChild(child);
+
+        WeakRef<UIElement> weakParent(parent);
+        WeakRef<UIButton> weakChild(child);
+        child = nullptr; // parent is now the sole owner of child
+
+        CHECK(!weakParent.Expired());
+        CHECK(!weakChild.Expired());
+
+        parent = parent->GetChildren()[0]; // triggers parent destruction while retaining child
+        CHECK(weakParent.Expired());
+        CHECK(weakParent.Lock() == nullptr);
+        CHECK(!weakChild.Expired());
+
+        auto lockedChild = weakChild.Lock();
+        CHECK(lockedChild != nullptr);
+        CHECK(lockedChild->Name == "SurvivingChild");
+
+        // Safe RefCast
+        Ref<UIElement> base = lockedChild;
+        CHECK(RefCast<UIButton>(base) != nullptr);
+        CHECK(RefCast<UILabel>(base) == nullptr);
+
+        parent = nullptr;
+        lockedChild = nullptr;
+        base = nullptr;
+        CHECK(weakChild.Expired());
+        CHECK(weakChild.Lock() == nullptr);
+    }
+
+    void TestStateHasherEmptyView()
+    {
+        UIStateHasher h;
+        h.Add(std::string_view{});
+        h.Bytes(nullptr, 0);
+        CHECK(h.Value() != 0);
+    }
+
+    void TestVisibleToggleMeasureCache()
+    {
+        UIContext ctx;
+        auto theme = UITheme::CreateDefault();
+        ctx.SetTheme(theme);
+
+        // UIElement::ComputeDesiredSize calls Measure() on all children (including hidden ones),
+        // exercising the Visible true -> false -> true measure cache path.
+        auto root = CreateRef<UIElement>();
+        auto box = CreateRef<UIElement>();
+        box->WidthMode = UISizeMode::Fixed;
+        box->HeightMode = UISizeMode::Fixed;
+        box->FixedSize = { 100.0f, 40.0f };
+        box->VAlign = UIAlignment::Start;
+        root->AddChild(box);
+        ctx.SetRoot(root);
+
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
+        CHECK(Near(box->GetDesiredSize().y, 40.0f));
+
+        // Hide -> update -> show -> update: must NOT stay {0, 0}.
+        box->Visible = false;
+        ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
+        CHECK(Near(box->GetDesiredSize().y, 0.0f));
+
+        box->Visible = true;
+        ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
+        CHECK(Near(box->GetDesiredSize().y, 40.0f));
+        CHECK(Near(box->GetBounds().Height(), 40.0f));
+    }
+
+    void TestStackBoxAndScrollViewMargins()
+    {
+        // StackBox vertical margin must not be double-counted.
+        auto stack = CreateRef<UIStackBox>(UIOrientation::Vertical, 0.0f);
+        stack->Padding = UIThickness::All(0.0f);
+
+        auto item = CreateRef<UIElement>();
+        item->WidthMode = UISizeMode::Fixed;
+        item->HeightMode = UISizeMode::Fixed;
+        item->FixedSize = { 100.0f, 40.0f };
+        item->Margin = UIThickness::All(10.0f);
+        stack->AddChild(item);
+
+        UIElement::BeginLayoutPass();
+        const UIVec2 desired = stack->Measure();
+        CHECK(Near(desired.x, 120.0f));
+        CHECK(Near(desired.y, 60.0f));
+        CHECK(Near(stack->HeightForWidth(200.0f), 60.0f));
+
+        stack->Arrange({ { 0.0f, 0.0f }, { 200.0f, 200.0f } });
+        UIElement::EndLayoutPass();
+        CHECK(Near(item->GetBounds().Min.y, 10.0f));
+        CHECK(Near(item->GetBounds().Height(), 40.0f));
+
+        // UIScrollView must not double-count or double-inset Margin.
+        auto scroll = CreateRef<UIScrollView>();
+        scroll->Padding = UIThickness::All(0.0f);
+        auto child = CreateRef<UIElement>();
+        child->WidthMode = UISizeMode::Fixed;
+        child->HeightMode = UISizeMode::Fixed;
+        child->FixedSize = { 100.0f, 50.0f };
+        child->Margin = UIThickness::All(10.0f);
+        scroll->AddChild(child);
+
+        UIElement::BeginLayoutPass();
+        const UIVec2 scrollDesired = scroll->Measure();
+        CHECK(Near(scrollDesired.x, 120.0f));
+        CHECK(Near(scrollDesired.y, 70.0f));
+        scroll->Arrange({ { 0.0f, 0.0f }, { 200.0f, 200.0f } });
+        UIElement::EndLayoutPass();
+
+        CHECK(Near(child->GetBounds().Min.x, 10.0f));
+        CHECK(Near(child->GetBounds().Min.y, 10.0f));
+        CHECK(Near(child->GetBounds().Height(), 50.0f));
+    }
+
+    void TestGridBoxFixedColumnsHeightForWidth()
+    {
+        auto grid = CreateRef<UIGridBox>(2, 0.0f, 0.0f);
+        grid->Padding = UIThickness::All(0.0f);
+        grid->MinColumnWidth = 0.0f; // fixed 2 columns
+
+        auto a = CreateRef<WrapTestBox>();
+        auto b = CreateRef<WrapTestBox>();
+        a->Margin = UIThickness::All(5.0f);
+        grid->AddChild(a);
+        grid->AddChild(b);
+
+        UIElement::BeginLayoutPass();
+        grid->Measure();
+        // Total width 160 -> 80 per column (< 100) -> WrapTestBox wants height 80;
+        // 'a' has 5px margin -> row height 90, 'b' has 0 margin and VAlign=Stretch -> height 90.
+        grid->Arrange({ { 0.0f, 0.0f }, { 160.0f, 200.0f } });
+        UIElement::EndLayoutPass();
+
+        CHECK(Near(a->GetBounds().Height(), 80.0f));
+        CHECK(Near(b->GetBounds().Height(), 90.0f));
+    }
+
+    void TestFocusAndInputBehavior()
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+
+        int startCount = 0;
+        int stopCount = 0;
+        UIPlatformCallbacks cb{};
+        cb.StartTextInput = [&]() { ++startCount; };
+        cb.StopTextInput = [&]() { ++stopCount; };
+        ctx.SetPlatformCallbacks(cb);
+
+        auto root = CreateRef<UIStackBox>(UIOrientation::Vertical, 0.0f);
+        auto focusParent = CreateRef<UIElement>();
+        focusParent->Focusable = true;
+        focusParent->WidthMode = UISizeMode::Fixed;
+        focusParent->HeightMode = UISizeMode::Fixed;
+        focusParent->FixedSize = { 120.0f, 40.0f };
+
+        auto innerChild = CreateRef<UIElement>();
+        innerChild->Focusable = false;
+        innerChild->HitTestMode = UIHitTestMode::Self;
+        innerChild->WidthMode = UISizeMode::Fixed;
+        innerChild->HeightMode = UISizeMode::Fixed;
+        innerChild->FixedSize = { 100.0f, 30.0f };
+        focusParent->AddChild(innerChild);
+        root->AddChild(focusParent);
+
+        ctx.SetRoot(root);
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
+
+        // Clicking non-focusable child should focus its focusable parent.
+        const UIVec2 clickPos = innerChild->GetBounds().Center();
+        ctx.OnPointerMove(clickPos);
+        ctx.OnPointerDown(clickPos, UIMouseButton::Left);
+        CHECK(ctx.GetFocused() == focusParent.get());
+        CHECK(startCount == 1);
+
+        // Ctrl+Tab must NOT be hijacked for focus cycling.
+        const bool ctrlTabHandled = ctx.OnKeyDown(UIKey::Tab, UIMod::Ctrl, false);
+        CHECK(!ctrlTabHandled);
+
+        // Clearing focus must invoke StopTextInput.
+        ctx.SetFocus(nullptr);
+        CHECK(stopCount == 1);
+    }
+
+    void TestTextInputBlinkIdleHash()
+    {
+        auto theme = UITheme::CreateDefault();
+        auto input = CreateRef<UITextInput>();
+        input->SetStateFlag(UIState::Focused, true);
+        input->UpdateStylesRecursive(*theme, 1.0f); // settle style transition
+
+        UIStateHasher h1, h2;
+        input->HashState(h1);
+        input->UpdateStylesRecursive(*theme, 0.016f);
+        input->HashState(h2);
+        CHECK(h1.Value() == h2.Value()); // same blink phase -> identical hash!
+    }
+
+    void TestThemeFixes()
+    {
+        auto theme = UITheme::CreateDefault();
+
+        // Variant style must not be clobbered by base :hover when variant has no :hover.
+        UIStyleBox danger{};
+        danger.FillColor = { 0.8f, 0.1f, 0.1f, 1.0f };
+        theme->SetStyle("Button.danger", danger);
+        const UIStyleBox resolved = theme->Resolve("Button", "danger", UIState::Hovered);
+        CHECK(Near(resolved.FillColor.r, 0.8f));
+
+        // Atomic LoadFromFile: invalid YAML must not corrupt existing tokens.
+        theme->SetToken("CustomToken", { 0.25f, 0.5f, 0.75f, 1.0f });
+        const auto tmpPath = std::filesystem::temp_directory_path() / "noxui_bad_theme_test.nstyle";
+        {
+            std::ofstream out(tmpPath);
+            out << "tokens:\n  CustomToken: \"#ZZZZZZ\"\nstyles:\n  [broken yaml\n";
+        }
+        CHECK(!theme->LoadFromFile(tmpPath));
+        std::filesystem::remove(tmpPath);
+        const UIColor afterFail = theme->GetToken("CustomToken");
+        CHECK(Near(afterFail.r, 0.25f) && Near(afterFail.g, 0.5f) && Near(afterFail.b, 0.75f));
+    }
+
+    void TestCommandListFixes()
+    {
+        CHECK(!UIKeyChord{ UIKey::Escape }.TypesText());
+        CHECK(!UIKeyChord{ UIKey::Tab }.TypesText());
+        CHECK(!UIKeyChord{ UIKey::Return }.TypesText());
+        CHECK(!UIKeyChord{ UIKey::Delete }.TypesText());
+        CHECK(UIKeyChord{ UIKey::A }.TypesText());
+        CHECK(UIKeyChord{ UIKey::Space }.TypesText());
+
+        UICommandList cmds;
+        cmds.Add({ .Id = "view.focus", .Label = "Focus", .Scope = 1, .DefaultKey = { UIKey::F } });
+        cmds.Add({ .Id = "tree.find", .Label = "Find", .Scope = 2, .DefaultKey = { UIKey::G } });
+
+        // Binding F in scope 2 must NOT evict F in scope 1.
+        const std::string evicted = cmds.Bind("tree.find", { UIKey::F });
+        CHECK(evicted.empty());
+        CHECK(cmds.Find("view.focus")->Key.Key == UIKey::F);
+        CHECK(cmds.Find("tree.find")->Key.Key == UIKey::F);
+    }
+
+    void TestDragScalarBadFormat()
+    {
+        auto theme = UITheme::CreateDefault();
+        auto drag = CreateRef<UIDragScalar>(3.14f);
+        drag->Format = "{invalid_format";
+        drag->UpdateStylesRecursive(*theme, 1.0f);
+        drag->Measure();
+        drag->Arrange({ { 0.0f, 0.0f }, { 120.0f, 28.0f } });
+        UIDrawList dl;
+        dl.Clear({ 200.0f, 100.0f });
+        drag->PaintRecursive(dl, *theme);
+        CHECK(!dl.GetPrimitives().empty());
+    }
+}
+
+int main()
+{
+    TestRefAndWeakRef();
+    TestStateHasherEmptyView();
+    TestVisibleToggleMeasureCache();
+    TestStackBoxAndScrollViewMargins();
+    TestGridBoxFixedColumnsHeightForWidth();
+    TestFocusAndInputBehavior();
+    TestTextInputBlinkIdleHash();
+    TestThemeFixes();
+    TestCommandListFixes();
+    TestDragScalarBadFormat();
+
+    if (g_Failures == 0)
+    {
+        std::printf("[NoxUITests] All unit tests passed.\n");
+        return 0;
+    }
+    std::fprintf(stderr, "[NoxUITests] %d test(s) failed.\n", g_Failures);
+    return 1;
+}

@@ -58,12 +58,13 @@ namespace NoxUI
                 size -= 8;
             }
             uint64_t tail = 0;
-            std::memcpy(&tail, p, size);
+            if (size > 0)
+                std::memcpy(&tail, p, size);
             Mix(tail ^ (static_cast<uint64_t>(size) << 56));
         }
 
         template <typename T>
-            requires(std::is_arithmetic_v<T> || std::is_enum_v<T>)
+            requires((std::is_arithmetic_v<T> || std::is_enum_v<T>) && sizeof(T) <= sizeof(uint64_t))
         void Add(T value)
         {
             uint64_t word = 0;

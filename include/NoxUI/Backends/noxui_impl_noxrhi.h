@@ -147,6 +147,16 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 #endif
 }
 
+Texture2D loadUITexture(UIPushConstants pc, uint textureIndex)
+{
+    uint slot = pc.imageHeapIndexOffset + textureIndex;
+#ifdef NOX_VULKAN
+    return Texture2D.Handle(uint2(slot, 0));
+#else
+    return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
+#endif
+}
+
 struct UIVSOutput
 {
     float4 pos : SV_Position;
@@ -218,7 +228,7 @@ float sdRoundedBox(float2 p, float2 halfSize, float4 radii)
 {
     float2 r = (p.x > 0.0) ? float2(radii.y, radii.z) : float2(radii.x, radii.w);
     float radius = (p.y > 0.0) ? r.y : r.x;
-    radius = min(radius, min(halfSize.x, halfSize.y));
+    radius = max(0.0, min(radius, min(halfSize.x, halfSize.y)));
     float2 q = abs(p) - halfSize + radius;
     return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
 }
@@ -328,7 +338,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_TEXTURED_QUAD))
     {
-        Texture2D tex = Texture2D.Handle(uint2(pc.imageHeapIndexOffset + prim.textureIndex, 0));
+        Texture2D tex = loadUITexture(pc, prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
         float4 sampled = tex.Sample(samp, input.uv) * prim.color0;
 
@@ -341,7 +351,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_MSDF_GLYPH))
     {
-        Texture2D atlas = Texture2D.Handle(uint2(pc.imageHeapIndexOffset + prim.textureIndex, 0));
+        Texture2D atlas = loadUITexture(pc, prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
         const float3 msd = atlas.Sample(samp, input.uv).rgb;
         const float sd = median3(msd.r, msd.g, msd.b);
@@ -352,7 +362,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_GLYPH_BITMAP))
     {
         // The glyph rasterized at this size and pen offset, its quad on whole pixels: each pixel reads its own texel's coverage.
-        Texture2D atlas = Texture2D.Handle(uint2(pc.imageHeapIndexOffset + prim.textureIndex, 0));
+        Texture2D atlas = loadUITexture(pc, prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
         const float coverage = atlas.Sample(samp, input.uv).r;
         outColor = float4(prim.color0.rgb, prim.color0.a * coverage);
@@ -409,6 +419,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
 
         nri::Buffer glyphStaging;           // new glyphs' pixels for UIGlyphCache's atlas, copied in this frame slot's CopyData
         uint64_t glyphCapacityBytes = 0;
+        std::vector<nri::Buffer> retiredBuffers; // old buffers replaced in this slot; released next time this slot is reused
     };
 
     struct ManagedTexture
@@ -568,8 +579,10 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
 
         if (neededPrimBytes > geom.primCapacityBytes)
         {
-            if (geom.primStaging || geom.primGpu)
-                bd.deferredBuffers.emplace_back(std::move(geom.primStaging), std::move(geom.primGpu));
+            if (geom.primStaging)
+                geom.retiredBuffers.push_back(std::move(geom.primStaging));
+            if (geom.primGpu)
+                geom.retiredBuffers.push_back(std::move(geom.primGpu));
 
             const uint64_t newCap = std::max<uint64_t>({ neededPrimBytes, geom.primCapacityBytes * 2ull, kMinPrimBytes });
             geom.primStaging = bd.device->createBuffer({
@@ -586,8 +599,10 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
 
         if (neededClipBytes > geom.clipCapacityBytes)
         {
-            if (geom.clipStaging || geom.clipGpu)
-                bd.deferredBuffers.emplace_back(std::move(geom.clipStaging), std::move(geom.clipGpu));
+            if (geom.clipStaging)
+                geom.retiredBuffers.push_back(std::move(geom.clipStaging));
+            if (geom.clipGpu)
+                geom.retiredBuffers.push_back(std::move(geom.clipGpu));
 
             const uint64_t newCap = std::max<uint64_t>({ neededClipBytes, geom.clipCapacityBytes * 2ull, kMinClipBytes });
             geom.clipStaging = bd.device->createBuffer({
@@ -704,7 +719,7 @@ namespace NoxUI::Detail
             if (total > geom.glyphCapacityBytes)
             {
                 if (geom.glyphStaging)
-                    bd.deferredBuffers.emplace_back(std::move(geom.glyphStaging), nri::Buffer{});
+                    geom.retiredBuffers.push_back(std::move(geom.glyphStaging));
                 geom.glyphCapacityBytes = std::max<uint64_t>(total, 256ull * 1024ull);
                 geom.glyphStaging = bd.device->createBuffer({ .size = geom.glyphCapacityBytes, .usage = NRI_BUFFER_USAGE_STAGING });
             }
@@ -771,6 +786,7 @@ inline void NoxUI_ImplNoxRHI_CopyData(nri::CommandBuffer& cmd, const NoxUI_NoxRH
 
     const uint64_t key = NoxUI::Detail::MakeGeometryKey(drawData.viewportSlot, drawData.frameIndex % bd->framesInFlight);
     auto& geom = bd->geometry[key];
+    geom.retiredBuffers.clear(); // this frame slot's previous GPU submission has completed
     NoxUI::Detail::UploadGlyphs(*bd, geom, cmd); // (glyphs this draw list may use, before it is drawn)
 
     geom.activePrimCount = drawData.primitiveCount;
@@ -797,12 +813,12 @@ inline void NoxUI_ImplNoxRHI_CopyData(nri::CommandBuffer& cmd, const NoxUI_NoxRH
         {
             .buffer = geom.primGpu.handle(),
             .before = { nri::AccessBits::TransferWrite, nri::StageBits::Transfer },
-            .after = { nri::AccessBits::ShaderRead, nri::StageBits::Fragment | nri::StageBits::Compute | nri::StageBits::Task | nri::StageBits::Mesh }
+            .after = { nri::AccessBits::ShaderRead, nri::StageBits::Vertex | nri::StageBits::Fragment | nri::StageBits::Compute | nri::StageBits::Task | nri::StageBits::Mesh }
         },
         {
             .buffer = geom.clipGpu.handle(),
             .before = { nri::AccessBits::TransferWrite, nri::StageBits::Transfer },
-            .after = { nri::AccessBits::ShaderRead, nri::StageBits::Fragment | nri::StageBits::Compute | nri::StageBits::Task | nri::StageBits::Mesh }
+            .after = { nri::AccessBits::ShaderRead, nri::StageBits::Vertex | nri::StageBits::Fragment | nri::StageBits::Compute | nri::StageBits::Task | nri::StageBits::Mesh }
         }
     };
     cmd.resourceBarriers({}, barriers);
@@ -825,12 +841,32 @@ inline void NoxUI_ImplNoxRHI_RenderDrawDataRects(nri::CommandBuffer& cmd, const 
                                                  uint32_t rectCount, const float clearColor[4], uint32_t colorAttachmentIndex)
 {
     auto* bd = NoxUI::Detail::GetBackendDataPtr();
-    if (!bd || drawData.primitiveCount == 0)
+    if (!bd)
         return;
 
     const float fbWidth = drawData.displaySize[0];
     const float fbHeight = drawData.displaySize[1];
     if (fbWidth <= 0.0f || fbHeight <= 0.0f)
+        return;
+
+    std::vector<NriRect2D> scissors;
+    if (rectCount > 0 && rects)
+    {
+        scissors.reserve(rectCount);
+        for (uint32_t i = 0; i < rectCount; ++i)
+        {
+            const float x0 = std::clamp(std::floor(rects[i].Min.x), 0.0f, fbWidth), y0 = std::clamp(std::floor(rects[i].Min.y), 0.0f, fbHeight);
+            const float x1 = std::clamp(std::ceil(rects[i].Max.x), 0.0f, fbWidth), y1 = std::clamp(std::ceil(rects[i].Max.y), 0.0f, fbHeight);
+            if (x1 > x0 && y1 > y0)
+                scissors.push_back(NriRect2D{ static_cast<int32_t>(x0), static_cast<int32_t>(y0), static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0) });
+        }
+        if (scissors.empty())
+            return;
+        if (clearColor)
+            cmd.clearColorRects(colorAttachmentIndex, nri::ClearColor{ clearColor[0], clearColor[1], clearColor[2], clearColor[3] }, scissors);
+    }
+
+    if (drawData.primitiveCount == 0)
         return;
 
     const uint64_t key = NoxUI::Detail::MakeGeometryKey(drawData.viewportSlot, drawData.frameIndex % bd->framesInFlight);
@@ -863,24 +899,11 @@ inline void NoxUI_ImplNoxRHI_RenderDrawDataRects(nri::CommandBuffer& cmd, const 
     pc.linearColorOutput = bd->linearColorOutput ? 1u : 0u;
 
     cmd.pushData(&pc, sizeof(pc));
-    if (rectCount == 0 || !rects)
+    if (scissors.empty())
     {
         cmd.draw(geom.activePrimCount * 6u, 1u, 0u, 0u);
         return;
     }
-    // (whole pixels inside the target)
-    std::vector<NriRect2D> scissors;
-    scissors.reserve(rectCount);
-    for (uint32_t i = 0; i < rectCount; ++i)
-    {
-        const float x0 = std::clamp(std::floor(rects[i].Min.x), 0.0f, fbWidth), y0 = std::clamp(std::floor(rects[i].Min.y), 0.0f, fbHeight);
-        const float x1 = std::clamp(std::ceil(rects[i].Max.x), 0.0f, fbWidth), y1 = std::clamp(std::ceil(rects[i].Max.y), 0.0f, fbHeight);
-        if (x1 > x0 && y1 > y0)
-            scissors.push_back(NriRect2D{ static_cast<int32_t>(x0), static_cast<int32_t>(y0), static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0) });
-    }
-    if (scissors.empty())
-        return;
-    cmd.clearColorRects(colorAttachmentIndex, nri::ClearColor{ clearColor[0], clearColor[1], clearColor[2], clearColor[3] }, scissors);
     for (const NriRect2D& scissor : scissors)
     {
         cmd.setScissorRect(scissor.x, scissor.y, scissor.width, scissor.height);

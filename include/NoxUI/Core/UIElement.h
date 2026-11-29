@@ -52,7 +52,8 @@ namespace NoxUI
         // HeightForWidth remembers its answers during a layout pass (UIContext marks it): containers ask each child several times
         // (measuring a slot, then arranging it, then the child asks its own children), which nested stacks multiplied per level.
         // With the layout cache (UIContext::SetLayoutCache) it keeps them across frames while nothing inside the element changed.
-        virtual float ComputeHeightForWidth(float /*width*/) { return m_DesiredSize.y; }
+        // Returns the element's own height (excluding Margin) at `width`.
+        virtual float ComputeHeightForWidth(float /*width*/) { return std::max(0.0f, m_DesiredSize.y - Margin.Vertical()); }
         float HeightForWidth(float width);
         void Arrange(const UIRect& allottedRect);
         // UIContext: the layout pass begins (HeightForWidth remembers answers until it ends) and ends.

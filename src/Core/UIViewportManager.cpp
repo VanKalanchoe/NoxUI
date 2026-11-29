@@ -491,10 +491,13 @@ namespace NoxUI
                 m_Platform.GetWindowPosition(m_ActiveResizeViewport->WindowHandle, wx, wy);
             const int newW = std::max(220, static_cast<int>(gx) - wx);
             const int newH = std::max(140, static_cast<int>(gy) - wy);
-            if (m_Platform.SetWindowSize)
-                m_Platform.SetWindowSize(m_ActiveResizeViewport->WindowHandle, newW, newH);
-            m_ActiveResizeViewport->NeedsSwapchainResize = true;
-            m_ActiveResizeViewport->LastResizeRequestTime = std::chrono::steady_clock::now();
+            if (static_cast<uint32_t>(newW) != m_ActiveResizeViewport->PixelWidth ||
+                static_cast<uint32_t>(newH) != m_ActiveResizeViewport->PixelHeight)
+            {
+                if (m_Platform.SetWindowSize)
+                    m_Platform.SetWindowSize(m_ActiveResizeViewport->WindowHandle, newW, newH);
+                m_ActiveResizeViewport->NeedsSwapchainResize = true;
+            }
 
             if (!leftDown)
                 m_ActiveResizeViewport = nullptr;
@@ -549,7 +552,6 @@ namespace NoxUI
                 vp->PixelWidth = curW;
                 vp->PixelHeight = curH;
                 vp->NeedsSwapchainResize = true;
-                vp->LastResizeRequestTime = now;
             }
 
             if (vp->NeedsSwapchainResize)
@@ -560,8 +562,12 @@ namespace NoxUI
                     if (m_Renderer.ResizeViewport && vp->RendererHandle != 0)
                         m_Renderer.ResizeViewport(vp->RendererHandle, vp->PixelWidth, vp->PixelHeight);
                     vp->NeedsSwapchainResize = false;
+                    vp->LastResizeRequestTime = now;
                 }
             }
+
+            if (m_MainContext.GetTheme() && vp->Context.GetTheme() != m_MainContext.GetTheme())
+                vp->Context.SetTheme(m_MainContext.GetTheme());
 
             vp->Context.UpdateAndRender(
                 vp->DrawList,
