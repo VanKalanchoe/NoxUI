@@ -20,6 +20,7 @@ endif()
 option(NOXUI_BUILD_SDL3_BACKEND   "Provide header-only SDL3 platform backend target (NoxUI::SDL3)" ON)
 option(NOXUI_BUILD_NOXRHI_BACKEND "Provide header-only NoxRHI renderer backend target (NoxUI::NoxRHI)" ON)
 option(NOXUI_BUILD_EXAMPLES       "Build standalone NoxUI examples (UIDemo)" ON)
+option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library and standalone NoxUIEditor app" OFF)
 option(NOXUI_BUILD_TESTS          "Build NoxUI's headless tests (UIFrameReplay)" ON)
 
 set(NOXRHI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendors/NoxRHI" CACHE PATH "Path to NoxRHI repository")
@@ -196,6 +197,47 @@ if(NOXUI_BUILD_EXAMPLES)
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
             "$<TARGET_FILE_DIR:UIDemo>/shaders"
     )
+endif()
+
+# -----------------------------------------------------------------------------
+# Layer 4: Visual UI Editor (Reusable NoxUI::EditorTools + Standalone NoxUIEditor)
+# -----------------------------------------------------------------------------
+if(NOXUI_BUILD_EDITOR)
+    add_library(NoxUI_EditorTools STATIC
+        tools/NoxUIEditorLib/include/NoxUIEditor/UIEditorWorkspace.h
+        tools/NoxUIEditorLib/src/UIEditorWorkspace.cpp
+    )
+    add_library(NoxUI::EditorTools ALIAS NoxUI_EditorTools)
+    target_include_directories(NoxUI_EditorTools PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/tools/NoxUIEditorLib/include")
+    target_link_libraries(NoxUI_EditorTools PUBLIC NoxUI::Core)
+    target_compile_features(NoxUI_EditorTools PUBLIC cxx_std_20)
+
+    if(NOXUI_BUILD_SDL3_BACKEND AND NOXUI_BUILD_NOXRHI_BACKEND)
+        add_executable(NoxUIEditor tools/NoxUIEditor/main.cpp)
+        target_link_libraries(NoxUIEditor PRIVATE
+            NoxUI::Core
+            NoxUI::EditorTools
+            NoxUI::SDL3
+            NoxUI::NoxRHI
+            NoxRHI::RenderGraph
+        )
+        if(WIN32)
+            if(TARGET NoxRHI AND NOT NRI_STATIC_LIBRARY)
+                add_custom_command(TARGET NoxUIEditor POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:NoxRHI> $<TARGET_FILE_DIR:NoxUIEditor>)
+            endif()
+            add_custom_command(TARGET NoxUIEditor POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:NoxUIEditor>)
+            if(EXISTS "${NOXRHI_DIR}/vendors/slang/bin/slang.dll")
+                add_custom_command(TARGET NoxUIEditor POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NOXRHI_DIR}/vendors/slang/bin/slang.dll" $<TARGET_FILE_DIR:NoxUIEditor>)
+            endif()
+        endif()
+        add_custom_command(TARGET NoxUIEditor POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:NoxUIEditor>/assets"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:NoxUIEditor>/shaders"
+        )
+    endif()
 endif()
 
 # -----------------------------------------------------------------------------
