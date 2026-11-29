@@ -115,8 +115,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         return SDL_APP_FAILURE;
     }
 
-    app->window = SDL_CreateWindow("NoxUI Visual Editor", app->width, app->height,
-                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    app->window = SDL_CreateWindow("NoxUI Studio", app->width, app->height, SDL_WINDOW_RESIZABLE);
     if (!app->window)
     {
         std::fprintf(stderr, "[NoxUIEditor] SDL_CreateWindow failed: %s\n", SDL_GetError());
@@ -185,7 +184,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         NoxUI::UIFont::SetDefaultFontPath(ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
         NoxUI::UIFont::GetDefault();
 
-        app->workspace = NoxUI::MakeUI<NoxUI::Editor::UIEditorWorkspace>();
+        app->workspace = NoxUI::MakeUI<NoxUI::Editor::UIEditorWorkspace>(&app->uiContext);
         app->workspace->OnThemeChanged = [ctx = &app->uiContext](const NoxUI::Ref<NoxUI::UITheme>& t) { ctx->SetTheme(t); };
         if (!app->initialFile.empty())
             app->workspace->LoadDocument(app->initialFile);
