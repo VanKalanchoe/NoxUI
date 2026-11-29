@@ -1,3 +1,4 @@
+#include "NoxUI/Core/UIUtf8.h"
 #include "NoxUI/Rendering/UIDrawList.h"
 #include "NoxUI/Rendering/UIGlyphCache.h"
 
@@ -191,34 +192,50 @@ namespace NoxUI
         const UIMSDFData& msdf = *font->GetMSDFData();
         const double spaceAdvance = msdf.SpaceAdvance;
 
-        for (size_t i = 0; i < text.size(); ++i)
+        for (size_t i = 0; i < text.size();)
         {
-            const char c = text[i];
-            if (c == '\r')
+            const uint32_t cp = DecodeUtf8(text, i);
+            if (cp == '\r')
                 continue;
-            if (c == '\n')
+            if (cp == '\n')
             {
                 x = static_cast<double>(topLeftPos.x);
                 baselineY += lineHeight;
                 continue;
             }
-            if (c == ' ')
+            if (cp == ' ')
             {
                 double adv = spaceAdvance;
-                if (i + 1 < text.size())
-                    msdf.PairAdvance(adv, c, text[i + 1]);
+                if (i < text.size())
+                {
+                    size_t peek = i;
+                    const uint32_t nextCp = DecodeUtf8(text, peek);
+                    if (nextCp < 256u)
+                        msdf.PairAdvance(adv, ' ', static_cast<char>(nextCp));
+                }
                 x += adv * scale;
                 continue;
             }
-            if (c == '\t')
+            if (cp == '\t')
             {
                 x += 4.0 * spaceAdvance * scale;
                 continue;
             }
 
-            const auto* glyph = msdf.Glyph(c); // ('?' for a byte the font lacks)
+            const auto* glyph = msdf.GlyphCodepoint(cp); // ('?' for a codepoint the font lacks)
             if (!glyph)
                 continue;
+
+            auto advanceForNext = [&](double& adv)
+            {
+                if (i < text.size())
+                {
+                    size_t peek = i;
+                    const uint32_t nextCp = DecodeUtf8(text, peek);
+                    if (cp < 256u && nextCp < 256u)
+                        msdf.PairAdvance(adv, static_cast<char>(cp), static_cast<char>(nextCp));
+                }
+            };
 
             if (useGlyphCache && m_FingerprintOnly)
             {
@@ -231,16 +248,14 @@ namespace NoxUI
                 prim.clipIndex = CurrentClipIndex();
                 m_Primitives.push_back(prim);
                 double advance = glyph->getAdvance();
-                if (i + 1 < text.size())
-                    msdf.PairAdvance(advance, c, text[i + 1]);
+                advanceForNext(advance);
                 x += advance * scale;
                 continue;
             }
             if (useGlyphCache && DrawCachedGlyph(glyphCache, *font, fontSizePx, glyph->getCodepoint(), x, baselineY, color))
             {
                 double advance = glyph->getAdvance();
-                if (i + 1 < text.size())
-                    msdf.PairAdvance(advance, c, text[i + 1]);
+                advanceForNext(advance);
                 x += advance * scale;
                 continue;
             }
@@ -270,8 +285,7 @@ namespace NoxUI
             }
 
             double advance = glyph->getAdvance();
-            if (i + 1 < text.size())
-                msdf.PairAdvance(advance, c, text[i + 1]);
+            advanceForNext(advance);
             x += advance * scale;
         }
     }
@@ -295,5 +309,64 @@ namespace NoxUI
         prim.type = UI_PRIM_CUBIC_BEZIER;
         prim.clipIndex = CurrentClipIndex();
         m_Primitives.push_back(prim);
+    }
+
+    void UIDrawList::TransformRange(size_t firstPrim, size_t firstClip, const glm::vec2& pivotPos, const glm::vec2& translate,
+                                    const glm::vec2& scale, float opacity)
+    {
+        const bool hasXform = (translate.x != 0.0f || translate.y != 0.0f || scale.x != 1.0f || scale.y != 1.0f);
+        const bool hasOpacity = (opacity < 0.9999f);
+        if (!hasXform && !hasOpacity)
+            return;
+
+        auto xformPt = [&](glm::vec2 pt) -> glm::vec2
+        {
+            return pivotPos + (pt - pivotPos) * scale + translate;
+        };
+        const float avgScale = 0.5f * (std::abs(scale.x) + std::abs(scale.y));
+
+        for (size_t i = firstPrim; i < m_Primitives.size(); ++i)
+        {
+            UIPrimitive& p = m_Primitives[i];
+            if (hasXform)
+            {
+                const glm::vec2 pMin = xformPt({ p.bounds.x, p.bounds.y });
+                const glm::vec2 pMax = xformPt({ p.bounds.z, p.bounds.w });
+                p.bounds = { std::min(pMin.x, pMax.x), std::min(pMin.y, pMax.y), std::max(pMin.x, pMax.x), std::max(pMin.y, pMax.y) };
+                p.cornerRadii *= avgScale;
+                p.borderThickness *= avgScale;
+                p.shadowBlur *= avgScale;
+                p.shadowOffset *= scale;
+                if (p.type == UI_PRIM_CUBIC_BEZIER)
+                {
+                    const glm::vec2 b0 = xformPt({ p.uvOrP0P1.x, p.uvOrP0P1.y });
+                    const glm::vec2 b1 = xformPt({ p.uvOrP0P1.z, p.uvOrP0P1.w });
+                    const glm::vec2 b2 = xformPt({ p.extraOrP2P3.x, p.extraOrP2P3.y });
+                    const glm::vec2 b3 = xformPt({ p.extraOrP2P3.z, p.extraOrP2P3.w });
+                    p.uvOrP0P1 = { b0.x, b0.y, b1.x, b1.y };
+                    p.extraOrP2P3 = { b2.x, b2.y, b3.x, b3.y };
+                }
+            }
+            if (hasOpacity)
+            {
+                const float a = std::clamp(opacity, 0.0f, 1.0f);
+                p.color0.a *= a;
+                p.color1.a *= a;
+                p.borderColor.a *= a;
+                p.shadowColor.a *= a;
+            }
+        }
+        if (hasXform)
+        {
+            for (size_t i = firstClip; i < m_ClipRects.size(); ++i)
+            {
+                UIClipRect& c = m_ClipRects[i];
+                const glm::vec2 cMin = xformPt({ c.rect.x, c.rect.y });
+                const glm::vec2 cMax = xformPt({ c.rect.z, c.rect.w });
+                c.rect = { std::min(cMin.x, cMax.x), std::min(cMin.y, cMax.y), std::max(cMin.x, cMax.x), std::max(cMin.y, cMax.y) };
+                c.cornerRadii *= avgScale;
+            }
+        }
+        Touch();
     }
 }

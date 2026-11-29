@@ -59,6 +59,13 @@ namespace NoxUI
         }
 
         const msdf_atlas::GlyphGeometry* Glyph(char c) const { return ByteGlyphs[static_cast<unsigned char>(c)]; }
+        const msdf_atlas::GlyphGeometry* GlyphCodepoint(uint32_t cp) const
+        {
+            if (cp < 256u)
+                return ByteGlyphs[cp];
+            const msdf_atlas::GlyphGeometry* g = FontGeometry.getGlyph(cp);
+            return g ? g : ByteGlyphs[static_cast<unsigned char>('?')];
+        }
         // FontGeometry::getAdvance(advance, c1, c2) from the table: sets `advance` where that call succeeds, else leaves it.
         void PairAdvance(double& advance, char c1, char c2) const
         {

@@ -80,45 +80,139 @@ namespace NoxUI
         m_DragPending = false;
         m_DragActive = false;
         m_ActivePayload = {};
-        m_Overlay = nullptr;
+        m_Overlays.clear();
         m_Root = root;
+    }
+
+    void UIContext::ReleaseOverlayInput(const Ref<UIElement>& old)
+    {
+        if (!old)
+            return;
+        auto inside = [&old](const Ref<UIElement>& element)
+        {
+            for (const UIElement* cur = element.get(); cur != nullptr; cur = cur->GetParent())
+            {
+                if (cur == old.get())
+                    return true;
+            }
+            return false;
+        };
+        if (m_Focused && inside(m_Focused))
+            SetFocus(nullptr);
+        if (m_Hovered && inside(m_Hovered))
+        {
+            m_Hovered->SetStateFlag(UIState::Hovered, false);
+            m_Hovered = nullptr;
+        }
+        if (m_Captured && inside(m_Captured))
+        {
+            m_Captured->SetStateFlag(UIState::Pressed, false);
+            m_Captured = nullptr;
+            m_CaptureButton = -1;
+            m_DragPending = false;
+        }
+    }
+
+    void UIContext::PushOverlay(const Ref<UIElement>& overlay, UIOverlayOptions options)
+    {
+        if (!overlay)
+            return;
+        m_ChangedSinceFrame = true;
+        // If already in the stack, move to top with updated options.
+        for (size_t i = 0; i < m_Overlays.size(); ++i)
+        {
+            if (m_Overlays[i].Element == overlay)
+            {
+                m_Overlays.erase(m_Overlays.begin() + static_cast<ptrdiff_t>(i));
+                break;
+            }
+        }
+        OverlayEntry entry{};
+        entry.Element = overlay;
+        entry.Options = options;
+        if (options.RestoreFocus && m_Focused)
+            entry.PreviousFocus = WeakRef<UIElement>(m_Focused);
+        m_Overlays.push_back(std::move(entry));
+    }
+
+    void UIContext::PopOverlay()
+    {
+        if (m_Overlays.empty())
+            return;
+        m_ChangedSinceFrame = true;
+        OverlayEntry top = std::move(m_Overlays.back());
+        m_Overlays.pop_back();
+        ReleaseOverlayInput(top.Element);
+        if (top.Options.RestoreFocus)
+        {
+            if (Ref<UIElement> prev = top.PreviousFocus.Lock(); prev && IsInTree(prev.get()))
+                SetFocus(prev.get());
+        }
+    }
+
+    void UIContext::RemoveOverlay(const UIElement* overlay)
+    {
+        if (!overlay)
+            return;
+        for (size_t i = 0; i < m_Overlays.size(); ++i)
+        {
+            if (m_Overlays[i].Element.get() == overlay)
+            {
+                m_ChangedSinceFrame = true;
+                OverlayEntry entry = std::move(m_Overlays[i]);
+                m_Overlays.erase(m_Overlays.begin() + static_cast<ptrdiff_t>(i));
+                ReleaseOverlayInput(entry.Element);
+                if (entry.Options.RestoreFocus && i == m_Overlays.size())
+                {
+                    if (Ref<UIElement> prev = entry.PreviousFocus.Lock(); prev && IsInTree(prev.get()))
+                        SetFocus(prev.get());
+                }
+                return;
+            }
+        }
+    }
+
+    void UIContext::ClearOverlays()
+    {
+        if (m_Overlays.empty())
+            return;
+        m_ChangedSinceFrame = true;
+        while (!m_Overlays.empty())
+            PopOverlay();
     }
 
     void UIContext::SetOverlay(const Ref<UIElement>& overlay)
     {
-        m_ChangedSinceFrame = true; // (input, or a change outside the fingerprint: the next frame is drawn)
-        if (m_Overlay == overlay)
-            return;
-
-        // What the old overlay still holds of the input leaves with it, while it is still alive: a field in a popup applies
-        // what was typed (its focus ends), and no element of a closed popup is left focused, hovered or holding the pointer.
-        Ref<UIElement> old = m_Overlay;
-        if (old)
+        if (!overlay)
         {
-            auto inside = [&old](const Ref<UIElement>& element)
-            {
-                for (const UIElement* cur = element.get(); cur != nullptr; cur = cur->GetParent())
-                {
-                    if (cur == old.get())
-                        return true;
-                }
-                return false;
-            };
-            if (m_Focused && inside(m_Focused))
-                SetFocus(nullptr);
-            if (m_Hovered && inside(m_Hovered))
-            {
-                m_Hovered->SetStateFlag(UIState::Hovered, false);
-                m_Hovered = nullptr;
-            }
-            if (m_Captured && inside(m_Captured))
-            {
-                m_Captured->SetStateFlag(UIState::Pressed, false);
-                m_Captured = nullptr;
-                m_DragPending = false;
-            }
+            ClearOverlays();
+            return;
         }
-        m_Overlay = overlay;
+        if (m_Overlays.size() == 1 && m_Overlays.back().Element == overlay)
+            return;
+        ClearOverlays();
+        PushOverlay(overlay, UIOverlayOptions{});
+    }
+
+    const Ref<UIElement>& UIContext::GetOverlay() const
+    {
+        static const Ref<UIElement> kNullOverlay;
+        return m_Overlays.empty() ? kNullOverlay : m_Overlays.back().Element;
+    }
+
+    UIElement* UIContext::HitTestLayers(const UIVec2& pos) const
+    {
+        for (auto it = m_Overlays.rbegin(); it != m_Overlays.rend(); ++it)
+        {
+            if (it->Element)
+            {
+                if (UIElement* hit = it->Element->HitTest(pos))
+                    return hit;
+            }
+            if (it->Options.Modal)
+                return nullptr; // Modal backdrop blocks hit-testing of layers underneath
+        }
+        return m_Root ? m_Root->HitTest(pos) : nullptr;
     }
 
     void UIContext::SetTheme(const Ref<UITheme>& theme)
@@ -174,8 +268,13 @@ namespace NoxUI
     {
         for (const UIElement* cur = element; cur != nullptr; cur = cur->GetParent())
         {
-            if (cur == m_Root.get() || cur == m_Overlay.get())
+            if (cur == m_Root.get())
                 return true;
+            for (const OverlayEntry& ov : m_Overlays)
+            {
+                if (cur == ov.Element.get())
+                    return true;
+            }
         }
         return false;
     }
@@ -228,11 +327,71 @@ namespace NoxUI
         }
     }
 
+    bool UIContext::MoveFocus(UIFocusDirection direction)
+    {
+        std::vector<UIElement*> focusables;
+        auto collect = [&](auto& self, UIElement* node) -> void
+        {
+            if (!node || !node->IsPaintVisible() || !node->IsEnabled())
+                return;
+            if (node->Focusable && node->GetBounds().Width() > 0.0f && node->GetBounds().Height() > 0.0f)
+                focusables.push_back(node);
+            for (const auto& child : node->GetChildren())
+                self(self, child.get());
+        };
+        UIElement* scopeRoot = m_Root.get();
+        if (!m_Overlays.empty() && m_Overlays.back().Options.TrapFocus)
+            scopeRoot = m_Overlays.back().Element.get();
+        collect(collect, scopeRoot);
+        if (focusables.empty())
+            return false;
+
+        if (!m_Focused || std::find(focusables.begin(), focusables.end(), m_Focused.get()) == focusables.end())
+        {
+            SetFocus(focusables.front());
+            return true;
+        }
+
+        const UIVec2 origin = m_Focused->GetBounds().Center();
+        UIVec2 dir{ 0.0f, 0.0f };
+        switch (direction)
+        {
+        case UIFocusDirection::Left:  dir = { -1.0f,  0.0f }; break;
+        case UIFocusDirection::Right: dir = {  1.0f,  0.0f }; break;
+        case UIFocusDirection::Up:    dir = {  0.0f, -1.0f }; break;
+        case UIFocusDirection::Down:  dir = {  0.0f,  1.0f }; break;
+        }
+
+        UIElement* best = nullptr;
+        float bestScore = 1e30f;
+        for (UIElement* cand : focusables)
+        {
+            if (cand == m_Focused.get())
+                continue;
+            const UIVec2 delta = cand->GetBounds().Center() - origin;
+            const float along = glm::dot(delta, dir);
+            if (along <= 1.0f)
+                continue;
+            const float perp = std::abs(delta.x * dir.y - delta.y * dir.x);
+            // Prefer candidates closely aligned along the navigation axis.
+            const float score = along + perp * 2.5f;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = cand;
+            }
+        }
+        if (best)
+        {
+            SetFocus(best);
+            return true;
+        }
+        return false;
+    }
+
     void UIContext::UpdateHover(const UIVec2& pos)
     {
-        UIElement* nextHover = m_Overlay ? m_Overlay->HitTest(pos) : nullptr;
-        if (!nextHover && m_Root)
-            nextHover = m_Root->HitTest(pos);
+        UIElement* nextHover = HitTestLayers(pos);
         Ref<UIElement> prevHover = m_Hovered;
         if (prevHover.get() == nextHover)
             return;
@@ -359,8 +518,24 @@ namespace NoxUI
         m_LastMousePos = pos;
         if (button == UIMouseButton::Left && DismissToastAt(pos))
             return true;
-        if (m_Overlay && !m_Overlay->HitTest(pos))
-            SetOverlay(nullptr);
+        while (!m_Overlays.empty())
+        {
+            const OverlayEntry& top = m_Overlays.back();
+            if (top.Element && top.Element->HitTest(pos))
+                break;
+            const bool modal = top.Options.Modal;
+            const bool dismiss = top.Options.DismissOnOutsideClick;
+            if (dismiss)
+                PopOverlay();
+            if (modal)
+            {
+                UpdateHover(pos);
+                UpdateSystemCursor(pos);
+                return true; // Consume click on modal backdrop
+            }
+            if (!dismiss)
+                break;
+        }
 
         UpdateHover(pos);
 
@@ -422,9 +597,7 @@ namespace NoxUI
         bool handled = false;
         if (m_DragActive && button == UIMouseButton::Left)
         {
-            Ref<UIElement> target(m_Overlay ? m_Overlay->HitTest(pos) : nullptr);
-            if (!target && m_Root)
-                target = Ref<UIElement>(m_Root->HitTest(pos));
+            Ref<UIElement> target(HitTestLayers(pos));
             for (Ref<UIElement> cur = target; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
             {
                 if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type))
@@ -480,19 +653,23 @@ namespace NoxUI
         m_Modifiers = mods;
         s_Modifiers = mods;
 
-        if (keyCode == static_cast<int>(UIKey::Escape) && m_Overlay)
+        if (keyCode == static_cast<int>(UIKey::Escape) && !m_Overlays.empty())
         {
+            const OverlayEntry& top = m_Overlays.back();
             if (Ref<UIElement> focused = m_Focused)
             {
                 bool inOverlay = false;
                 for (const UIElement* cur = focused.get(); cur != nullptr; cur = cur->GetParent())
-                    inOverlay = inOverlay || cur == m_Overlay.get();
+                    inOverlay = inOverlay || cur == top.Element.get();
                 UIKeyEvent ev{ keyCode, mods, repeat, false };
                 if (inOverlay && focused->OnKeyDown(ev))
                     return true;
             }
-            ClearOverlay();
-            return true;
+            if (top.Options.DismissOnEscape)
+            {
+                PopOverlay();
+                return true;
+            }
         }
 
         const bool hasNonShiftMod = (mods & (UIMod::Ctrl | UIMod::Alt | UIMod::Super)) != 0;
@@ -501,14 +678,17 @@ namespace NoxUI
             std::vector<UIElement*> focusables;
             auto collect = [&](auto& self, UIElement* node) -> void
             {
-                if (!node || !node->Visible || !node->IsEnabled())
+                if (!node || !node->IsPaintVisible() || !node->IsEnabled())
                     return;
                 if (node->Focusable)
                     focusables.push_back(node);
                 for (const auto& child : node->GetChildren())
                     self(self, child.get());
             };
-            collect(collect, m_Overlay ? m_Overlay.get() : m_Root.get());
+            UIElement* scopeRoot = m_Root.get();
+            if (!m_Overlays.empty() && m_Overlays.back().Options.TrapFocus)
+                scopeRoot = m_Overlays.back().Element.get();
+            collect(collect, scopeRoot);
 
             if (!focusables.empty())
             {
@@ -645,8 +825,11 @@ namespace NoxUI
             return;
         }
         m_Root->SyncRecursive();
-        if (m_Overlay)
-            m_Overlay->SyncRecursive();
+        for (size_t i = 0; i < m_Overlays.size(); ++i)
+        {
+            if (Ref<UIElement> ov = m_Overlays[i].Element)
+                ov->SyncRecursive();
+        }
         DropDetachedInput();
         ++UIElement::s_FrameSerial; // (what callbacks give is settled for this frame now)
 
@@ -675,13 +858,15 @@ namespace NoxUI
             UIElement::s_Trace = m_TraceStateChanges ? &m_TraceNow : nullptr;
         }
         m_Root->UpdateStylesRecursive(*m_Theme, dt);
-        if (m_Overlay)
-            m_Overlay->UpdateStylesRecursive(*m_Theme, dt);
+        for (const OverlayEntry& ov : m_Overlays)
+            if (ov.Element)
+                ov.Element->UpdateStylesRecursive(*m_Theme, dt);
         if (track)
         {
             m_Root->KeyTree();
-            if (m_Overlay)
-                m_Overlay->KeyTree();
+            for (const OverlayEntry& ov : m_Overlays)
+                if (ov.Element)
+                    ov.Element->KeyTree();
         }
         UIElement::s_Trace = nullptr;
 
@@ -740,10 +925,13 @@ namespace NoxUI
         UIElement::BeginLayoutPass();
         m_Root->Measure();
         m_Root->Arrange({ { 0.0f, 0.0f }, viewportSize });
-        if (m_Overlay)
+        for (const OverlayEntry& ov : m_Overlays)
         {
-            m_Overlay->Measure();
-            m_Overlay->Arrange({ { 0.0f, 0.0f }, viewportSize });
+            if (ov.Element)
+            {
+                ov.Element->Measure();
+                ov.Element->Arrange({ { 0.0f, 0.0f }, viewportSize });
+            }
         }
         UIElement::EndLayoutPass();
         UIElement::s_LayoutCache = false;
@@ -761,8 +949,9 @@ namespace NoxUI
             pointer(m_LastMousePos, m_Modifiers, s_Modifiers, s_ButtonsHeld);
             keys.PointerHash = pointer.Value();
             m_Root->KeyPaintTree(nullptr, keys);
-            if (m_Overlay)
-                m_Overlay->KeyPaintTree(nullptr, keys);
+            for (const OverlayEntry& ov : m_Overlays)
+                if (ov.Element)
+                    ov.Element->KeyPaintTree(nullptr, keys);
 
             UIElement::PaintPass pass;
             pass.Out = &drawList;
@@ -773,8 +962,13 @@ namespace NoxUI
             // (a drag in flight: elements paint from the pointer and the payload -- nothing is copied while it lasts)
             pass.Replay = !m_DragActive;
             m_Root->PaintCached(pass, 0, 0, 0, true, 0, 0, 0);
-            if (m_Overlay)
-                m_Overlay->PaintCached(pass, 0, 0, 0, true, 0, 0, 0);
+            for (const OverlayEntry& ov : m_Overlays)
+            {
+                if (ov.Options.BackdropColor.a > 0.001f)
+                    drawList.AddRoundedRect({ 0.0f, 0.0f }, viewportSize, ov.Options.BackdropColor);
+                if (ov.Element)
+                    ov.Element->PaintCached(pass, 0, 0, 0, true, 0, 0, 0);
+            }
             m_LastPainted = pass.Painted;
             m_LastReplayed = pass.Replayed;
 
@@ -785,8 +979,13 @@ namespace NoxUI
                 UIDrawList full;
                 full.Clear(viewportSize);
                 m_Root->PaintRecursive(full, *m_Theme);
-                if (m_Overlay)
-                    m_Overlay->PaintRecursive(full, *m_Theme);
+                for (const OverlayEntry& ov : m_Overlays)
+                {
+                    if (ov.Options.BackdropColor.a > 0.001f)
+                        full.AddRoundedRect({ 0.0f, 0.0f }, viewportSize, ov.Options.BackdropColor);
+                    if (ov.Element)
+                        ov.Element->PaintRecursive(full, *m_Theme);
+                }
                 const auto& prims = drawList.GetPrimitives();
                 const auto& clips = drawList.GetClipRects();
                 const auto& fullPrims = full.GetPrimitives();
@@ -809,8 +1008,13 @@ namespace NoxUI
         else
         {
             m_Root->PaintRecursive(drawList, *m_Theme);
-            if (m_Overlay)
-                m_Overlay->PaintRecursive(drawList, *m_Theme);
+            for (const OverlayEntry& ov : m_Overlays)
+            {
+                if (ov.Options.BackdropColor.a > 0.001f)
+                    drawList.AddRoundedRect({ 0.0f, 0.0f }, viewportSize, ov.Options.BackdropColor);
+                if (ov.Element)
+                    ov.Element->PaintRecursive(drawList, *m_Theme);
+            }
             m_PaintGeneration = 0; // (no records from this frame: the next one paints everything)
             m_LastPainted = 0;
             m_LastReplayed = 0;
@@ -865,9 +1069,7 @@ namespace NoxUI
         {
             const UIStyleBox tipStyle = m_Theme ? m_Theme->Resolve("Tooltip", "", UIState::Normal) : UIStyleBox{};
             const UIColor accent = m_Theme ? m_Theme->GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f }) : UIColor{ 0.259f, 0.529f, 0.961f, 1.0f };
-            UIElement* target = m_Overlay ? m_Overlay->HitTest(m_LastMousePos) : nullptr;
-            if (!target && m_Root)
-                target = m_Root->HitTest(m_LastMousePos);
+            UIElement* target = HitTestLayers(m_LastMousePos);
             for (UIElement* cur = target; cur != nullptr; cur = cur->GetParent())
             {
                 if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type))
@@ -923,7 +1125,11 @@ namespace NoxUI
                                   (prims.empty() || std::memcmp(prims.data(), keptPrims.data(), prims.size() * sizeof(UIPrimitive)) == 0) &&
                                   (clips.empty() || std::memcmp(clips.data(), keptClips.data(), clips.size() * sizeof(UIClipRect)) == 0);
             // (and nothing the fingerprint covers changed during the frame: the next one may be skipped on it)
-            const bool sameState = m_Root->OwnKeysHold() && (!m_Overlay || m_Overlay->OwnKeysHold());
+            bool overlaysHold = true;
+            for (const OverlayEntry& ov : m_Overlays)
+                if (ov.Element && !ov.Element->OwnKeysHold())
+                    overlaysHold = false;
+            const bool sameState = m_Root->OwnKeysHold() && overlaysHold;
             if (!sameList || !sameState)
             {
                 ++m_VerifyFailures;
@@ -1110,14 +1316,20 @@ namespace NoxUI
               toast.Accent, toast.Bounds);
         const uint64_t contextHash = h.Value();
         // (the trees: their keys from the style pass -- every visible element's own fingerprint and the ones inside)
-        h(static_cast<const void*>(m_Root.get()), static_cast<const void*>(m_Overlay.get()));
+        h(static_cast<const void*>(m_Root.get()), m_Overlays.size(), m_DpiScale);
         bool treesKeyed = true;
-        for (const UIElement* tree : { m_Root.get(), m_Overlay.get() })
+        auto hashTreeRoot = [&](const UIElement* tree)
         {
             if (!tree)
-                continue;
-            h(tree->Visible, tree->m_TreeKey);
-            treesKeyed = treesKeyed && (!tree->Visible || (tree->m_TreeKeyed && tree->m_KeyPass == UIElement::s_KeyPass));
+                return;
+            h(tree->Visible, tree->Visibility, tree->m_TreeKey);
+            treesKeyed = treesKeyed && (tree->IsCollapsed() || (tree->m_TreeKeyed && tree->m_KeyPass == UIElement::s_KeyPass));
+        };
+        hashTreeRoot(m_Root.get());
+        for (const OverlayEntry& ov : m_Overlays)
+        {
+            h(static_cast<const void*>(ov.Element.get()), ov.Options.BackdropColor);
+            hashTreeRoot(ov.Element.get());
         }
         if (!treesKeyed)
         {

@@ -2,6 +2,7 @@
 
 // Umbrella header for NoxUI retained-mode SDF UI toolkit (zero ImGui / SDL3 / GPU SDK dependencies).
 
+#include "NoxUI/Core/UIAnimation.h"
 #include "NoxUI/Core/UIBuilder.h"
 #include "NoxUI/Core/UICommandList.h"
 #include "NoxUI/Core/UIContext.h"
@@ -12,6 +13,7 @@
 #include "NoxUI/Core/UIStateHash.h"
 #include "NoxUI/Core/UITheme.h"
 #include "NoxUI/Core/UITypes.h"
+#include "NoxUI/Core/UIUtf8.h"
 #include "NoxUI/Core/UIViewportManager.h"
 
 #include "NoxUI/Demo/UIDemoGallery.h"

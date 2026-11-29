@@ -906,6 +906,28 @@ inline void NoxUI_ImplNoxRHI_RenderDrawDataRects(nri::CommandBuffer& cmd, const 
     }
     for (const NriRect2D& scissor : scissors)
     {
+        // Skip issuing a draw call for a dirty rect if no primitive's extent intersects it (e.g. cleared area).
+        if (drawData.primitives && drawData.clipRects && scissors.size() > 1)
+        {
+            const float sx0 = static_cast<float>(scissor.x);
+            const float sy0 = static_cast<float>(scissor.y);
+            const float sx1 = sx0 + static_cast<float>(scissor.width);
+            const float sy1 = sy0 + static_cast<float>(scissor.height);
+            bool anyHit = false;
+            for (uint32_t pi = 0; pi < drawData.primitiveCount; ++pi)
+            {
+                const NoxUI::UIPrimitive& prim = drawData.primitives[pi];
+                const uint32_t ci = prim.clipIndex < drawData.clipRectCount ? prim.clipIndex : 0u;
+                const NoxUI::UIRect ext = NoxUI::UIDrawList::PrimitiveExtent(prim, drawData.clipRects[ci]);
+                if (ext.Max.x > sx0 && ext.Min.x < sx1 && ext.Max.y > sy0 && ext.Min.y < sy1)
+                {
+                    anyHit = true;
+                    break;
+                }
+            }
+            if (!anyHit)
+                continue;
+        }
         cmd.setScissorRect(scissor.x, scissor.y, scissor.width, scissor.height);
         cmd.draw(geom.activePrimCount * 6u, 1u, 0u, 0u);
     }

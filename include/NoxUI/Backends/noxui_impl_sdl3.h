@@ -195,17 +195,30 @@ namespace NoxUI::Detail
         }
     }
 
-    inline bool DispatchSDLEventToContext(const SDL_Event& e, UIContext& ctx)
+    inline float QueryWindowPixelScale(SDL_Window* win)
+    {
+        if (!win)
+            return 1.0f;
+        int lw = 0, lh = 0, pw = 0, ph = 0;
+        SDL_GetWindowSize(win, &lw, &lh);
+        SDL_GetWindowSizeInPixels(win, &pw, &ph);
+        if (lw > 0 && pw > 0)
+            return static_cast<float>(pw) / static_cast<float>(lw);
+        const float displayScale = SDL_GetWindowDisplayScale(win);
+        return displayScale > 0.0f ? displayScale : 1.0f;
+    }
+
+    inline bool DispatchSDLEventToContext(const SDL_Event& e, UIContext& ctx, float coordScale = 1.0f)
     {
         ctx.SetModifiers(TranslateSDLMods(SDL_GetModState()));
         switch (e.type)
         {
         case SDL_EVENT_MOUSE_MOTION:
-            return ctx.OnPointerMove({ e.motion.x, e.motion.y });
+            return ctx.OnPointerMove({ e.motion.x * coordScale, e.motion.y * coordScale });
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            return ctx.OnPointerDown({ e.button.x, e.button.y }, static_cast<int>(e.button.button));
+            return ctx.OnPointerDown({ e.button.x * coordScale, e.button.y * coordScale }, static_cast<int>(e.button.button));
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            return ctx.OnPointerUp({ e.button.x, e.button.y }, static_cast<int>(e.button.button));
+            return ctx.OnPointerUp({ e.button.x * coordScale, e.button.y * coordScale }, static_cast<int>(e.button.button));
         case SDL_EVENT_MOUSE_WHEEL:
         {
             const float sign = (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) ? -1.0f : 1.0f;
@@ -292,6 +305,7 @@ inline bool NoxUI_ImplSDL3_Init(SDL_Window* mainWindow, NoxUI::UIContext& mainCo
             SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, static_cast<Sint64>(h));
             SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
             SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, true);
+            SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
             SDL_Window* win = SDL_CreateWindowWithProperties(props);
             SDL_DestroyProperties(props);
             if (!win)
@@ -406,7 +420,9 @@ inline bool NoxUI_ImplSDL3_ProcessEvent(const SDL_Event* event, NoxUI::UIContext
                 vp->LastResizeRequestTime = std::chrono::steady_clock::now();
                 return true;
             }
-            return NoxUI::Detail::DispatchSDLEventToContext(*event, vp->Context);
+            const float scale = NoxUI::Detail::QueryWindowPixelScale(static_cast<SDL_Window*>(vp->WindowHandle));
+            vp->Context.SetDpiScale(scale);
+            return NoxUI::Detail::DispatchSDLEventToContext(*event, vp->Context, scale);
         }
         return false;
     }
@@ -414,11 +430,14 @@ inline bool NoxUI_ImplSDL3_ProcessEvent(const SDL_Event* event, NoxUI::UIContext
     if (winID != 0 && st.MainWindowID != 0 && winID != st.MainWindowID)
         return false;
 
-    return NoxUI::Detail::DispatchSDLEventToContext(*event, mainContext);
+    const float scale = NoxUI::Detail::QueryWindowPixelScale(st.MainWindow);
+    return NoxUI::Detail::DispatchSDLEventToContext(*event, mainContext, scale);
 }
 
 inline void NoxUI_ImplSDL3_NewFrame(NoxUI::UIContext& mainContext, NoxUI::UIViewportManager* viewportManager = nullptr)
 {
+    const auto& st = NoxUI::Detail::GetSDL3State();
+    mainContext.SetDpiScale(NoxUI::Detail::QueryWindowPixelScale(st.MainWindow));
     mainContext.SetModifiers(NoxUI::Detail::TranslateSDLMods(SDL_GetModState()));
     if (viewportManager)
         viewportManager->UpdateActiveDrag();

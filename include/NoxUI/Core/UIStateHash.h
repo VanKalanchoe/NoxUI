@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "NoxUI/Core/UIAnimation.h"
 #include "NoxUI/Core/UIRef.h"
 #include "NoxUI/Core/UITheme.h"
 #include "NoxUI/Core/UITypes.h"
@@ -111,6 +112,7 @@ namespace NoxUI
                     p.CornerRadius, p.Padding, p.TextColor, p.FontSize, p.TransitionSeconds, p.FillToken, p.BorderToken, p.TextToken);
         }
         void Add(const UIGridLength& gl) { (*this)(gl.Type, gl.Value); }
+        void Add(const UIRenderTransform& rt) { (*this)(rt.Translate, rt.Scale, rt.Pivot); }
         template <typename A, typename B>
         void Add(const std::pair<A, B>& pair) { Add(pair.first), Add(pair.second); }
         template <typename T>

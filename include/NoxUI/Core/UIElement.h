@@ -102,6 +102,8 @@ namespace NoxUI
 
         bool Visible = true;
         UIVisibility Visibility = UIVisibility::Visible;
+        float Opacity = 1.0f;
+        UIRenderTransform RenderTransform{};
         bool ClipChildren = false;
         bool DrawBackground = false;
         bool Focusable = false;

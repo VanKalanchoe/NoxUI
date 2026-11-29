@@ -99,6 +99,10 @@ namespace NoxUI
         void AddBezier(const glm::vec2& p0, const glm::vec2& p1, const glm::vec2& p2, const glm::vec2& p3,
                        float thickness, const glm::vec4& color);
 
+        // Applies a 2D paint-time transform (scale around pivot + translate) and opacity multiplier to a painted range.
+        void TransformRange(size_t firstPrim, size_t firstClip, const glm::vec2& pivotPos, const glm::vec2& translate,
+                            const glm::vec2& scale, float opacity);
+
         const std::vector<UIPrimitive>& GetPrimitives() const { return m_Primitives; }
         const std::vector<UIClipRect>& GetClipRects() const { return m_ClipRects; }
         const glm::vec2& GetViewportSize() const { return m_ViewportSize; }

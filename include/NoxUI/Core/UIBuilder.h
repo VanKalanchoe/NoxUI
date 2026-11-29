@@ -175,6 +175,10 @@ namespace NoxUI
         UIWidget& Visibility(UIVisibility vis) { m_Element->Visibility = vis; return *this; }
         UIWidget& Hidden() { m_Element->Visibility = UIVisibility::Hidden; return *this; }
         UIWidget& Collapsed() { m_Element->Visibility = UIVisibility::Collapsed; return *this; }
+        UIWidget& Opacity(float alpha) { m_Element->Opacity = alpha; return *this; }
+        UIWidget& Translate(float x, float y) { m_Element->RenderTransform.Translate = { x, y }; return *this; }
+        UIWidget& Scale(float s) { m_Element->RenderTransform.Scale = { s, s }; return *this; }
+        UIWidget& Scale(float sx, float sy) { m_Element->RenderTransform.Scale = { sx, sy }; return *this; }
         UIWidget& Enabled(bool enabled) { m_Element->SetEnabled(enabled); return *this; }
         UIWidget& Name(std::string name) { m_Element->Name = std::move(name); return *this; }
 

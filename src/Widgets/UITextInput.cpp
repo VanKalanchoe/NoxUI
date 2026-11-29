@@ -5,14 +5,15 @@
 
 #include "NoxUI/Core/UIContext.h"
 #include "NoxUI/Core/UIPlatform.h"
-#include "NoxUI/Rendering/UIFont.h"
+#include "NoxUI/Core/UIUtf8.h"
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Widgets/UILabel.h"
 
 namespace NoxUI
 {
     UITextInput::UITextInput(std::string text, std::string placeholder)
-        : Text(std::move(text)), Placeholder(std::move(placeholder)), m_Cursor(Text.size())
+        : Text(std::move(text)), Placeholder(std::move(placeholder)), m_Cursor(Text.size()), m_SelectionAnchor(Text.size())
     {
         StyleClass = "TextInput";
         DrawBackground = true;
@@ -23,9 +24,82 @@ namespace NoxUI
 
     void UITextInput::SelectAll()
     {
-        m_SelectAll = !Text.empty();
+        m_SelectionAnchor = 0;
         m_Cursor = Text.size();
         m_BlinkTimer = 0.0f;
+        EnsureCaretVisible();
+    }
+
+    std::string UITextInput::GetSelectedText() const
+    {
+        const size_t a = std::min(m_SelectionAnchor, Text.size());
+        const size_t b = std::min(m_Cursor, Text.size());
+        if (a == b)
+            return {};
+        const size_t lo = std::min(a, b);
+        const size_t hi = std::max(a, b);
+        return Text.substr(lo, hi - lo);
+    }
+
+    void UITextInput::DeleteSelection()
+    {
+        const size_t a = std::min(m_SelectionAnchor, Text.size());
+        const size_t b = std::min(m_Cursor, Text.size());
+        if (a == b)
+            return;
+        const size_t lo = std::min(a, b);
+        const size_t hi = std::max(a, b);
+        Text.erase(lo, hi - lo);
+        m_Cursor = lo;
+        m_SelectionAnchor = lo;
+    }
+
+    size_t UITextInput::HitTestCursor(float screenX) const
+    {
+        const UIStyleBox& style = GetResolvedStyle();
+        const float localX = screenX - (GetBounds().Min.x + style.Padding.Left) + m_ScrollX;
+        if (localX <= 0.0f || Text.empty())
+            return 0;
+
+        size_t best = Text.size();
+        float prevW = 0.0f;
+        for (size_t i = 0; i < Text.size();)
+        {
+            const size_t next = NextUtf8Char(Text, i);
+            const float w = UILabel::MeasureText(std::string_view(Text).substr(0, next), nullptr, style.FontSize).x;
+            if (w >= localX)
+            {
+                best = (localX - prevW < w - localX) ? i : next;
+                break;
+            }
+            prevW = w;
+            i = next;
+        }
+        return best;
+    }
+
+    void UITextInput::EnsureCaretVisible()
+    {
+        const UIStyleBox& style = GetResolvedStyle();
+        const float availW = std::max(0.0f, GetBounds().Width() - style.Padding.Horizontal() - 4.0f);
+        if (availW <= 1.0f)
+        {
+            m_ScrollX = 0.0f;
+            return;
+        }
+        const size_t clamped = std::min(m_Cursor, Text.size());
+        const float caretX = UILabel::MeasureText(std::string_view(Text).substr(0, clamped), nullptr, style.FontSize).x;
+        const float totalW = UILabel::MeasureText(Text, nullptr, style.FontSize).x;
+        if (totalW <= availW)
+        {
+            m_ScrollX = 0.0f;
+            return;
+        }
+        if (caretX - m_ScrollX > availW)
+            m_ScrollX = caretX - availW;
+        else if (caretX - m_ScrollX < 0.0f)
+            m_ScrollX = caretX;
+        m_ScrollX = std::clamp(m_ScrollX, 0.0f, std::max(0.0f, totalW - availW));
     }
 
     void UITextInput::OnUpdate(float dt)
@@ -34,7 +108,8 @@ namespace NoxUI
             m_BlinkTimer += dt;
         else
         {
-            m_SelectAll = false;
+            m_SelectionAnchor = m_Cursor;
+            m_DraggingSelection = false;
             m_WasFocusedOnPress = false;
         }
     }
@@ -49,34 +124,49 @@ namespace NoxUI
             const uint64_t now = GetTimeMs();
             const bool doubleClick = (now - m_LastClickTicks) < 350;
             m_LastClickTicks = now;
-            const bool modClick = (e.Modifiers & (UIMod::Shift | UIMod::Ctrl)) != 0;
+            const bool shiftHeld = (e.Modifiers & UIMod::Shift) != 0;
+            const bool ctrlHeld = (e.Modifiers & UIMod::Ctrl) != 0;
 
-            // ImGui-style: double-click, modifier-click, or clicking to focus for the first time selects all text
-            // so typing immediately replaces it (a second click places the caret at the exact character).
-            if ((doubleClick || modClick || !m_WasFocusedOnPress) && !Text.empty())
+            if ((doubleClick || ctrlHeld || (!m_WasFocusedOnPress && !shiftHeld)) && !Text.empty())
             {
                 m_WasFocusedOnPress = true;
-                m_SelectAll = true;
-                m_Cursor = Text.size();
+                SelectAll();
+                m_DraggingSelection = false;
                 return true;
             }
 
-            m_SelectAll = false;
-            const UIStyleBox& style = GetResolvedStyle();
-            const float localX = e.Position.x - (GetBounds().Min.x + style.Padding.Left);
-            m_Cursor = Text.size();
-            for (size_t i = 0; i <= Text.size(); ++i)
-            {
-                const float w = UILabel::MeasureText(std::string_view(Text).substr(0, i), nullptr, style.FontSize).x;
-                if (w >= localX)
-                {
-                    m_Cursor = i;
-                    break;
-                }
-            }
+            m_WasFocusedOnPress = true;
+            const size_t pos = HitTestCursor(e.Position.x);
+            m_Cursor = pos;
+            if (!shiftHeld)
+                m_SelectionAnchor = pos;
+            m_DraggingSelection = true;
+            EnsureCaretVisible();
             return true;
         }
         return UIElement::OnPointerDown(e);
+    }
+
+    bool UITextInput::OnPointerMove(const UIPointerEvent& e)
+    {
+        if (m_DraggingSelection && IsEnabled())
+        {
+            m_Cursor = HitTestCursor(e.Position.x);
+            m_BlinkTimer = 0.0f;
+            EnsureCaretVisible();
+            return true;
+        }
+        return UIElement::OnPointerMove(e);
+    }
+
+    bool UITextInput::OnPointerUp(const UIPointerEvent& e)
+    {
+        if (e.Button == 1 && m_DraggingSelection)
+        {
+            m_DraggingSelection = false;
+            return true;
+        }
+        return UIElement::OnPointerUp(e);
     }
 
     bool UITextInput::OnKeyDown(const UIKeyEvent& e)
@@ -85,32 +175,43 @@ namespace NoxUI
             return false;
 
         m_Cursor = std::min(m_Cursor, Text.size());
+        m_SelectionAnchor = std::min(m_SelectionAnchor, Text.size());
         m_BlinkTimer = 0.0f;
 
         const UIKey key = static_cast<UIKey>(e.KeyCode);
-        if ((e.Modifiers & UIMod::Ctrl) != 0)
+        const bool ctrl = (e.Modifiers & UIMod::Ctrl) != 0;
+        const bool shift = (e.Modifiers & UIMod::Shift) != 0;
+
+        if (ctrl)
         {
             if (key == UIKey::A)
             {
-                m_SelectAll = !Text.empty();
-                m_Cursor = Text.size();
+                SelectAll();
                 return true;
             }
             if (key == UIKey::C)
             {
-                if (UIContext* ctx = UIContext::GetCurrent(); ctx && ctx->GetPlatformCallbacks().SetClipboardText && !Text.empty())
-                    ctx->GetPlatformCallbacks().SetClipboardText(Text);
+                const std::string copy = HasSelection() ? GetSelectedText() : Text;
+                if (UIContext* ctx = UIContext::GetCurrent(); ctx && ctx->GetPlatformCallbacks().SetClipboardText && !copy.empty())
+                    ctx->GetPlatformCallbacks().SetClipboardText(copy);
                 return true;
             }
             if (key == UIKey::X)
             {
-                if (UIContext* ctx = UIContext::GetCurrent(); ctx && ctx->GetPlatformCallbacks().SetClipboardText && !Text.empty())
-                    ctx->GetPlatformCallbacks().SetClipboardText(Text);
-                if (!ReadOnly && !Text.empty())
+                const std::string cut = HasSelection() ? GetSelectedText() : Text;
+                if (UIContext* ctx = UIContext::GetCurrent(); ctx && ctx->GetPlatformCallbacks().SetClipboardText && !cut.empty())
+                    ctx->GetPlatformCallbacks().SetClipboardText(cut);
+                if (!ReadOnly && !cut.empty())
                 {
-                    Text.clear();
-                    m_Cursor = 0;
-                    m_SelectAll = false;
+                    if (HasSelection())
+                        DeleteSelection();
+                    else
+                    {
+                        Text.clear();
+                        m_Cursor = 0;
+                        m_SelectionAnchor = 0;
+                    }
+                    EnsureCaretVisible();
                     if (OnChanged) OnChanged(Text);
                 }
                 return true;
@@ -125,15 +226,12 @@ namespace NoxUI
                         std::erase_if(clip, [](char c) { return c == '\r' || c == '\n'; });
                         if (!clip.empty())
                         {
-                            if (m_SelectAll)
-                            {
-                                Text.clear();
-                                m_Cursor = 0;
-                                m_SelectAll = false;
-                            }
+                            DeleteSelection();
                             m_Cursor = std::min(m_Cursor, Text.size());
                             Text.insert(m_Cursor, clip);
                             m_Cursor += clip.size();
+                            m_SelectionAnchor = m_Cursor;
+                            EnsureCaretVisible();
                             if (OnChanged) OnChanged(Text);
                         }
                     }
@@ -145,35 +243,51 @@ namespace NoxUI
         switch (key)
         {
         case UIKey::Left:
-            if (m_SelectAll) { m_Cursor = 0; m_SelectAll = false; }
-            else if (m_Cursor > 0) --m_Cursor;
+            if (!shift && HasSelection())
+                m_Cursor = std::min(m_Cursor, m_SelectionAnchor);
+            else
+                m_Cursor = ctrl ? PrevUtf8Word(Text, m_Cursor) : PrevUtf8Char(Text, m_Cursor);
+            if (!shift)
+                m_SelectionAnchor = m_Cursor;
+            EnsureCaretVisible();
             return true;
         case UIKey::Right:
-            if (m_SelectAll) { m_Cursor = Text.size(); m_SelectAll = false; }
-            else if (m_Cursor < Text.size()) ++m_Cursor;
+            if (!shift && HasSelection())
+                m_Cursor = std::max(m_Cursor, m_SelectionAnchor);
+            else
+                m_Cursor = ctrl ? NextUtf8Word(Text, m_Cursor) : NextUtf8Char(Text, m_Cursor);
+            if (!shift)
+                m_SelectionAnchor = m_Cursor;
+            EnsureCaretVisible();
             return true;
         case UIKey::Home:
-            m_SelectAll = false;
             m_Cursor = 0;
+            if (!shift)
+                m_SelectionAnchor = m_Cursor;
+            EnsureCaretVisible();
             return true;
         case UIKey::End:
-            m_SelectAll = false;
             m_Cursor = Text.size();
+            if (!shift)
+                m_SelectionAnchor = m_Cursor;
+            EnsureCaretVisible();
             return true;
         case UIKey::Backspace:
             if (!ReadOnly)
             {
-                if (m_SelectAll)
+                if (HasSelection())
                 {
-                    Text.clear();
-                    m_Cursor = 0;
-                    m_SelectAll = false;
+                    DeleteSelection();
+                    EnsureCaretVisible();
                     if (OnChanged) OnChanged(Text);
                 }
                 else if (m_Cursor > 0)
                 {
-                    Text.erase(m_Cursor - 1, 1);
-                    --m_Cursor;
+                    const size_t prev = ctrl ? PrevUtf8Word(Text, m_Cursor) : PrevUtf8Char(Text, m_Cursor);
+                    Text.erase(prev, m_Cursor - prev);
+                    m_Cursor = prev;
+                    m_SelectionAnchor = prev;
+                    EnsureCaretVisible();
                     if (OnChanged) OnChanged(Text);
                 }
             }
@@ -181,16 +295,17 @@ namespace NoxUI
         case UIKey::Delete:
             if (!ReadOnly)
             {
-                if (m_SelectAll)
+                if (HasSelection())
                 {
-                    Text.clear();
-                    m_Cursor = 0;
-                    m_SelectAll = false;
+                    DeleteSelection();
+                    EnsureCaretVisible();
                     if (OnChanged) OnChanged(Text);
                 }
                 else if (m_Cursor < Text.size())
                 {
-                    Text.erase(m_Cursor, 1);
+                    const size_t next = ctrl ? NextUtf8Word(Text, m_Cursor) : NextUtf8Char(Text, m_Cursor);
+                    Text.erase(m_Cursor, next - m_Cursor);
+                    EnsureCaretVisible();
                     if (OnChanged) OnChanged(Text);
                 }
             }
@@ -209,16 +324,13 @@ namespace NoxUI
         if (!IsEnabled() || ReadOnly || text.empty())
             return false;
 
-        if (m_SelectAll)
-        {
-            Text.clear();
-            m_Cursor = 0;
-            m_SelectAll = false;
-        }
+        DeleteSelection();
         m_Cursor = std::min(m_Cursor, Text.size());
         Text.insert(m_Cursor, text);
         m_Cursor += text.size();
+        m_SelectionAnchor = m_Cursor;
         m_BlinkTimer = 0.0f;
+        EnsureCaretVisible();
         if (OnChanged)
             OnChanged(Text);
         return true;
@@ -236,7 +348,7 @@ namespace NoxUI
 
         const UIStyleBox& style = GetResolvedStyle();
         const UIRect& b = GetBounds();
-        const float textX = b.Min.x + style.Padding.Left;
+        const float textX = b.Min.x + style.Padding.Left - m_ScrollX;
 
         drawList.PushClipRect(b.Min + UIVec2(2.0f, 2.0f), b.Max - UIVec2(2.0f, 2.0f), style.CornerRadius.ToVec4());
 
@@ -245,18 +357,22 @@ namespace NoxUI
             const UIVec2 size = UILabel::MeasureText(Placeholder, nullptr, style.FontSize);
             const float y = b.Min.y + (b.Height() - size.y) * 0.5f;
             const UIColor muted = theme.GetToken("TextMuted", { 0.62f, 0.67f, 0.76f, 0.8f });
-            drawList.AddText(Placeholder, nullptr, { textX, y }, style.FontSize, muted);
+            drawList.AddText(Placeholder, nullptr, { b.Min.x + style.Padding.Left, y }, style.FontSize, muted);
         }
         else if (!Text.empty())
         {
             const UIVec2 size = UILabel::MeasureText(Text, nullptr, style.FontSize);
             const float y = b.Min.y + (b.Height() - size.y) * 0.5f;
-            if (m_SelectAll && HasState(GetState(), UIState::Focused))
+            if (HasSelection() && HasState(GetState(), UIState::Focused))
             {
+                const size_t lo = std::min(std::min(m_SelectionAnchor, m_Cursor), Text.size());
+                const size_t hi = std::min(std::max(m_SelectionAnchor, m_Cursor), Text.size());
+                const float x0 = textX + UILabel::MeasureText(std::string_view(Text).substr(0, lo), nullptr, style.FontSize).x;
+                const float x1 = textX + UILabel::MeasureText(std::string_view(Text).substr(0, hi), nullptr, style.FontSize).x;
                 const UIColor accent = theme.GetToken("Accent", { 0.24f, 0.56f, 0.96f, 1.0f });
                 drawList.AddRoundedRect(
-                    { textX - 2.0f, b.Min.y + 4.0f },
-                    { textX + size.x + 2.0f, b.Max.y - 4.0f },
+                    { x0 - 1.0f, b.Min.y + 4.0f },
+                    { x1 + 1.0f, b.Max.y - 4.0f },
                     { accent.r, accent.g, accent.b, 0.35f },
                     glm::vec4(2.0f)
                 );
@@ -282,6 +398,6 @@ namespace NoxUI
     {
         UIElement::HashState(h);
         const bool caretVisible = HasState(GetState(), UIState::Focused) && !ReadOnly && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
-        h(Text, Placeholder, ReadOnly, m_Cursor, m_SelectAll, m_WasFocusedOnPress, caretVisible, m_LastClickTicks);
+        h(Text, Placeholder, ReadOnly, m_Cursor, m_SelectionAnchor, m_DraggingSelection, m_WasFocusedOnPress, m_ScrollX, caretVisible, m_LastClickTicks);
     }
 }

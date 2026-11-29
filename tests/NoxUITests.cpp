@@ -481,6 +481,120 @@ namespace
         CHECK(Near(rightBtn->GetBounds().Min.x, 320.0f));
         CHECK(Near(rightBtn->GetBounds().Max.x, 400.0f));
     }
+
+    void TestOverlayStackAndFocusNavigation()
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+
+        Ref<UIButton> btnA, btnB;
+        auto root = HStack(20.0f, {
+            Button("A").FixedSize(80.0f, 32.0f).RefOut(btnA),
+            Button("B").FixedSize(80.0f, 32.0f).RefOut(btnB)
+        }).Padding(10.0f).Get();
+        ctx.SetRoot(root);
+
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 400.0f, 200.0f }, 1.0f / 60.0f);
+
+        // Directional spatial focus navigation
+        ctx.SetFocus(btnA.get());
+        CHECK(ctx.MoveFocus(UIFocusDirection::Right));
+        CHECK(ctx.GetFocused() == btnB.get());
+        CHECK(ctx.MoveFocus(UIFocusDirection::Left));
+        CHECK(ctx.GetFocused() == btnA.get());
+
+        // Overlay stack: push modal, then push dropdown on top of modal
+        auto modal = CreateRef<UIElement>();
+        auto modalBtn = CreateRef<UIButton>("ModalOK");
+        modal->AddChild(modalBtn);
+        UIOverlayOptions modalOpts{};
+        modalOpts.Modal = true;
+        modalOpts.DismissOnOutsideClick = false;
+        modalOpts.BackdropColor = { 0.0f, 0.0f, 0.0f, 0.5f };
+        ctx.PushOverlay(modal, modalOpts);
+        CHECK(ctx.GetOverlayCount() == 1);
+
+        auto dropdown = CreateRef<UIElement>();
+        ctx.PushOverlay(dropdown, UIOverlayOptions{});
+        CHECK(ctx.GetOverlayCount() == 2);
+        CHECK(ctx.GetOverlay() == dropdown);
+
+        // Pressing Escape pops dropdown only, leaving modal intact.
+        CHECK(ctx.OnKeyDown(UIKey::Escape, UIMod::None, false));
+        CHECK(ctx.GetOverlayCount() == 1);
+        CHECK(ctx.GetOverlay() == modal);
+
+        // Popping modal restores focus to btnA.
+        ctx.SetFocus(modalBtn.get());
+        ctx.PopOverlay();
+        CHECK(ctx.GetOverlayCount() == 0);
+        CHECK(ctx.GetFocused() == btnA.get());
+    }
+
+    void TestRenderTransformOpacityAndTween()
+    {
+        UITween<float> tween(0.0f);
+        tween.Start(0.0f, 100.0f, 0.5f, UIEasing::EaseOutCubic);
+        CHECK(tween.IsRunning());
+        const float mid = tween.Update(0.25f);
+        CHECK(mid > 50.0f && mid < 100.0f); // EaseOutCubic is > 0.5 at t=0.5
+        const float end = tween.Update(0.30f);
+        CHECK(Near(end, 100.0f));
+        CHECK(!tween.IsRunning());
+
+        auto theme = UITheme::CreateDefault();
+        auto box = CreateRef<UIElement>();
+        box->DrawBackground = true;
+        box->WidthMode = UISizeMode::Fixed;
+        box->HeightMode = UISizeMode::Fixed;
+        box->FixedSize = { 100.0f, 40.0f };
+        box->Opacity = 0.5f;
+        box->RenderTransform.Translate = { 25.0f, 10.0f };
+        box->UpdateStylesRecursive(*theme, 1.0f);
+        box->Measure();
+        box->Arrange({ { 0.0f, 0.0f }, { 100.0f, 40.0f } });
+
+        UIDrawList dl;
+        dl.Clear({ 400.0f, 300.0f });
+        box->PaintRecursive(dl, *theme);
+        CHECK(!dl.GetPrimitives().empty());
+        const UIPrimitive& p = dl.GetPrimitives().front();
+        CHECK(Near(p.bounds.x, 25.0f));
+        CHECK(Near(p.bounds.y, 10.0f));
+        CHECK(Near(p.color0.a, 0.5f));
+    }
+
+    void TestUtf8AndTextInputEditing()
+    {
+        // UTF-8 decode round-trip on ASCII + 2-byte + 3-byte codepoints
+        const std::string utf8 = "caf\xC3\xA9 \xE4\xB8\x96\xE7\x95\x8C"; // "café 世界"
+        size_t idx = 0;
+        CHECK(DecodeUtf8(utf8, idx) == 'c');
+        CHECK(DecodeUtf8(utf8, idx) == 'a');
+        CHECK(DecodeUtf8(utf8, idx) == 'f');
+        CHECK(DecodeUtf8(utf8, idx) == 0x00E9u); // é
+        CHECK(DecodeUtf8(utf8, idx) == ' ');
+        CHECK(DecodeUtf8(utf8, idx) == 0x4E16u); // 世
+        CHECK(DecodeUtf8(utf8, idx) == 0x754Cu); // 界
+        CHECK(idx == utf8.size());
+
+        // UITextInput UTF-8 Backspace must remove the full 3-byte character '界', not 1 byte.
+        auto input = CreateRef<UITextInput>(utf8);
+        input->OnKeyDown({ static_cast<int>(UIKey::Backspace), UIMod::None, false, false });
+        CHECK(input->Text == "caf\xC3\xA9 \xE4\xB8\x96");
+
+        // Shift+Left selects '世' (3 bytes) cleanly.
+        input->OnKeyDown({ static_cast<int>(UIKey::Left), UIMod::Shift, false, false });
+        CHECK(input->HasSelection());
+        CHECK(input->GetSelectedText() == "\xE4\xB8\x96");
+
+        // Ctrl+Left word navigation
+        input->Text = "hello world test";
+        input->OnKeyDown({ static_cast<int>(UIKey::End), UIMod::None, false, false });
+        input->OnKeyDown({ static_cast<int>(UIKey::Left), UIMod::Ctrl | UIMod::Shift, false, false });
+        CHECK(input->GetSelectedText() == "test");
+    }
 }
 
 int main()
@@ -499,6 +613,9 @@ int main()
     TestVisibilityHiddenVsCollapsed();
     TestUIGridTracksAndSpans();
     TestUIDockPanelAndCanvasAndOverlayAndSpacer();
+    TestOverlayStackAndFocusNavigation();
+    TestRenderTransformOpacityAndTween();
+    TestUtf8AndTextInputEditing();
 
     if (g_Failures == 0)
     {

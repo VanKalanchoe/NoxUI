@@ -247,9 +247,10 @@ namespace NoxUI
 
     void UIElement::HashState(UIStateHasher& h) const
     {
-        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, Tooltip, Visible, Visibility, ClipChildren, DrawBackground, Focusable,
-          CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight, VeilWhenDisabled, HAlign, VAlign, Margin,
-          Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan, GridColumnSpan, Dock, AcceptedDropType);
+        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
+          DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
+          VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
+          GridColumnSpan, Dock, AcceptedDropType);
         h(m_State, m_HasResolvedStyle, m_StyleSettled);
         if (!m_StyleSettled) // (a transition still running: the box itself; settled, it is the theme's for class / variant / state)
             h(m_CurrentStyle);
@@ -577,8 +578,11 @@ namespace NoxUI
 
     void UIElement::PaintRecursive(UIDrawList& drawList, const UITheme& theme)
     {
-        if (!IsPaintVisible())
+        if (!IsPaintVisible() || Opacity <= 0.001f)
             return;
+
+        const size_t firstPrim = drawList.GetPrimitives().size();
+        const size_t firstClip = drawList.GetClipRects().size();
 
         OnPaint(drawList, theme);
 
@@ -595,6 +599,12 @@ namespace NoxUI
             drawList.PopClipRect();
 
         PaintAfterChildren(drawList, theme);
+
+        if (Opacity < 0.9999f || !RenderTransform.IsIdentity())
+        {
+            const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * RenderTransform.Pivot;
+            drawList.TransformRange(firstPrim, firstClip, pivotPos, RenderTransform.Translate, RenderTransform.Scale, Opacity);
+        }
     }
 
     uint64_t UIElement::KeyPaintTree(const UIElement* parent, const KeyContext& context)
@@ -655,7 +665,7 @@ namespace NoxUI
                                 uint32_t parentOldPrim, uint32_t parentOldClip, uint32_t parentOldOuter)
     {
         PaintRecord& record = m_PaintRecord;
-        if (!IsPaintVisible())
+        if (!IsPaintVisible() || Opacity <= 0.001f)
         {
             record.Valid = false;
             return;
@@ -728,6 +738,12 @@ namespace NoxUI
         ownClipsOnly(first);
         if (out.GetClipStackDepth() != depth)
             valid = false;
+
+        if (Opacity < 0.9999f || !RenderTransform.IsIdentity())
+        {
+            const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * RenderTransform.Pivot;
+            out.TransformRange(prim, clip, pivotPos, RenderTransform.Translate, RenderTransform.Scale, Opacity);
+        }
 
         record.Key = m_PaintTreeKey;
         record.Keyed = m_PaintKeyed && pass.Replay; // (painted during a drag, from the pointer and the payload: never copied later)

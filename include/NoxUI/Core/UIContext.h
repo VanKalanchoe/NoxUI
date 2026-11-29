@@ -22,6 +22,24 @@ namespace NoxUI
 {
     class UIDrawList;
 
+    struct UIOverlayOptions
+    {
+        bool Modal = false;                  // Blocks pointer/hover from reaching layers beneath
+        bool DismissOnOutsideClick = true;   // Clicking outside this overlay pops it
+        bool DismissOnEscape = true;         // Pressing Escape pops this overlay
+        bool TrapFocus = true;               // Tab / directional focus stays inside this overlay
+        bool RestoreFocus = true;            // Restores previous focused element when popped
+        UIColor BackdropColor{ 0.0f, 0.0f, 0.0f, 0.0f }; // Optional dimming backdrop behind overlay
+    };
+
+    enum class UIFocusDirection : uint8_t
+    {
+        Left = 0,
+        Right,
+        Up,
+        Down
+    };
+
     // Owns a viewport's retained UIElement tree, routes input (hit-testing, capture, focus, bubbling),
     // and drives 2-pass layout + style transitions + painting.
     class UIContext
@@ -35,9 +53,32 @@ namespace NoxUI
         void SetRoot(const Ref<UIElement>& root);
         const Ref<UIElement>& GetRoot() const { return m_Root; }
 
+        // Overlay stack (modals, popups, nested dropdowns/menus).
+        void PushOverlay(const Ref<UIElement>& overlay, UIOverlayOptions options = {});
+        void PopOverlay();
+        void RemoveOverlay(const UIElement* overlay);
+        void ClearOverlays();
+        size_t GetOverlayCount() const { return m_Overlays.size(); }
+
+        // Convenience single-overlay API (replaces stack with a single overlay or clears if null).
         void SetOverlay(const Ref<UIElement>& overlay);
-        const Ref<UIElement>& GetOverlay() const { return m_Overlay; }
-        void ClearOverlay() { SetOverlay(nullptr); }
+        const Ref<UIElement>& GetOverlay() const;
+        void ClearOverlay() { ClearOverlays(); }
+
+        // Spatial / directional focus navigation (gamepad D-pad / arrow keys) within active focus scope.
+        bool MoveFocus(UIFocusDirection direction);
+
+        // HiDPI display scale factor (logical UI coordinates -> physical pixels). Default 1.0.
+        void SetDpiScale(float scale)
+        {
+            const float clamped = std::max(0.25f, scale);
+            if (clamped != m_DpiScale)
+            {
+                m_DpiScale = clamped;
+                m_ChangedSinceFrame = true;
+            }
+        }
+        float GetDpiScale() const { return m_DpiScale; }
 
         void PushToast(std::string message, float durationSeconds = 3.0f, const UIColor& accentColor = { 0.24f, 0.56f, 0.96f, 1.0f });
         // A toast with a severity (its icon and colour), a title and an optional detail line. A click on it dismisses it; the
@@ -190,9 +231,19 @@ namespace NoxUI
         bool DispatchKeyDown(int keyCode, uint16_t mods, bool repeat);
         bool DispatchTextInput(std::string_view text);
 
+        struct OverlayEntry
+        {
+            Ref<UIElement> Element;
+            UIOverlayOptions Options{};
+            WeakRef<UIElement> PreviousFocus;
+        };
+        void ReleaseOverlayInput(const Ref<UIElement>& overlay);
+        UIElement* HitTestLayers(const UIVec2& pos) const;
+
         Ref<UIElement> m_Root;
-        Ref<UIElement> m_Overlay;
+        std::vector<OverlayEntry> m_Overlays;
         Ref<UITheme> m_Theme;
+        float m_DpiScale = 1.0f;
         UIPlatformCallbacks m_PlatformCallbacks{};
 
         inline static UIContext* s_Current = nullptr;
