@@ -591,6 +591,9 @@ namespace NoxUI
 
         const size_t firstPrim = drawList.GetPrimitives().size();
         const size_t firstClip = drawList.GetClipRects().size();
+        const bool hasXform = !RenderTransform.IsIdentity();
+        if (hasXform)
+            drawList.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
 
         OnPaint(drawList, theme);
 
@@ -608,7 +611,10 @@ namespace NoxUI
 
         PaintAfterChildren(drawList, theme);
 
-        if (Opacity < 0.9999f || !RenderTransform.IsIdentity())
+        if (hasXform)
+            drawList.PopClipRect();
+
+        if (Opacity < 0.9999f || hasXform)
         {
             const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * RenderTransform.Pivot;
             drawList.TransformRange(firstPrim, firstClip, pivotPos, RenderTransform.Translate, RenderTransform.Scale, Opacity);
@@ -721,10 +727,15 @@ namespace NoxUI
                     valid = false;
             }
         };
+        const bool hasXform = !RenderTransform.IsIdentity();
+        const bool hasTransformOrOpacity = (Opacity < 0.9999f || hasXform);
+        if (hasXform)
+            out.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
+
         size_t first = out.GetPrimitives().size();
         OnPaint(out, *pass.Theme);
         ownClipsOnly(first);
-        if (out.GetClipStackDepth() != depth)
+        if (out.GetClipStackDepth() != depth + (hasXform ? 1u : 0u))
             valid = false;
 
         if (ClipChildren)
@@ -732,22 +743,30 @@ namespace NoxUI
             const UIRect childClip = GetChildClipRect();
             out.PushClipRect(childClip.Min, childClip.Max, m_CurrentStyle.CornerRadius.ToVec4());
         }
+        // When this element transforms or fades its painted range in place, children cannot safely replay from
+        // pass.Old (whose primitives already have last frame's transform/opacity baked in), nor be replayed independently later.
+        const bool savedReplay = pass.Replay;
+        if (hasTransformOrOpacity)
+            pass.Replay = false;
         for (const auto& child : m_Children)
         {
-            child->PaintCached(pass, prim, clip, outer, oldValid, oldPrim, oldClip, oldOuter);
+            child->PaintCached(pass, prim, clip, outer, oldValid && !hasTransformOrOpacity, oldPrim, oldClip, oldOuter);
             if (child->Visible && !child->m_PaintRecord.Valid)
                 valid = false;
         }
+        pass.Replay = savedReplay;
         if (ClipChildren)
             out.PopClipRect();
 
         first = out.GetPrimitives().size();
         PaintAfterChildren(out, *pass.Theme);
         ownClipsOnly(first);
+        if (hasXform)
+            out.PopClipRect();
         if (out.GetClipStackDepth() != depth)
             valid = false;
 
-        if (Opacity < 0.9999f || !RenderTransform.IsIdentity())
+        if (hasTransformOrOpacity)
         {
             const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * RenderTransform.Pivot;
             out.TransformRange(prim, clip, pivotPos, RenderTransform.Translate, RenderTransform.Scale, Opacity);

@@ -791,11 +791,71 @@ namespace
         CHECK(pb != nullptr && std::abs(pb->GetFraction() - 0.90f) < 0.01f);
     }
 
+    void TestPaintCacheWithRenderTransformAndOpacity()
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        ctx.SetIncremental(true);
+        ctx.SetPaintCache(true);
+        ctx.SetVerifyMode(true);
+
+        auto root = CreateRef<UIOverlayBox>();
+        auto stage = CreateRef<UIOverlayBox>();
+        stage->WidthMode = UISizeMode::Fixed;
+        stage->HeightMode = UISizeMode::Fixed;
+        stage->FixedSize = { 300.0f, 200.0f };
+        stage->HAlign = UIAlignment::Start;
+        stage->VAlign = UIAlignment::Start;
+        stage->ClipChildren = true;
+
+        auto artboard = CreateRef<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        artboard->WidthMode = UISizeMode::Fixed;
+        artboard->HeightMode = UISizeMode::Fixed;
+        artboard->FixedSize = { 240.0f, 160.0f };
+        artboard->DrawBackground = true;
+        artboard->ClipChildren = true;
+        auto lbl = CreateRef<UILabel>("Zoom Target");
+        auto btn = CreateRef<UIButton>("Click");
+        artboard->AddChild(lbl);
+        artboard->AddChild(btn);
+        stage->AddChild(artboard);
+        root->AddChild(stage);
+        ctx.SetRoot(root);
+
+        UIDrawList dl;
+        auto pump = [&]() { ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f); };
+        pump();
+        // Multi-step zoom in, child mutation while zoomed, pan, opacity fade, zoom out, reset to 1.0
+        for (float s : { 1.1f, 1.25f, 1.5f, 2.0f, 0.5f, 1.0f })
+        {
+            artboard->RenderTransform.Scale = { s, s };
+            pump();
+            lbl->Text = "Scale " + std::to_string(static_cast<int>(s * 100.0f));
+            pump();
+            // Every transformed clip must remain inside stage bounds (0..300, 0..200)
+            for (size_t ci = 1; ci < dl.GetClipRects().size(); ++ci)
+            {
+                const glm::vec4 r = dl.GetClipRects()[ci].rect;
+                CHECK(r.x >= -0.5f && r.y >= -0.5f && r.z <= 300.5f && r.w <= 200.5f);
+            }
+        }
+        artboard->RenderTransform.Scale = { 1.3f, 1.3f };
+        artboard->RenderTransform.Translate = { 25.0f, -15.0f };
+        artboard->Opacity = 0.6f;
+        pump();
+        artboard->Opacity = 0.85f;
+        pump();
+        CHECK(ctx.GetVerifyFailureCount() == 0);
+    }
+
 #ifdef NOXUI_HAS_EDITOR_TESTS
     void TestEditorInteractiveClicksAndViewportResize()
     {
         UIContext ctx;
         ctx.SetTheme(Editor::CreateStudioTheme(false));
+        ctx.SetIncremental(true);
+        ctx.SetPaintCache(true);
+        ctx.SetVerifyMode(true);
         auto ws = MakeUI<Editor::UIEditorWorkspace>(&ctx);
         ws->OnThemeChanged = [&ctx](const Ref<UITheme>& t) { ctx.SetTheme(t); };
         ctx.SetRoot(ws);
@@ -890,6 +950,29 @@ namespace
         ws->ApplyDataContext();
         auto* titleLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Title"));
         CHECK(titleLbl != nullptr && titleLbl->Text == "Live Bound Settings");
+
+        // 9. Viewport Zoom + Pan + Select + Resize with PaintCache Verify Mode ON (must NEVER compound or drift!)
+        const UIVec2 stageCenter = ws->GetStageOverlay()->GetBounds().Center();
+        ctx.OnPointerMove(stageCenter);
+        for (int z = 0; z < 3; ++z)
+        {
+            ctx.OnScroll({ 0.0f, 1.0f }); // zoom in ~133%
+            pump();
+        }
+        // Right-drag pan while zoomed
+        ctx.OnPointerMove(stageCenter);
+        ctx.OnPointerDown(stageCenter, UIMouseButton::Right);
+        ctx.OnPointerMove({ stageCenter.x + 24.0f, stageCenter.y - 16.0f });
+        ctx.OnPointerUp({ stageCenter.x + 24.0f, stageCenter.y - 16.0f }, UIMouseButton::Right);
+        pump();
+        // Click inside zoomed Viewport and zoom back out
+        clickAt(stageCenter);
+        for (int z = 0; z < 5; ++z)
+        {
+            ctx.OnScroll({ 0.0f, -1.0f }); // zoom out ~82%
+            pump();
+        }
+        CHECK(ctx.GetVerifyFailureCount() == 0);
     }
 #endif
 }
@@ -918,6 +1001,7 @@ int main()
     TestObservableBindingsAndAutoPrune();
     TestLiveInspectorOverlay();
     TestFixedSizeUnderStretchAndCoreUpgrades();
+    TestPaintCacheWithRenderTransformAndOpacity();
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif

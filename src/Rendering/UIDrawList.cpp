@@ -48,6 +48,17 @@ namespace NoxUI
         m_ClipStack.push_back(index);
     }
 
+    void UIDrawList::PushUnclampedClipRect(const glm::vec2& min, const glm::vec2& max, const glm::vec4& cornerRadii)
+    {
+        Touch();
+        UIClipRect clip{};
+        clip.rect = glm::vec4(min.x, min.y, std::max(min.x, max.x), std::max(min.y, max.y));
+        clip.cornerRadii = cornerRadii;
+        const uint32_t index = static_cast<uint32_t>(m_ClipRects.size());
+        m_ClipRects.push_back(clip);
+        m_ClipStack.push_back(index);
+    }
+
     void UIDrawList::PopClipRect()
     {
         Touch();
@@ -358,12 +369,20 @@ namespace NoxUI
         }
         if (hasXform)
         {
+            const uint32_t outerIdx = CurrentClipIndex();
+            const glm::vec4 outerRect = (outerIdx < m_ClipRects.size())
+                ? m_ClipRects[outerIdx].rect
+                : glm::vec4(0.0f, 0.0f, m_ViewportSize.x, m_ViewportSize.y);
             for (size_t i = firstClip; i < m_ClipRects.size(); ++i)
             {
                 UIClipRect& c = m_ClipRects[i];
                 const glm::vec2 cMin = xformPt({ c.rect.x, c.rect.y });
                 const glm::vec2 cMax = xformPt({ c.rect.z, c.rect.w });
-                c.rect = { std::min(cMin.x, cMax.x), std::min(cMin.y, cMax.y), std::max(cMin.x, cMax.x), std::max(cMin.y, cMax.y) };
+                const float x0 = std::max(outerRect.x, std::min(cMin.x, cMax.x));
+                const float y0 = std::max(outerRect.y, std::min(cMin.y, cMax.y));
+                const float x1 = std::min(outerRect.z, std::max(cMin.x, cMax.x));
+                const float y1 = std::min(outerRect.w, std::max(cMin.y, cMax.y));
+                c.rect = { x0, y0, std::max(x0, x1), std::max(y0, y1) };
                 c.cornerRadii *= avgScale;
             }
         }

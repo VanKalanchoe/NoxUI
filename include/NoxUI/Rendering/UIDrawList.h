@@ -72,6 +72,9 @@ namespace NoxUI
         void Clear(const glm::vec2& viewportSize);
 
         void PushClipRect(const glm::vec2& min, const glm::vec2& max, const glm::vec4& cornerRadii = glm::vec4(0.0f));
+        // Pushes a local-space clip without intersecting the parent clip (used before painting a RenderTransform subtree
+        // so TransformRange can map local clips to screen space and intersect with the parent clip afterwards).
+        void PushUnclampedClipRect(const glm::vec2& min, const glm::vec2& max, const glm::vec4& cornerRadii = glm::vec4(0.0f));
         void PopClipRect();
 
         void AddRoundedRect(const glm::vec2& min, const glm::vec2& max, const glm::vec4& color,

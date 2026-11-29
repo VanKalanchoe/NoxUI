@@ -839,7 +839,11 @@ namespace NoxUI::Editor
             void HashState(UIStateHasher& h) const override
             {
                 UIElement::HashState(h);
-                h(static_cast<int8_t>(m_ActiveHandle), m_SnapX, m_SnapY);
+                const UIVec2 pan = m_PanPtr ? *m_PanPtr : UIVec2(0.0f);
+                const float zoom = m_ZoomPtr ? *m_ZoomPtr : 1.0f;
+                const UIRect ab = m_ArtboardFrame ? m_ArtboardFrame->GetBounds() : UIRect{};
+                h(static_cast<int8_t>(m_ActiveHandle), m_SnapX, m_SnapY, pan.x, pan.y, zoom,
+                  ab.Min.x, ab.Min.y, ab.Max.x, ab.Max.y);
                 if (Ref<UIElement> s = m_SelectedPtr ? m_SelectedPtr->Lock() : nullptr)
                     h(s->GetId(), s->GetBounds().Min.x, s->GetBounds().Min.y, s->GetBounds().Max.x, s->GetBounds().Max.y,
                       s->Margin.Left, s->Margin.Top, s->Margin.Right, s->Margin.Bottom);
