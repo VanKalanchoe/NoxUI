@@ -595,6 +595,135 @@ namespace
         input->OnKeyDown({ static_cast<int>(UIKey::Left), UIMod::Ctrl | UIMod::Shift, false, false });
         CHECK(input->GetSelectedText() == "test");
     }
+
+    void TestMarkupXmlAndNuibBinaryRoundTrip()
+    {
+        const char* xml = R"(
+            <!-- Sample NoxUI .nui screen -->
+            <DockPanel Name="RootDock" Padding="12">
+                <HStack Dock="Top" Spacing="8">
+                    <Label Name="TitleLbl" Text="Audio &amp; Video" FontSize="20" />
+                    <Spacer />
+                    <Button Name="PlayBtn" Text="Play" Classes="danger compact" />
+                </HStack>
+                <Grid Columns="Auto, *" Gap="10" AutoFlow="true">
+                    <Label Text="Volume" />
+                    <Slider Name="VolSlider" Value="0.75" Min="0" Max="1" />
+                </Grid>
+            </DockPanel>
+        )";
+
+        std::string err;
+        Ref<UIElement> root = UIMarkup::LoadXmlString(xml, &err);
+        CHECK(root != nullptr);
+        if (!root)
+            return;
+
+        auto* title = UIMarkup::FindByName<UILabel>(*root, "TitleLbl");
+        auto* play = UIMarkup::FindByName<UIButton>(*root, "PlayBtn");
+        auto* slider = UIMarkup::FindByName<UISlider>(*root, "VolSlider");
+        CHECK(title != nullptr && title->Text == "Audio & Video");
+        CHECK(play != nullptr && play->GetText() == "Play" && play->StyleClasses.size() == 2 && play->StyleClasses[0] == "danger");
+        CHECK(slider != nullptr && Near(slider->Value, 0.75f));
+
+        // Cook to .nuib binary and reload
+        std::vector<uint8_t> nuib;
+        CHECK(UIMarkup::CookToBinary(*root, nuib));
+        CHECK(!nuib.empty());
+
+        Ref<UIElement> fromBin = UIMarkup::LoadBinary(nuib.data(), nuib.size(), &err);
+        CHECK(fromBin != nullptr);
+        if (fromBin)
+        {
+            auto* binPlay = UIMarkup::FindByName<UIButton>(*fromBin, "PlayBtn");
+            auto* binSlider = UIMarkup::FindByName<UISlider>(*fromBin, "VolSlider");
+            CHECK(binPlay != nullptr && binPlay->GetText() == "Play");
+            CHECK(binSlider != nullptr && Near(binSlider->Value, 0.75f));
+        }
+
+        // XML save round-trip
+        const std::string saved = UIMarkup::SaveXmlString(*root);
+        Ref<UIElement> reloaded = UIMarkup::LoadXmlString(saved, &err);
+        CHECK(reloaded != nullptr);
+        CHECK(UIMarkup::FindByName<UIButton>(*reloaded, "PlayBtn") != nullptr);
+    }
+
+    void TestCssStyleParser()
+    {
+        auto theme = UITheme::CreateDefault();
+        const char* css = R"(
+            /* CSS-like .nstyle */
+            @tokens {
+                HeroPink: #FF3366;
+            }
+            Button.hero {
+                fill: $HeroPink;
+                corner-radius: 10;
+                padding: 14 8;
+            }
+        )";
+        CHECK(theme->LoadFromCssString(css));
+        const UIStyleBox box = theme->Resolve("Button", "hero", UIState::Normal);
+        CHECK(Near(box.FillColor.r, 1.0f));
+        CHECK(Near(box.FillColor.g, 51.0f / 255.0f, 0.02f));
+        CHECK(Near(box.CornerRadius.TopLeft, 10.0f));
+        CHECK(Near(box.Padding.Left, 14.0f));
+        CHECK(Near(box.Padding.Top, 8.0f));
+    }
+
+    void TestObservableBindingsAndAutoPrune()
+    {
+        Observable<std::string> title("Hello");
+        Observable<float> volume(0.5f);
+
+        {
+            auto lbl = CreateRef<UILabel>();
+            auto slider = CreateRef<UISlider>(0.0f, 0.0f, 1.0f);
+            BindText(title, lbl);
+            BindTwoWay(volume, slider);
+
+            CHECK(lbl->Text == "Hello");
+            CHECK(Near(slider->Value, 0.5f));
+
+            title.Set("Updated");
+            CHECK(lbl->Text == "Updated");
+
+            // Simulate user moving slider -> updates Observable
+            slider->OnChanged(0.9f);
+            CHECK(Near(volume.Get(), 0.9f));
+        }
+
+        // Widgets destroyed -> next Set() auto-prunes expired WeakRef listeners without crashing.
+        title.Set("AfterDestroy");
+        volume.Set(0.25f);
+        CHECK(title.ListenerCount() == 0);
+        CHECK(volume.ListenerCount() == 0);
+    }
+
+    void TestLiveInspectorOverlay()
+    {
+        UIContext ctx;
+        auto theme = UITheme::CreateDefault();
+        ctx.SetTheme(theme);
+
+        auto btn = CreateRef<UIButton>("InspectMe");
+        btn->Name = "TargetBtn";
+        btn->Margin = UIThickness::All(6.0f);
+        btn->Padding = UIThickness::All(8.0f);
+        ctx.SetRoot(btn);
+
+        auto inspector = CreateRef<UIInspectorOverlay>();
+        inspector->Target = WeakRef<UIElement>(btn);
+        UIOverlayOptions opts{};
+        opts.Modal = false;
+        opts.DismissOnOutsideClick = false;
+        opts.TrapFocus = false;
+        ctx.PushOverlay(inspector, opts);
+
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
+        CHECK(dl.GetPrimitives().size() > 3);
+    }
 }
 
 int main()
@@ -616,6 +745,10 @@ int main()
     TestOverlayStackAndFocusNavigation();
     TestRenderTransformOpacityAndTween();
     TestUtf8AndTextInputEditing();
+    TestMarkupXmlAndNuibBinaryRoundTrip();
+    TestCssStyleParser();
+    TestObservableBindingsAndAutoPrune();
+    TestLiveInspectorOverlay();
 
     if (g_Failures == 0)
     {

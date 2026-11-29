@@ -1,0 +1,659 @@
+#include "NoxUI/Core/UIReflection.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+
+#include "NoxUI/Layout/UILayout.h"
+#include "NoxUI/Layout/UIWrapBox.h"
+#include "NoxUI/Widgets/UIBadge.h"
+#include "NoxUI/Widgets/UIButton.h"
+#include "NoxUI/Widgets/UICheckBox.h"
+#include "NoxUI/Widgets/UIDragScalar.h"
+#include "NoxUI/Widgets/UILabel.h"
+#include "NoxUI/Widgets/UIProgressBar.h"
+#include "NoxUI/Widgets/UIScrollView.h"
+#include "NoxUI/Widgets/UISeparator.h"
+#include "NoxUI/Widgets/UISlider.h"
+#include "NoxUI/Widgets/UITextInput.h"
+#include "NoxUI/Widgets/UIToggleSwitch.h"
+
+namespace NoxUI
+{
+    namespace
+    {
+        std::string_view Trim(std::string_view sv)
+        {
+            while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t' || sv.front() == '\r' || sv.front() == '\n'))
+                sv.remove_prefix(1);
+            while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r' || sv.back() == '\n'))
+                sv.remove_suffix(1);
+            return sv;
+        }
+
+        bool ParseFloat(std::string_view sv, float& out)
+        {
+            sv = Trim(sv);
+            if (sv.empty())
+                return false;
+            const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), out);
+            return ec == std::errc{} && ptr == sv.data() + sv.size() && std::isfinite(out);
+        }
+
+        bool ParseUInt(std::string_view sv, uint32_t& out)
+        {
+            sv = Trim(sv);
+            if (sv.empty())
+                return false;
+            const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), out);
+            return ec == std::errc{} && ptr == sv.data() + sv.size();
+        }
+
+        bool ParseBool(std::string_view sv, bool& out)
+        {
+            sv = Trim(sv);
+            if (sv == "true" || sv == "1" || sv == "yes") { out = true; return true; }
+            if (sv == "false" || sv == "0" || sv == "no") { out = false; return true; }
+            return false;
+        }
+
+        std::vector<std::string_view> Split(std::string_view sv, char sep)
+        {
+            std::vector<std::string_view> parts;
+            size_t start = 0;
+            while (start <= sv.size())
+            {
+                const size_t pos = sv.find(sep, start);
+                if (pos == std::string_view::npos)
+                {
+                    parts.push_back(Trim(sv.substr(start)));
+                    break;
+                }
+                parts.push_back(Trim(sv.substr(start, pos - start)));
+                start = pos + 1;
+            }
+            return parts;
+        }
+
+        std::string FormatFloat(float v)
+        {
+            char buf[32];
+            std::snprintf(buf, sizeof(buf), "%.4g", static_cast<double>(v));
+            return buf;
+        }
+
+        std::string FormatThickness(const UIThickness& t)
+        {
+            if (t.Left == t.Top && t.Top == t.Right && t.Right == t.Bottom)
+                return FormatFloat(t.Left);
+            if (t.Left == t.Right && t.Top == t.Bottom)
+                return FormatFloat(t.Left) + ", " + FormatFloat(t.Top);
+            return FormatFloat(t.Left) + ", " + FormatFloat(t.Top) + ", " + FormatFloat(t.Right) + ", " + FormatFloat(t.Bottom);
+        }
+
+        bool ParseThickness(std::string_view sv, UIThickness& out)
+        {
+            const auto parts = Split(sv, ',');
+            if (parts.size() == 1)
+            {
+                float v = 0.0f;
+                if (!ParseFloat(parts[0], v)) return false;
+                out = UIThickness::All(v);
+                return true;
+            }
+            if (parts.size() == 2)
+            {
+                float h = 0.0f, v = 0.0f;
+                if (!ParseFloat(parts[0], h) || !ParseFloat(parts[1], v)) return false;
+                out = UIThickness::Symmetric(h, v);
+                return true;
+            }
+            if (parts.size() == 4)
+            {
+                float l = 0, t = 0, r = 0, b = 0;
+                if (!ParseFloat(parts[0], l) || !ParseFloat(parts[1], t) || !ParseFloat(parts[2], r) || !ParseFloat(parts[3], b))
+                    return false;
+                out = { l, t, r, b };
+                return true;
+            }
+            return false;
+        }
+
+        bool ParseGridLengths(std::string_view sv, std::vector<UIGridLength>& out)
+        {
+            out.clear();
+            const auto parts = Split(sv, ',');
+            for (std::string_view part : parts)
+            {
+                if (part.empty())
+                    continue;
+                if (part == "Auto" || part == "auto")
+                {
+                    out.push_back(UIGridLength::Auto());
+                }
+                else if (part.back() == '*')
+                {
+                    const std::string_view num = Trim(part.substr(0, part.size() - 1));
+                    float w = 1.0f;
+                    if (!num.empty() && !ParseFloat(num, w))
+                        return false;
+                    out.push_back(UIGridLength::Star(w));
+                }
+                else
+                {
+                    if (part.size() > 2 && part.substr(part.size() - 2) == "px")
+                        part = Trim(part.substr(0, part.size() - 2));
+                    float px = 0.0f;
+                    if (!ParseFloat(part, px))
+                        return false;
+                    out.push_back(UIGridLength::Px(px));
+                }
+            }
+            return true;
+        }
+
+        std::string FormatGridLengths(const std::vector<UIGridLength>& defs)
+        {
+            std::string s;
+            for (size_t i = 0; i < defs.size(); ++i)
+            {
+                if (i > 0) s += ", ";
+                if (defs[i].Type == UIGridLength::Unit::Auto) s += "Auto";
+                else if (defs[i].Type == UIGridLength::Unit::Pixel) s += FormatFloat(defs[i].Value);
+                else s += (defs[i].Value == 1.0f ? "*" : FormatFloat(defs[i].Value) + "*");
+            }
+            return s;
+        }
+
+        std::string AlignmentToStr(UIAlignment a)
+        {
+            switch (a)
+            {
+            case UIAlignment::Start:   return "Start";
+            case UIAlignment::Center:  return "Center";
+            case UIAlignment::End:     return "End";
+            case UIAlignment::Stretch: return "Stretch";
+            }
+            return "Stretch";
+        }
+
+        bool StrToAlignment(std::string_view sv, UIAlignment& out)
+        {
+            sv = Trim(sv);
+            if (sv == "Start" || sv == "Left" || sv == "Top") { out = UIAlignment::Start; return true; }
+            if (sv == "Center") { out = UIAlignment::Center; return true; }
+            if (sv == "End" || sv == "Right" || sv == "Bottom") { out = UIAlignment::End; return true; }
+            if (sv == "Stretch") { out = UIAlignment::Stretch; return true; }
+            return false;
+        }
+
+        std::string DockToStr(UIDock d)
+        {
+            switch (d)
+            {
+            case UIDock::Left:   return "Left";
+            case UIDock::Top:    return "Top";
+            case UIDock::Right:  return "Right";
+            case UIDock::Bottom: return "Bottom";
+            case UIDock::Fill:   return "Fill";
+            }
+            return "Left";
+        }
+
+        bool StrToDock(std::string_view sv, UIDock& out)
+        {
+            sv = Trim(sv);
+            if (sv == "Left") { out = UIDock::Left; return true; }
+            if (sv == "Top") { out = UIDock::Top; return true; }
+            if (sv == "Right") { out = UIDock::Right; return true; }
+            if (sv == "Bottom") { out = UIDock::Bottom; return true; }
+            if (sv == "Fill") { out = UIDock::Fill; return true; }
+            return false;
+        }
+
+        std::string VisibilityToStr(UIVisibility v)
+        {
+            switch (v)
+            {
+            case UIVisibility::Visible:   return "Visible";
+            case UIVisibility::Hidden:    return "Hidden";
+            case UIVisibility::Collapsed: return "Collapsed";
+            }
+            return "Visible";
+        }
+
+        bool StrToVisibility(std::string_view sv, UIVisibility& out)
+        {
+            sv = Trim(sv);
+            if (sv == "Visible") { out = UIVisibility::Visible; return true; }
+            if (sv == "Hidden") { out = UIVisibility::Hidden; return true; }
+            if (sv == "Collapsed") { out = UIVisibility::Collapsed; return true; }
+            return false;
+        }
+
+        bool StrToAnchorPreset(std::string_view sv, UIAnchorPreset& out)
+        {
+            sv = Trim(sv);
+            if (sv == "TopLeft") { out = UIAnchorPreset::TopLeft; return true; }
+            if (sv == "TopCenter") { out = UIAnchorPreset::TopCenter; return true; }
+            if (sv == "TopRight") { out = UIAnchorPreset::TopRight; return true; }
+            if (sv == "CenterLeft") { out = UIAnchorPreset::CenterLeft; return true; }
+            if (sv == "Center") { out = UIAnchorPreset::Center; return true; }
+            if (sv == "CenterRight") { out = UIAnchorPreset::CenterRight; return true; }
+            if (sv == "BottomLeft") { out = UIAnchorPreset::BottomLeft; return true; }
+            if (sv == "BottomCenter") { out = UIAnchorPreset::BottomCenter; return true; }
+            if (sv == "BottomRight") { out = UIAnchorPreset::BottomRight; return true; }
+            if (sv == "TopWide") { out = UIAnchorPreset::TopWide; return true; }
+            if (sv == "BottomWide") { out = UIAnchorPreset::BottomWide; return true; }
+            if (sv == "LeftWide") { out = UIAnchorPreset::LeftWide; return true; }
+            if (sv == "RightWide") { out = UIAnchorPreset::RightWide; return true; }
+            if (sv == "FullRect") { out = UIAnchorPreset::FullRect; return true; }
+            return false;
+        }
+    }
+
+    UIRegistry& UIRegistry::Get()
+    {
+        static UIRegistry instance;
+        instance.EnsureBuiltinsRegistered();
+        return instance;
+    }
+
+    void UIRegistry::RegisterType(UIWidgetTypeInfo info)
+    {
+        if (info.TagName.empty())
+            return;
+        m_Types[info.TagName] = std::move(info);
+    }
+
+    Ref<UIElement> UIRegistry::Create(std::string_view tagName) const
+    {
+        if (auto it = m_Types.find(tagName); it != m_Types.end() && it->second.Factory)
+            return it->second.Factory();
+        return nullptr;
+    }
+
+    const UIWidgetTypeInfo* UIRegistry::FindType(std::string_view tagName) const
+    {
+        if (auto it = m_Types.find(tagName); it != m_Types.end())
+            return &it->second;
+        return nullptr;
+    }
+
+    std::string_view UIRegistry::GetTagName(const UIElement& element) const
+    {
+        if (const auto* stack = dynamic_cast<const UIStackBox*>(&element))
+            return stack->Orientation == UIOrientation::Horizontal ? "HStack" : "VStack";
+        if (dynamic_cast<const UIGrid*>(&element)) return "Grid";
+        if (dynamic_cast<const UIDockPanel*>(&element)) return "DockPanel";
+        if (dynamic_cast<const UICanvas*>(&element)) return "Canvas";
+        if (dynamic_cast<const UIOverlayBox*>(&element)) return "Overlay";
+        if (dynamic_cast<const UIWrapBox*>(&element)) return "WrapBox";
+        if (dynamic_cast<const UIScrollView*>(&element)) return "ScrollView";
+        if (dynamic_cast<const UISpacer*>(&element)) return "Spacer";
+        if (dynamic_cast<const UILabel*>(&element)) return "Label";
+        if (dynamic_cast<const UIButton*>(&element)) return "Button";
+        if (dynamic_cast<const UICheckBox*>(&element)) return "CheckBox";
+        if (dynamic_cast<const UIToggleSwitch*>(&element)) return "ToggleSwitch";
+        if (dynamic_cast<const UISlider*>(&element)) return "Slider";
+        if (dynamic_cast<const UIDragScalar*>(&element)) return "DragScalar";
+        if (dynamic_cast<const UITextInput*>(&element)) return "TextInput";
+        if (dynamic_cast<const UIProgressBar*>(&element)) return "ProgressBar";
+        if (dynamic_cast<const UISeparator*>(&element)) return "Separator";
+        if (dynamic_cast<const UIBadge*>(&element)) return "Badge";
+        return "Element";
+    }
+
+    std::vector<UIPropertyDesc> UIRegistry::GetAllProperties(std::string_view tagName) const
+    {
+        std::vector<const UIWidgetTypeInfo*> chain;
+        std::string_view cur = tagName;
+        for (int depth = 0; depth < 16 && !cur.empty(); ++depth)
+        {
+            const UIWidgetTypeInfo* info = FindType(cur);
+            if (!info)
+                break;
+            chain.push_back(info);
+            cur = info->BaseTagName;
+        }
+        std::vector<UIPropertyDesc> result;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it)
+        {
+            for (const UIPropertyDesc& prop : (*it)->Properties)
+            {
+                auto existing = std::find_if(result.begin(), result.end(), [&](const UIPropertyDesc& p) { return p.Name == prop.Name; });
+                if (existing != result.end())
+                    *existing = prop;
+                else
+                    result.push_back(prop);
+            }
+        }
+        return result;
+    }
+
+    bool UIRegistry::SetProperty(UIElement& element, std::string_view propName, std::string_view value) const
+    {
+        const std::string_view tag = GetTagName(element);
+        std::string_view cur = tag;
+        for (int depth = 0; depth < 16 && !cur.empty(); ++depth)
+        {
+            const UIWidgetTypeInfo* info = FindType(cur);
+            if (!info)
+                break;
+            for (const UIPropertyDesc& prop : info->Properties)
+            {
+                if (prop.Name == propName && prop.SetString)
+                    return prop.SetString(element, value);
+            }
+            cur = info->BaseTagName;
+        }
+        return false;
+    }
+
+    bool UIRegistry::GetProperty(const UIElement& element, std::string_view propName, std::string& outValue) const
+    {
+        const std::string_view tag = GetTagName(element);
+        std::string_view cur = tag;
+        for (int depth = 0; depth < 16 && !cur.empty(); ++depth)
+        {
+            const UIWidgetTypeInfo* info = FindType(cur);
+            if (!info)
+                break;
+            for (const UIPropertyDesc& prop : info->Properties)
+            {
+                if (prop.Name == propName && prop.GetString)
+                {
+                    outValue = prop.GetString(element);
+                    return true;
+                }
+            }
+            cur = info->BaseTagName;
+        }
+        return false;
+    }
+
+    std::vector<std::string> UIRegistry::GetRegisteredTags() const
+    {
+        std::vector<std::string> tags;
+        tags.reserve(m_Types.size());
+        for (const auto& [k, v] : m_Types)
+            tags.push_back(k);
+        std::sort(tags.begin(), tags.end());
+        return tags;
+    }
+
+    void UIRegistry::EnsureBuiltinsRegistered()
+    {
+        if (m_BuiltinsRegistered)
+            return;
+        m_BuiltinsRegistered = true;
+
+        // Base UIElement properties
+        std::vector<UIPropertyDesc> baseProps = {
+            { "Name", "Identity", UIPropKind::String,
+              [](const UIElement& e) { return e.Name; },
+              [](UIElement& e, std::string_view v) { e.Name = std::string(v); return true; } },
+            { "StyleClass", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.StyleClass; },
+              [](UIElement& e, std::string_view v) { e.StyleClass = std::string(v); return true; } },
+            { "Variant", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.StyleVariant; },
+              [](UIElement& e, std::string_view v) { e.StyleVariant = std::string(v); return true; } },
+            { "Classes", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  std::string s;
+                  for (size_t i = 0; i < e.StyleClasses.size(); ++i) { if (i) s += ' '; s += e.StyleClasses[i]; }
+                  return s;
+              },
+              [](UIElement& e, std::string_view v) {
+                  e.StyleClasses.clear();
+                  std::istringstream iss{ std::string(v) };
+                  std::string tok;
+                  while (iss >> tok) e.StyleClasses.push_back(std::move(tok));
+                  return true;
+              } },
+            { "Tooltip", "General", UIPropKind::String,
+              [](const UIElement& e) { return e.Tooltip; },
+              [](UIElement& e, std::string_view v) { e.Tooltip = std::string(v); return true; } },
+            { "Visible", "Layout", UIPropKind::Bool,
+              [](const UIElement& e) { return e.Visible ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, e.Visible); } },
+            { "Visibility", "Layout", UIPropKind::String,
+              [](const UIElement& e) { return VisibilityToStr(e.Visibility); },
+              [](UIElement& e, std::string_view v) { return StrToVisibility(v, e.Visibility); } },
+            { "Opacity", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(e.Opacity); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.Opacity); } },
+            { "DrawBackground", "Style", UIPropKind::Bool,
+              [](const UIElement& e) { return e.DrawBackground ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, e.DrawBackground); } },
+            { "Width", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  if (e.WidthMode == UISizeMode::Fill) return std::string("Fill");
+                  if (e.WidthMode == UISizeMode::Fixed) return FormatFloat(e.FixedSize.x);
+                  return std::string("Auto");
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v == "Auto") { e.WidthMode = UISizeMode::Auto; return true; }
+                  if (v == "Fill" || v == "*") { e.WidthMode = UISizeMode::Fill; return true; }
+                  float px = 0.0f;
+                  if (!ParseFloat(v, px)) return false;
+                  e.WidthMode = UISizeMode::Fixed;
+                  e.FixedSize.x = px;
+                  return true;
+              } },
+            { "Height", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  if (e.HeightMode == UISizeMode::Fill) return std::string("Fill");
+                  if (e.HeightMode == UISizeMode::Fixed) return FormatFloat(e.FixedSize.y);
+                  return std::string("Auto");
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v == "Auto") { e.HeightMode = UISizeMode::Auto; return true; }
+                  if (v == "Fill" || v == "*") { e.HeightMode = UISizeMode::Fill; return true; }
+                  float px = 0.0f;
+                  if (!ParseFloat(v, px)) return false;
+                  e.HeightMode = UISizeMode::Fixed;
+                  e.FixedSize.y = px;
+                  return true;
+              } },
+            { "Padding", "Layout", UIPropKind::Thickness,
+              [](const UIElement& e) { return FormatThickness(e.Padding); },
+              [](UIElement& e, std::string_view v) { return ParseThickness(v, e.Padding); } },
+            { "Margin", "Layout", UIPropKind::Thickness,
+              [](const UIElement& e) { return FormatThickness(e.Margin); },
+              [](UIElement& e, std::string_view v) { return ParseThickness(v, e.Margin); } },
+            { "HAlign", "Layout", UIPropKind::String,
+              [](const UIElement& e) { return AlignmentToStr(e.HAlign); },
+              [](UIElement& e, std::string_view v) { return StrToAlignment(v, e.HAlign); } },
+            { "VAlign", "Layout", UIPropKind::String,
+              [](const UIElement& e) { return AlignmentToStr(e.VAlign); },
+              [](UIElement& e, std::string_view v) { return StrToAlignment(v, e.VAlign); } },
+            { "Dock", "Layout", UIPropKind::String,
+              [](const UIElement& e) { return DockToStr(e.Dock); },
+              [](UIElement& e, std::string_view v) { return StrToDock(v, e.Dock); } },
+            { "GridRow", "Grid", UIPropKind::Int,
+              [](const UIElement& e) { return std::to_string(e.GridRow); },
+              [](UIElement& e, std::string_view v) { return ParseUInt(v, e.GridRow); } },
+            { "GridColumn", "Grid", UIPropKind::Int,
+              [](const UIElement& e) { return std::to_string(e.GridColumn); },
+              [](UIElement& e, std::string_view v) { return ParseUInt(v, e.GridColumn); } },
+            { "GridRowSpan", "Grid", UIPropKind::Int,
+              [](const UIElement& e) { return std::to_string(e.GridRowSpan); },
+              [](UIElement& e, std::string_view v) { return ParseUInt(v, e.GridRowSpan); } },
+            { "GridColumnSpan", "Grid", UIPropKind::Int,
+              [](const UIElement& e) { return std::to_string(e.GridColumnSpan); },
+              [](UIElement& e, std::string_view v) { return ParseUInt(v, e.GridColumnSpan); } },
+            { "Anchor", "Canvas", UIPropKind::String,
+              [](const UIElement&) { return std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  UIAnchorPreset p{};
+                  if (!StrToAnchorPreset(v, p)) return false;
+                  e.SetAnchorPreset(p, e.AnchorOffsets);
+                  return true;
+              } },
+            { "Bg", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.InlineStyle.FillToken; },
+              [](UIElement& e, std::string_view v) {
+                  e.DrawBackground = true;
+                  e.InlineStyle.FillToken = std::string(Trim(v));
+                  return true;
+              } },
+            { "Radius", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return e.InlineStyle.CornerRadius ? FormatFloat(e.InlineStyle.CornerRadius->TopLeft) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  float r = 0.0f;
+                  if (!ParseFloat(v, r)) return false;
+                  e.InlineStyle.CornerRadius = UICornerRadius::All(r);
+                  return true;
+              } }
+        };
+        Register<UIElement>("Element", "", std::move(baseProps));
+
+        // Layouts
+        auto stackProps = []() -> std::vector<UIPropertyDesc> {
+            return {
+                { "Spacing", "Layout", UIPropKind::Float,
+                  [](const UIElement& e) { return FormatFloat(static_cast<const UIStackBox&>(e).Spacing); },
+                  [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIStackBox&>(e).Spacing); } }
+            };
+        };
+        RegisterType({ "VStack", "Element", []() -> Ref<UIElement> { return CreateRef<UIStackBox>(UIOrientation::Vertical, 6.0f); }, stackProps() });
+        RegisterType({ "HStack", "Element", []() -> Ref<UIElement> { return CreateRef<UIStackBox>(UIOrientation::Horizontal, 6.0f); }, stackProps() });
+
+        Register<UIGrid>("Grid", "Element", {
+            { "Columns", "Grid", UIPropKind::String,
+              [](const UIElement& e) { return FormatGridLengths(static_cast<const UIGrid&>(e).ColumnDefs); },
+              [](UIElement& e, std::string_view v) { return ParseGridLengths(v, static_cast<UIGrid&>(e).ColumnDefs); } },
+            { "Rows", "Grid", UIPropKind::String,
+              [](const UIElement& e) { return FormatGridLengths(static_cast<const UIGrid&>(e).RowDefs); },
+              [](UIElement& e, std::string_view v) { return ParseGridLengths(v, static_cast<UIGrid&>(e).RowDefs); } },
+            { "Gap", "Grid", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIGrid&>(e).ColumnSpacing); },
+              [](UIElement& e, std::string_view v) {
+                  float g = 0.0f;
+                  if (!ParseFloat(v, g)) return false;
+                  auto& grid = static_cast<UIGrid&>(e);
+                  grid.ColumnSpacing = g;
+                  grid.RowSpacing = g;
+                  return true;
+              } },
+            { "AutoFlow", "Grid", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIGrid&>(e).AutoFlow ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIGrid&>(e).AutoFlow); } }
+        });
+
+        Register<UIDockPanel>("DockPanel", "Element", {
+            { "LastChildFill", "Layout", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIDockPanel&>(e).LastChildFill ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIDockPanel&>(e).LastChildFill); } },
+            { "Spacing", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIDockPanel&>(e).Spacing); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIDockPanel&>(e).Spacing); } }
+        });
+
+        Register<UICanvas>("Canvas", "Element");
+        Register<UIOverlayBox>("Overlay", "Element");
+        Register<UIWrapBox>("WrapBox", "Element");
+        Register<UIScrollView>("ScrollView", "Element");
+        Register<UISpacer>("Spacer", "Element");
+
+        // Widgets
+        Register<UILabel>("Label", "Element", {
+            { "Text", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UILabel&>(e).Text; },
+              [](UIElement& e, std::string_view v) { static_cast<UILabel&>(e).Text = std::string(v); return true; } },
+            { "FontSize", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UILabel&>(e).FontSizeOverride); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UILabel&>(e).FontSizeOverride); } },
+            { "WordWrap", "Content", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UILabel&>(e).WordWrap ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UILabel&>(e).WordWrap); } }
+        });
+
+        Register<UIButton>("Button", "Element", {
+            { "Text", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIButton&>(e).GetText(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIButton&>(e).SetText(std::string(v)); return true; } }
+        });
+
+        Register<UICheckBox>("CheckBox", "Element", {
+            { "Label", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UICheckBox&>(e).Label; },
+              [](UIElement& e, std::string_view v) { static_cast<UICheckBox&>(e).Label = std::string(v); return true; } },
+            { "Checked", "Value", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UICheckBox&>(e).Checked ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UICheckBox&>(e).Checked); } }
+        });
+
+        Register<UIToggleSwitch>("ToggleSwitch", "Element", {
+            { "Checked", "Value", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIToggleSwitch&>(e).IsChecked() ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) {
+                  bool c = false;
+                  if (!ParseBool(v, c)) return false;
+                  static_cast<UIToggleSwitch&>(e).SetChecked(c);
+                  return true;
+              } }
+        });
+
+        Register<UISlider>("Slider", "Element", {
+            { "Value", "Value", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UISlider&>(e).Value); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).Value); } },
+            { "Min", "Value", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UISlider&>(e).Min); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).Min); } },
+            { "Max", "Value", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UISlider&>(e).Max); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).Max); } }
+        });
+
+        Register<UIDragScalar>("DragScalar", "Element", {
+            { "Value", "Value", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIDragScalar&>(e).Value); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIDragScalar&>(e).Value); } },
+            { "Prefix", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIDragScalar&>(e).Prefix; },
+              [](UIElement& e, std::string_view v) { static_cast<UIDragScalar&>(e).Prefix = std::string(v); return true; } }
+        });
+
+        Register<UITextInput>("TextInput", "Element", {
+            { "Text", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UITextInput&>(e).Text; },
+              [](UIElement& e, std::string_view v) { static_cast<UITextInput&>(e).Text = std::string(v); return true; } },
+            { "Placeholder", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UITextInput&>(e).Placeholder; },
+              [](UIElement& e, std::string_view v) { static_cast<UITextInput&>(e).Placeholder = std::string(v); return true; } },
+            { "ReadOnly", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UITextInput&>(e).ReadOnly ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UITextInput&>(e).ReadOnly); } }
+        });
+
+        Register<UIProgressBar>("ProgressBar", "Element", {
+            { "Progress", "Value", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIProgressBar&>(e).GetFraction()); },
+              [](UIElement& e, std::string_view v) {
+                  float f = 0.0f;
+                  if (!ParseFloat(v, f)) return false;
+                  static_cast<UIProgressBar&>(e).SetFraction(f);
+                  return true;
+              } },
+            { "Text", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIProgressBar&>(e).GetOverlayText(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIProgressBar&>(e).SetOverlayText(std::string(v)); return true; } }
+        });
+
+        Register<UISeparator>("Separator", "Element");
+
+        RegisterType({ "Badge", "Element", []() -> Ref<UIElement> { return CreateRef<UIBadge>(""); }, {
+            { "Text", "Content", UIPropKind::String,
+              [](const UIElement&) { return std::string(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIBadge&>(e).SetText(std::string(v)); return true; } }
+        } });
+    }
+}

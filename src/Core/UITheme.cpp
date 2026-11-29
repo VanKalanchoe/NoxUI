@@ -754,6 +754,202 @@ namespace NoxUI
         return theme;
     }
 
+    bool UITheme::LoadFromCssString(std::string_view css)
+    {
+        auto trim = [](std::string_view s)
+        {
+            while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.remove_prefix(1);
+            while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.remove_suffix(1);
+            return s;
+        };
+
+        // Strip /* ... */ and // ... comments
+        std::string clean;
+        clean.reserve(css.size());
+        for (size_t i = 0; i < css.size(); ++i)
+        {
+            if (i + 1 < css.size() && css[i] == '/' && css[i + 1] == '*')
+            {
+                const size_t end = css.find("*/", i + 2);
+                if (end == std::string_view::npos) break;
+                i = end + 1;
+                continue;
+            }
+            if (i + 1 < css.size() && css[i] == '/' && css[i + 1] == '/')
+            {
+                const size_t end = css.find('\n', i + 2);
+                if (end == std::string_view::npos) break;
+                i = end;
+                continue;
+            }
+            clean.push_back(css[i]);
+        }
+
+        UITheme staged;
+        staged.m_Tokens = m_Tokens;
+        staged.m_Styles = m_Styles;
+        staged.m_Rules = m_Rules;
+
+        auto parseColorVal = [&](std::string_view v, UIColor& out) -> bool
+        {
+            v = trim(v);
+            if (!v.empty() && v.front() == '"' && v.back() == '"' && v.size() >= 2)
+                v = v.substr(1, v.size() - 2);
+            if (!v.empty() && v.front() == '$')
+            {
+                out = staged.GetToken(v.substr(1), out);
+                return true;
+            }
+            return ParseHexColor(v, out);
+        };
+
+        auto parseFloats = [](std::string_view v)
+        {
+            std::vector<float> vals;
+            std::istringstream iss{ std::string(v) };
+            float f = 0.0f;
+            while (iss >> f)
+                vals.push_back(f);
+            return vals;
+        };
+
+        const std::string_view src(clean);
+        size_t pos = 0;
+        while (pos < src.size())
+        {
+            const size_t braceOpen = src.find('{', pos);
+            if (braceOpen == std::string_view::npos)
+                break;
+            const size_t braceClose = src.find('}', braceOpen + 1);
+            if (braceClose == std::string_view::npos)
+                return false;
+
+            const std::string_view selector = trim(src.substr(pos, braceOpen - pos));
+            const std::string_view body = src.substr(braceOpen + 1, braceClose - braceOpen - 1);
+            pos = braceClose + 1;
+
+            if (selector.empty())
+                continue;
+
+            const bool isTokens = (selector == "@tokens" || selector == ":root");
+            UIStylePatch patch{};
+
+            size_t dPos = 0;
+            while (dPos < body.size())
+            {
+                size_t semi = body.find(';', dPos);
+                if (semi == std::string_view::npos)
+                    semi = body.size();
+                const std::string_view decl = trim(body.substr(dPos, semi - dPos));
+                dPos = semi + 1;
+                if (decl.empty())
+                    continue;
+                const size_t colon = decl.find(':');
+                if (colon == std::string_view::npos)
+                    continue;
+
+                const std::string_view prop = trim(decl.substr(0, colon));
+                const std::string_view val = trim(decl.substr(colon + 1));
+
+                if (isTokens)
+                {
+                    UIColor c(1.0f);
+                    if (parseColorVal(val, c))
+                        staged.SetToken(std::string(prop), c);
+                    continue;
+                }
+
+                if (prop == "fill" || prop == "background")
+                {
+                    if (!val.empty() && val.front() == '$')
+                        patch.FillToken = std::string(val);
+                    else
+                    {
+                        UIColor c{};
+                        if (parseColorVal(val, c)) { patch.FillColor = c; patch.FillColorBottom = c; }
+                    }
+                }
+                else if (prop == "fill-bottom" || prop == "fill_bottom")
+                {
+                    UIColor c{};
+                    if (parseColorVal(val, c)) { patch.FillColorBottom = c; patch.UseGradient = true; }
+                }
+                else if (prop == "border-color" || prop == "border_color")
+                {
+                    if (!val.empty() && val.front() == '$')
+                        patch.BorderToken = std::string(val);
+                    else
+                    {
+                        UIColor c{};
+                        if (parseColorVal(val, c)) patch.BorderColor = c;
+                    }
+                }
+                else if (prop == "border-thickness" || prop == "border_thickness" || prop == "border-width")
+                {
+                    auto fs = parseFloats(val);
+                    if (!fs.empty()) patch.BorderThickness = fs[0];
+                }
+                else if (prop == "shadow-color" || prop == "shadow_color")
+                {
+                    UIColor c{};
+                    if (parseColorVal(val, c)) patch.ShadowColor = c;
+                }
+                else if (prop == "shadow-blur" || prop == "shadow_blur")
+                {
+                    auto fs = parseFloats(val);
+                    if (!fs.empty()) patch.ShadowBlur = fs[0];
+                }
+                else if (prop == "shadow-offset" || prop == "shadow_offset")
+                {
+                    auto fs = parseFloats(val);
+                    if (fs.size() >= 2) patch.ShadowOffset = UIVec2{ fs[0], fs[1] };
+                }
+                else if (prop == "corner-radius" || prop == "corner_radius" || prop == "radius")
+                {
+                    auto fs = parseFloats(val);
+                    if (fs.size() == 1) patch.CornerRadius = UICornerRadius::All(fs[0]);
+                    else if (fs.size() >= 4) patch.CornerRadius = UICornerRadius{ fs[0], fs[1], fs[2], fs[3] };
+                }
+                else if (prop == "padding")
+                {
+                    auto fs = parseFloats(val);
+                    if (fs.size() == 1) patch.Padding = UIThickness::All(fs[0]);
+                    else if (fs.size() == 2) patch.Padding = UIThickness::Symmetric(fs[0], fs[1]);
+                    else if (fs.size() >= 4) patch.Padding = UIThickness{ fs[0], fs[1], fs[2], fs[3] };
+                }
+                else if (prop == "text-color" || prop == "text_color" || prop == "color")
+                {
+                    if (!val.empty() && val.front() == '$')
+                        patch.TextToken = std::string(val);
+                    else
+                    {
+                        UIColor c{};
+                        if (parseColorVal(val, c)) patch.TextColor = c;
+                    }
+                }
+                else if (prop == "font-size" || prop == "font_size")
+                {
+                    auto fs = parseFloats(val);
+                    if (!fs.empty()) patch.FontSize = fs[0];
+                }
+                else if (prop == "transition-ms" || prop == "transition_ms")
+                {
+                    auto fs = parseFloats(val);
+                    if (!fs.empty()) patch.TransitionSeconds = std::max(0.0f, fs[0] / 1000.0f);
+                }
+            }
+
+            if (!isTokens)
+                staged.SetRule(std::string(selector), patch);
+        }
+
+        m_Tokens = std::move(staged.m_Tokens);
+        m_Styles = std::move(staged.m_Styles);
+        m_Rules = std::move(staged.m_Rules);
+        ++m_Version;
+        return true;
+    }
+
     bool UITheme::LoadFromFile(const std::filesystem::path& path)
     {
         std::ifstream stream(path);
@@ -767,7 +963,22 @@ namespace NoxUI
         {
             std::stringstream ss;
             ss << stream.rdbuf();
-            YAML::Node root = YAML::Load(ss.str());
+            const std::string content = ss.str();
+
+            // Auto-detect CSS-like .nstyle format (contains '{' and '}' blocks without top-level YAML "styles:" map).
+            if (content.find('{') != std::string::npos && content.find('}') != std::string::npos &&
+                content.find("styles:") == std::string::npos)
+            {
+                if (LoadFromCssString(content))
+                {
+                    m_WatchedPath = path;
+                    LogMessage(LogLevel::Info, "UITheme: Loaded CSS-style '" + path.string() + "'");
+                    return true;
+                }
+                return false;
+            }
+
+            YAML::Node root = YAML::Load(content);
             if (!root || !root.IsMap())
             {
                 LogMessage(LogLevel::Error, "UITheme: Invalid root map in '" + path.string() + "'");

@@ -110,8 +110,10 @@ namespace NoxUI
         static Ref<UITheme> CreateDefault();
         static Ref<UITheme> CreateLight();
 
-        // Loads a .nstyle YAML file. Falls back safely to default values on parse errors.
+        // Loads a .nstyle file (auto-detects fast CSS-like syntax or YAML). Falls back safely on parse errors.
         bool LoadFromFile(const std::filesystem::path& path);
+        // Parses a CSS-like .nstyle string (zero-dependency, microseconds to parse).
+        bool LoadFromCssString(std::string_view css);
 
         // Associates a .nstyle file path and flags a pending hot-reload request.
         void SetWatchedFile(const std::filesystem::path& path) { m_WatchedPath = path; }
