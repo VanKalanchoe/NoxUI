@@ -30,6 +30,8 @@ namespace NoxUI
         bool IsDimmed = false;
         bool Draggable = true;
         UIColor LabelColor{ 0.0f, 0.0f, 0.0f, 0.0f }; // alpha > 0 overrides theme text color
+        // Optional custom icon painter (replaces folder/tag dot when set).
+        std::function<void(UIDrawList&, UIVec2 center, float size, UIColor color)> OnPaintIcon;
     };
 
     // Virtualized tree view: only paints & hit-tests rows inside the visible scroll window.

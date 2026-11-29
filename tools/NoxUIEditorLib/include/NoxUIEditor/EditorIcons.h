@@ -1,8 +1,8 @@
 #pragma once
 
-#include <cmath>
 #include <functional>
 #include <string>
+#include <string_view>
 
 #include <NoxUI/NoxUI.h>
 
@@ -10,19 +10,23 @@ namespace NoxUI::Editor
 {
     enum class EditorIcon : uint8_t
     {
-        Undo = 0,
+        Undo,
         Redo,
         Save,
         Cook,
         Play,
-        Design,
         Code,
+        Design,
+        ResetView,
+        ZoomIn,
+        ZoomOut,
         Sun,
         Moon,
-        Plus,
-        Trash,
         Duplicate,
-        ResetView,
+        Trash,
+        Layers,
+        Plus,
+        Palette,
         AlignLeft,
         AlignCenterH,
         AlignRight,
@@ -37,305 +41,399 @@ namespace NoxUI::Editor
         LayoutDock,
         LayoutCanvas,
         LayoutOverlay,
-        WidgetButton,
+        LayoutScroll,
+        LayoutSpacer,
         WidgetLabel,
-        WidgetSlider,
+        WidgetButton,
         WidgetInput,
+        WidgetSlider,
         WidgetToggle,
         WidgetCheck,
         WidgetProgress,
         WidgetBadge
     };
 
-    inline void DrawEditorIcon(UIDrawList& dl, EditorIcon icon, const UIVec2& center, float size, const UIColor& col)
+    inline EditorIcon IconForTag(std::string_view tag)
     {
-        const float r = size * 0.44f;
-        const float t = 1.45f;
-        auto seg = [&](UIVec2 a, UIVec2 b, float thick = 1.45f) { Icons::DrawSegment(dl, a, b, thick, col); };
-        auto box = [&](UIVec2 mn, UIVec2 mx, float rad = 1.5f, float border = 1.3f, bool filled = false)
-        {
-            dl.AddRoundedRect(mn, mx, filled ? col : UIColor{ 0, 0, 0, 0 }, glm::vec4(rad), filled ? 0.0f : border, col);
-        };
+        if (tag == "VStack")       return EditorIcon::LayoutVStack;
+        if (tag == "HStack")       return EditorIcon::LayoutHStack;
+        if (tag == "Grid")         return EditorIcon::LayoutGrid;
+        if (tag == "DockPanel")    return EditorIcon::LayoutDock;
+        if (tag == "Canvas")       return EditorIcon::LayoutCanvas;
+        if (tag == "Overlay")      return EditorIcon::LayoutOverlay;
+        if (tag == "ScrollView")   return EditorIcon::LayoutScroll;
+        if (tag == "Spacer")       return EditorIcon::LayoutSpacer;
+        if (tag == "Label")        return EditorIcon::WidgetLabel;
+        if (tag == "Button")       return EditorIcon::WidgetButton;
+        if (tag == "TextInput")    return EditorIcon::WidgetInput;
+        if (tag == "Slider")       return EditorIcon::WidgetSlider;
+        if (tag == "ToggleSwitch") return EditorIcon::WidgetToggle;
+        if (tag == "CheckBox")     return EditorIcon::WidgetCheck;
+        if (tag == "ProgressBar")  return EditorIcon::WidgetProgress;
+        if (tag == "Badge")        return EditorIcon::WidgetBadge;
+        return EditorIcon::LayoutCanvas;
+    }
+
+    inline void IconLine(UIDrawList& dl, UIVec2 a, UIVec2 b, UIColor col, float lw)
+    {
+        dl.AddBezier(a, a + (b - a) * 0.33f, a + (b - a) * 0.67f, b, lw, col);
+    }
+
+    inline void IconRect(UIDrawList& dl, UIVec2 p0, UIVec2 p1, UIColor fill, float borderT = 0.0f, UIColor borderCol = { 0, 0, 0, 0 })
+    {
+        dl.AddRoundedRect(p0, p1, fill, glm::vec4(0.0f), borderT, borderCol);
+    }
+
+    inline void IconCircle(UIDrawList& dl, UIVec2 c, float rad, UIColor fill, float borderT = 0.0f, UIColor borderCol = { 0, 0, 0, 0 })
+    {
+        dl.AddRoundedRect({ c.x - rad, c.y - rad }, { c.x + rad, c.y + rad }, fill, glm::vec4(rad), borderT, borderCol);
+    }
+
+    inline void DrawEditorIcon(UIDrawList& dl, EditorIcon icon, UIVec2 c, float s, UIColor col)
+    {
+        const float r = s * 0.5f;
+        const float lw = std::max(1.35f, s * 0.105f);
+        const UIColor clear{ 0, 0, 0, 0 };
+        const UIColor soft{ col.r, col.g, col.b, col.a * 0.30f };
 
         switch (icon)
         {
         case EditorIcon::Undo:
-            seg({ center.x - r, center.y - r * 0.25f }, { center.x + r * 0.4f, center.y - r * 0.25f }, t);
-            seg({ center.x + r * 0.4f, center.y - r * 0.25f }, { center.x + r * 0.7f, center.y + r * 0.45f }, t);
-            seg({ center.x + r * 0.7f, center.y + r * 0.45f }, { center.x - r * 0.2f, center.y + r * 0.45f }, t);
-            seg({ center.x - r, center.y - r * 0.25f }, { center.x - r * 0.4f, center.y - r * 0.75f }, t);
-            seg({ center.x - r, center.y - r * 0.25f }, { center.x - r * 0.4f, center.y + r * 0.25f }, t);
+            IconLine(dl, { c.x + r * 0.65f, c.y + r * 0.35f }, { c.x + r * 0.65f, c.y - r * 0.25f }, col, lw);
+            IconLine(dl, { c.x + r * 0.65f, c.y - r * 0.25f }, { c.x - r * 0.55f, c.y - r * 0.25f }, col, lw);
+            IconLine(dl, { c.x - r * 0.55f, c.y - r * 0.25f }, { c.x - r * 0.10f, c.y - r * 0.65f }, col, lw);
+            IconLine(dl, { c.x - r * 0.55f, c.y - r * 0.25f }, { c.x - r * 0.10f, c.y + r * 0.15f }, col, lw);
             break;
         case EditorIcon::Redo:
-            seg({ center.x + r, center.y - r * 0.25f }, { center.x - r * 0.4f, center.y - r * 0.25f }, t);
-            seg({ center.x - r * 0.4f, center.y - r * 0.25f }, { center.x - r * 0.7f, center.y + r * 0.45f }, t);
-            seg({ center.x - r * 0.7f, center.y + r * 0.45f }, { center.x + r * 0.2f, center.y + r * 0.45f }, t);
-            seg({ center.x + r, center.y - r * 0.25f }, { center.x + r * 0.4f, center.y - r * 0.75f }, t);
-            seg({ center.x + r, center.y - r * 0.25f }, { center.x + r * 0.4f, center.y + r * 0.25f }, t);
+            IconLine(dl, { c.x - r * 0.65f, c.y + r * 0.35f }, { c.x - r * 0.65f, c.y - r * 0.25f }, col, lw);
+            IconLine(dl, { c.x - r * 0.65f, c.y - r * 0.25f }, { c.x + r * 0.55f, c.y - r * 0.25f }, col, lw);
+            IconLine(dl, { c.x + r * 0.55f, c.y - r * 0.25f }, { c.x + r * 0.10f, c.y - r * 0.65f }, col, lw);
+            IconLine(dl, { c.x + r * 0.55f, c.y - r * 0.25f }, { c.x + r * 0.10f, c.y + r * 0.15f }, col, lw);
             break;
         case EditorIcon::Save:
-            box(center - UIVec2(r), center + UIVec2(r), 2.0f);
-            box({ center.x - r * 0.55f, center.y - r }, { center.x + r * 0.45f, center.y - r * 0.15f }, 1.0f);
-            box({ center.x - r * 0.5f, center.y + r * 0.2f }, { center.x + r * 0.5f, center.y + r }, 1.0f);
+            dl.AddRoundedRect({ c.x - r * 0.7f, c.y - r * 0.7f }, { c.x + r * 0.7f, c.y + r * 0.7f }, clear, glm::vec4(2.0f), lw, col);
+            IconRect(dl, { c.x - r * 0.35f, c.y - r * 0.7f }, { c.x + r * 0.35f, c.y - r * 0.15f }, soft, lw * 0.8f, col);
+            IconRect(dl, { c.x - r * 0.35f, c.y + r * 0.20f }, { c.x + r * 0.35f, c.y + r * 0.7f }, clear, lw * 0.8f, col);
             break;
         case EditorIcon::Cook:
-            box(center - UIVec2(r * 0.9f), center + UIVec2(r * 0.9f), 2.0f);
-            seg({ center.x - r * 0.45f, center.y }, { center.x + r * 0.45f, center.y }, t);
-            seg({ center.x, center.y - r * 0.45f }, { center.x, center.y + r * 0.45f }, t);
+            dl.AddRoundedRect({ c.x - r * 0.7f, c.y - r * 0.7f }, { c.x + r * 0.7f, c.y + r * 0.7f }, clear, glm::vec4(2.5f), lw, col);
+            IconLine(dl, { c.x, c.y - r * 0.38f }, { c.x, c.y + r * 0.38f }, col, lw);
+            IconLine(dl, { c.x - r * 0.38f, c.y }, { c.x + r * 0.38f, c.y }, col, lw);
             break;
         case EditorIcon::Play:
-            seg({ center.x - r * 0.55f, center.y - r * 0.8f }, { center.x + r * 0.8f, center.y }, t);
-            seg({ center.x + r * 0.8f, center.y }, { center.x - r * 0.55f, center.y + r * 0.8f }, t);
-            seg({ center.x - r * 0.55f, center.y + r * 0.8f }, { center.x - r * 0.55f, center.y - r * 0.8f }, t);
-            break;
-        case EditorIcon::Design:
-            box(center - UIVec2(r * 0.75f), center + UIVec2(r * 0.75f), 1.0f);
-            box(center - UIVec2(r), center - UIVec2(r * 0.45f), 1.0f, 0.0f, true);
-            box(center + UIVec2(r * 0.45f), center + UIVec2(r), 1.0f, 0.0f, true);
+            IconLine(dl, { c.x - r * 0.35f, c.y - r * 0.55f }, { c.x + r * 0.55f, c.y }, col, lw * 1.15f);
+            IconLine(dl, { c.x + r * 0.55f, c.y }, { c.x - r * 0.35f, c.y + r * 0.55f }, col, lw * 1.15f);
+            IconLine(dl, { c.x - r * 0.35f, c.y + r * 0.55f }, { c.x - r * 0.35f, c.y - r * 0.55f }, col, lw * 1.15f);
             break;
         case EditorIcon::Code:
-            seg({ center.x - r * 0.35f, center.y - r * 0.6f }, { center.x - r * 0.9f, center.y }, t);
-            seg({ center.x - r * 0.9f, center.y }, { center.x - r * 0.35f, center.y + r * 0.6f }, t);
-            seg({ center.x + r * 0.35f, center.y - r * 0.6f }, { center.x + r * 0.9f, center.y }, t);
-            seg({ center.x + r * 0.9f, center.y }, { center.x + r * 0.35f, center.y + r * 0.6f }, t);
+            IconLine(dl, { c.x - r * 0.25f, c.y - r * 0.45f }, { c.x - r * 0.72f, c.y }, col, lw);
+            IconLine(dl, { c.x - r * 0.72f, c.y }, { c.x - r * 0.25f, c.y + r * 0.45f }, col, lw);
+            IconLine(dl, { c.x + r * 0.25f, c.y - r * 0.45f }, { c.x + r * 0.72f, c.y }, col, lw);
+            IconLine(dl, { c.x + r * 0.72f, c.y }, { c.x + r * 0.25f, c.y + r * 0.45f }, col, lw);
+            break;
+        case EditorIcon::Design:
+        case EditorIcon::LayoutCanvas:
+            dl.AddRoundedRect({ c.x - r * 0.75f, c.y - r * 0.62f }, { c.x + r * 0.75f, c.y + r * 0.62f }, clear, glm::vec4(2.0f), lw, col);
+            IconRect(dl, { c.x - r * 0.38f, c.y - r * 0.26f }, { c.x + r * 0.22f, c.y + r * 0.26f }, soft, lw * 0.8f, col);
+            break;
+        case EditorIcon::ResetView:
+            dl.AddRoundedRect({ c.x - r * 0.68f, c.y - r * 0.68f }, { c.x + r * 0.68f, c.y + r * 0.68f }, clear, glm::vec4(2.0f), lw, col);
+            IconRect(dl, { c.x - r * 0.20f, c.y - r * 0.20f }, { c.x + r * 0.20f, c.y + r * 0.20f }, col);
+            break;
+        case EditorIcon::ZoomIn:
+            IconCircle(dl, { c.x - r * 0.1f, c.y - r * 0.1f }, r * 0.52f, clear, lw, col);
+            IconLine(dl, { c.x + r * 0.3f, c.y + r * 0.3f }, { c.x + r * 0.72f, c.y + r * 0.72f }, col, lw);
+            IconLine(dl, { c.x - r * 0.35f, c.y - r * 0.1f }, { c.x + r * 0.15f, c.y - r * 0.1f }, col, lw * 0.9f);
+            IconLine(dl, { c.x - r * 0.1f, c.y - r * 0.35f }, { c.x - r * 0.1f, c.y + r * 0.15f }, col, lw * 0.9f);
+            break;
+        case EditorIcon::ZoomOut:
+            IconCircle(dl, { c.x - r * 0.1f, c.y - r * 0.1f }, r * 0.52f, clear, lw, col);
+            IconLine(dl, { c.x + r * 0.3f, c.y + r * 0.3f }, { c.x + r * 0.72f, c.y + r * 0.72f }, col, lw);
+            IconLine(dl, { c.x - r * 0.35f, c.y - r * 0.1f }, { c.x + r * 0.15f, c.y - r * 0.1f }, col, lw * 0.9f);
             break;
         case EditorIcon::Sun:
-            box(center - UIVec2(r * 0.45f), center + UIVec2(r * 0.45f), r * 0.45f, 1.4f, false);
-            for (int i = 0; i < 8; ++i)
+            IconCircle(dl, c, r * 0.36f, clear, lw, col);
+            for (int k = 0; k < 8; ++k)
             {
-                const float a = static_cast<float>(i) * 0.785398f;
-                seg(center + UIVec2(std::cos(a), std::sin(a)) * (r * 0.72f),
-                    center + UIVec2(std::cos(a), std::sin(a)) * r, 1.2f);
+                const float a = static_cast<float>(k) * 0.785398f;
+                const float cs = std::cos(a), sn = std::sin(a);
+                IconLine(dl, { c.x + cs * r * 0.56f, c.y + sn * r * 0.56f }, { c.x + cs * r * 0.80f, c.y + sn * r * 0.80f }, col, lw * 0.9f);
             }
             break;
         case EditorIcon::Moon:
-            box(center - UIVec2(r * 0.75f), center + UIVec2(r * 0.75f), r * 0.75f, 1.4f, false);
-            break;
-        case EditorIcon::Plus:
-            seg({ center.x - r * 0.8f, center.y }, { center.x + r * 0.8f, center.y }, t);
-            seg({ center.x, center.y - r * 0.8f }, { center.x, center.y + r * 0.8f }, t);
-            break;
-        case EditorIcon::Trash:
-            seg({ center.x - r * 0.85f, center.y - r * 0.55f }, { center.x + r * 0.85f, center.y - r * 0.55f }, t);
-            box({ center.x - r * 0.65f, center.y - r * 0.55f }, { center.x + r * 0.65f, center.y + r * 0.9f }, 1.5f);
-            seg({ center.x - r * 0.25f, center.y - r * 0.9f }, { center.x + r * 0.25f, center.y - r * 0.9f }, t);
+            IconCircle(dl, c, r * 0.58f, clear, lw, col);
+            IconCircle(dl, { c.x + r * 0.24f, c.y - r * 0.18f }, r * 0.28f, soft);
             break;
         case EditorIcon::Duplicate:
-            box({ center.x - r * 0.85f, center.y - r * 0.85f }, { center.x + r * 0.35f, center.y + r * 0.35f }, 1.5f);
-            box({ center.x - r * 0.35f, center.y - r * 0.35f }, { center.x + r * 0.85f, center.y + r * 0.85f }, 1.5f);
+            dl.AddRoundedRect({ c.x - r * 0.65f, c.y - r * 0.65f }, { c.x + r * 0.22f, c.y + r * 0.22f }, clear, glm::vec4(1.5f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.18f, c.y - r * 0.18f }, { c.x + r * 0.68f, c.y + r * 0.68f }, soft, glm::vec4(1.5f), lw, col);
             break;
-        case EditorIcon::ResetView:
-            box(center - UIVec2(r * 0.85f), center + UIVec2(r * 0.85f), 2.0f);
-            box(center - UIVec2(r * 0.25f), center + UIVec2(r * 0.25f), 1.0f, 0.0f, true);
+        case EditorIcon::Trash:
+            IconLine(dl, { c.x - r * 0.62f, c.y - r * 0.45f }, { c.x + r * 0.62f, c.y - r * 0.45f }, col, lw);
+            dl.AddRoundedRect({ c.x - r * 0.46f, c.y - r * 0.45f }, { c.x + r * 0.46f, c.y + r * 0.68f }, clear, glm::vec4(1.5f), lw, col);
+            IconLine(dl, { c.x - r * 0.24f, c.y - r * 0.72f }, { c.x + r * 0.24f, c.y - r * 0.72f }, col, lw);
+            break;
+        case EditorIcon::Layers:
+            IconLine(dl, { c.x, c.y - r * 0.68f }, { c.x + r * 0.75f, c.y - r * 0.20f }, col, lw);
+            IconLine(dl, { c.x + r * 0.75f, c.y - r * 0.20f }, { c.x, c.y + r * 0.25f }, col, lw);
+            IconLine(dl, { c.x, c.y + r * 0.25f }, { c.x - r * 0.75f, c.y - r * 0.20f }, col, lw);
+            IconLine(dl, { c.x - r * 0.75f, c.y - r * 0.20f }, { c.x, c.y - r * 0.68f }, col, lw);
+            IconLine(dl, { c.x - r * 0.68f, c.y + r * 0.22f }, { c.x, c.y + r * 0.68f }, col, lw);
+            IconLine(dl, { c.x, c.y + r * 0.68f }, { c.x + r * 0.68f, c.y + r * 0.22f }, col, lw);
+            break;
+        case EditorIcon::Plus:
+            dl.AddRoundedRect({ c.x - r * 0.68f, c.y - r * 0.68f }, { c.x + r * 0.68f, c.y + r * 0.68f }, clear, glm::vec4(2.5f), lw, col);
+            IconLine(dl, { c.x, c.y - r * 0.36f }, { c.x, c.y + r * 0.36f }, col, lw);
+            IconLine(dl, { c.x - r * 0.36f, c.y }, { c.x + r * 0.36f, c.y }, col, lw);
+            break;
+        case EditorIcon::Palette:
+            IconCircle(dl, c, r * 0.68f, clear, lw, col);
+            IconCircle(dl, { c.x - r * 0.25f, c.y - r * 0.18f }, r * 0.14f, col);
+            IconCircle(dl, { c.x + r * 0.18f, c.y - r * 0.25f }, r * 0.14f, col);
+            IconCircle(dl, { c.x + r * 0.24f, c.y + r * 0.18f }, r * 0.14f, col);
             break;
         case EditorIcon::AlignLeft:
-            seg({ center.x - r, center.y - r }, { center.x - r, center.y + r }, 1.6f);
-            box({ center.x - r * 0.65f, center.y - r * 0.55f }, { center.x + r * 0.85f, center.y - r * 0.1f }, 1.0f, 0.0f, true);
-            box({ center.x - r * 0.65f, center.y + r * 0.15f }, { center.x + r * 0.35f, center.y + r * 0.6f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x - r * 0.68f, c.y - r * 0.70f }, { c.x - r * 0.68f, c.y + r * 0.70f }, col, lw);
+            IconRect(dl, { c.x - r * 0.42f, c.y - r * 0.45f }, { c.x + r * 0.55f, c.y - r * 0.08f }, col);
+            IconRect(dl, { c.x - r * 0.42f, c.y + r * 0.10f }, { c.x + r * 0.22f, c.y + r * 0.45f }, col);
             break;
         case EditorIcon::AlignCenterH:
-            seg({ center.x, center.y - r }, { center.x, center.y + r }, 1.4f);
-            box({ center.x - r * 0.8f, center.y - r * 0.55f }, { center.x + r * 0.8f, center.y - r * 0.1f }, 1.0f, 0.0f, true);
-            box({ center.x - r * 0.5f, center.y + r * 0.15f }, { center.x + r * 0.5f, center.y + r * 0.6f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x, c.y - r * 0.72f }, { c.x, c.y + r * 0.72f }, col, lw);
+            IconRect(dl, { c.x - r * 0.52f, c.y - r * 0.45f }, { c.x + r * 0.52f, c.y - r * 0.08f }, col);
+            IconRect(dl, { c.x - r * 0.34f, c.y + r * 0.10f }, { c.x + r * 0.34f, c.y + r * 0.45f }, col);
             break;
         case EditorIcon::AlignRight:
-            seg({ center.x + r, center.y - r }, { center.x + r, center.y + r }, 1.6f);
-            box({ center.x - r * 0.85f, center.y - r * 0.55f }, { center.x + r * 0.65f, center.y - r * 0.1f }, 1.0f, 0.0f, true);
-            box({ center.x - r * 0.35f, center.y + r * 0.15f }, { center.x + r * 0.65f, center.y + r * 0.6f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x + r * 0.68f, c.y - r * 0.70f }, { c.x + r * 0.68f, c.y + r * 0.70f }, col, lw);
+            IconRect(dl, { c.x - r * 0.55f, c.y - r * 0.45f }, { c.x + r * 0.42f, c.y - r * 0.08f }, col);
+            IconRect(dl, { c.x - r * 0.22f, c.y + r * 0.10f }, { c.x + r * 0.42f, c.y + r * 0.45f }, col);
             break;
         case EditorIcon::AlignStretchH:
-            seg({ center.x - r, center.y - r }, { center.x - r, center.y + r }, 1.5f);
-            seg({ center.x + r, center.y - r }, { center.x + r, center.y + r }, 1.5f);
-            box({ center.x - r * 0.65f, center.y - r * 0.3f }, { center.x + r * 0.65f, center.y + r * 0.3f }, 1.0f, 0.0f, true);
+        case EditorIcon::LayoutSpacer:
+            IconLine(dl, { c.x - r * 0.68f, c.y - r * 0.68f }, { c.x - r * 0.68f, c.y + r * 0.68f }, col, lw);
+            IconLine(dl, { c.x + r * 0.68f, c.y - r * 0.68f }, { c.x + r * 0.68f, c.y + r * 0.68f }, col, lw);
+            IconLine(dl, { c.x - r * 0.40f, c.y }, { c.x + r * 0.40f, c.y }, col, lw);
             break;
         case EditorIcon::AlignTop:
-            seg({ center.x - r, center.y - r }, { center.x + r, center.y - r }, 1.6f);
-            box({ center.x - r * 0.55f, center.y - r * 0.65f }, { center.x - r * 0.1f, center.y + r * 0.85f }, 1.0f, 0.0f, true);
-            box({ center.x + r * 0.15f, center.y - r * 0.65f }, { center.x + r * 0.6f, center.y + r * 0.35f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x - r * 0.70f, c.y - r * 0.68f }, { c.x + r * 0.70f, c.y - r * 0.68f }, col, lw);
+            IconRect(dl, { c.x - r * 0.45f, c.y - r * 0.42f }, { c.x - r * 0.08f, c.y + r * 0.55f }, col);
+            IconRect(dl, { c.x + r * 0.10f, c.y - r * 0.42f }, { c.x + r * 0.45f, c.y + r * 0.22f }, col);
             break;
         case EditorIcon::AlignCenterV:
-            seg({ center.x - r, center.y }, { center.x + r, center.y }, 1.4f);
-            box({ center.x - r * 0.55f, center.y - r * 0.8f }, { center.x - r * 0.1f, center.y + r * 0.8f }, 1.0f, 0.0f, true);
-            box({ center.x + r * 0.15f, center.y - r * 0.5f }, { center.x + r * 0.6f, center.y + r * 0.5f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x - r * 0.72f, c.y }, { c.x + r * 0.72f, c.y }, col, lw);
+            IconRect(dl, { c.x - r * 0.45f, c.y - r * 0.52f }, { c.x - r * 0.08f, c.y + r * 0.52f }, col);
+            IconRect(dl, { c.x + r * 0.10f, c.y - r * 0.34f }, { c.x + r * 0.45f, c.y + r * 0.34f }, col);
             break;
         case EditorIcon::AlignBottom:
-            seg({ center.x - r, center.y + r }, { center.x + r, center.y + r }, 1.6f);
-            box({ center.x - r * 0.55f, center.y - r * 0.85f }, { center.x - r * 0.1f, center.y + r * 0.65f }, 1.0f, 0.0f, true);
-            box({ center.x + r * 0.15f, center.y - r * 0.35f }, { center.x + r * 0.6f, center.y + r * 0.65f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x - r * 0.70f, c.y + r * 0.68f }, { c.x + r * 0.70f, c.y + r * 0.68f }, col, lw);
+            IconRect(dl, { c.x - r * 0.45f, c.y - r * 0.55f }, { c.x - r * 0.08f, c.y + r * 0.42f }, col);
+            IconRect(dl, { c.x + r * 0.10f, c.y - r * 0.22f }, { c.x + r * 0.45f, c.y + r * 0.42f }, col);
             break;
         case EditorIcon::AlignStretchV:
-            seg({ center.x - r, center.y - r }, { center.x + r, center.y - r }, 1.5f);
-            seg({ center.x - r, center.y + r }, { center.x + r, center.y + r }, 1.5f);
-            box({ center.x - r * 0.3f, center.y - r * 0.65f }, { center.x + r * 0.3f, center.y + r * 0.65f }, 1.0f, 0.0f, true);
+            IconLine(dl, { c.x - r * 0.68f, c.y - r * 0.68f }, { c.x + r * 0.68f, c.y - r * 0.68f }, col, lw);
+            IconLine(dl, { c.x - r * 0.68f, c.y + r * 0.68f }, { c.x + r * 0.68f, c.y + r * 0.68f }, col, lw);
+            IconRect(dl, { c.x - r * 0.24f, c.y - r * 0.42f }, { c.x + r * 0.24f, c.y + r * 0.42f }, col);
             break;
         case EditorIcon::LayoutVStack:
-            box({ center.x - r, center.y - r }, { center.x + r, center.y - r * 0.25f }, 1.5f);
-            box({ center.x - r, center.y + r * 0.25f }, { center.x + r, center.y + r }, 1.5f);
+            dl.AddRoundedRect({ c.x - r * 0.70f, c.y - r * 0.68f }, { c.x + r * 0.70f, c.y - r * 0.24f }, soft, glm::vec4(1.5f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.70f, c.y - r * 0.14f }, { c.x + r * 0.70f, c.y + r * 0.24f }, clear, glm::vec4(1.5f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.70f, c.y + r * 0.34f }, { c.x + r * 0.70f, c.y + r * 0.70f }, clear, glm::vec4(1.5f), lw, col);
             break;
         case EditorIcon::LayoutHStack:
-            box({ center.x - r, center.y - r }, { center.x - r * 0.25f, center.y + r }, 1.5f);
-            box({ center.x + r * 0.25f, center.y - r }, { center.x + r, center.y + r }, 1.5f);
+            dl.AddRoundedRect({ c.x - r * 0.70f, c.y - r * 0.68f }, { c.x - r * 0.26f, c.y + r * 0.68f }, soft, glm::vec4(1.5f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.14f, c.y - r * 0.68f }, { c.x + r * 0.24f, c.y + r * 0.68f }, clear, glm::vec4(1.5f), lw, col);
+            dl.AddRoundedRect({ c.x + r * 0.34f, c.y - r * 0.68f }, { c.x + r * 0.70f, c.y + r * 0.68f }, clear, glm::vec4(1.5f), lw, col);
             break;
         case EditorIcon::LayoutGrid:
-            box({ center.x - r, center.y - r }, { center.x - r * 0.15f, center.y - r * 0.15f }, 1.0f);
-            box({ center.x + r * 0.15f, center.y - r }, { center.x + r, center.y - r * 0.15f }, 1.0f);
-            box({ center.x - r, center.y + r * 0.15f }, { center.x - r * 0.15f, center.y + r }, 1.0f);
-            box({ center.x + r * 0.15f, center.y + r * 0.15f }, { center.x + r, center.y + r }, 1.0f);
+            IconRect(dl, { c.x - r * 0.68f, c.y - r * 0.68f }, { c.x - r * 0.08f, c.y - r * 0.08f }, soft, lw, col);
+            IconRect(dl, { c.x + r * 0.08f, c.y - r * 0.68f }, { c.x + r * 0.68f, c.y - r * 0.08f }, clear, lw, col);
+            IconRect(dl, { c.x - r * 0.68f, c.y + r * 0.08f }, { c.x - r * 0.08f, c.y + r * 0.68f }, clear, lw, col);
+            IconRect(dl, { c.x + r * 0.08f, c.y + r * 0.08f }, { c.x + r * 0.68f, c.y + r * 0.68f }, soft, lw, col);
             break;
         case EditorIcon::LayoutDock:
-            box(center - UIVec2(r), center + UIVec2(r), 1.5f);
-            seg({ center.x - r, center.y - r * 0.35f }, { center.x + r, center.y - r * 0.35f }, 1.2f);
-            seg({ center.x - r * 0.35f, center.y - r * 0.35f }, { center.x - r * 0.35f, center.y + r }, 1.2f);
-            break;
-        case EditorIcon::LayoutCanvas:
-            box(center - UIVec2(r), center + UIVec2(r), 1.5f);
-            box({ center.x - r * 0.35f, center.y - r * 0.35f }, { center.x + r * 0.45f, center.y + r * 0.45f }, 1.0f, 0.0f, true);
+            dl.AddRoundedRect({ c.x - r * 0.72f, c.y - r * 0.66f }, { c.x + r * 0.72f, c.y + r * 0.66f }, clear, glm::vec4(1.5f), lw, col);
+            IconRect(dl, { c.x - r * 0.72f, c.y - r * 0.66f }, { c.x + r * 0.72f, c.y - r * 0.24f }, soft);
+            IconLine(dl, { c.x - r * 0.72f, c.y - r * 0.24f }, { c.x + r * 0.72f, c.y - r * 0.24f }, col, lw);
+            IconLine(dl, { c.x - r * 0.20f, c.y - r * 0.24f }, { c.x - r * 0.20f, c.y + r * 0.66f }, col, lw);
             break;
         case EditorIcon::LayoutOverlay:
-            box({ center.x - r, center.y - r }, { center.x + r * 0.35f, center.y + r * 0.35f }, 1.5f);
-            box({ center.x - r * 0.35f, center.y - r * 0.35f }, { center.x + r, center.y + r }, 1.5f);
+            dl.AddRoundedRect({ c.x - r * 0.70f, c.y - r * 0.65f }, { c.x + r * 0.28f, c.y + r * 0.28f }, clear, glm::vec4(1.5f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.22f, c.y - r * 0.22f }, { c.x + r * 0.72f, c.y + r * 0.68f }, soft, glm::vec4(1.5f), lw, col);
             break;
-        case EditorIcon::WidgetButton:
-            box({ center.x - r, center.y - r * 0.55f }, { center.x + r, center.y + r * 0.55f }, 3.0f);
-            seg({ center.x - r * 0.45f, center.y }, { center.x + r * 0.45f, center.y }, 1.4f);
+        case EditorIcon::LayoutScroll:
+            dl.AddRoundedRect({ c.x - r * 0.70f, c.y - r * 0.68f }, { c.x + r * 0.40f, c.y + r * 0.68f }, clear, glm::vec4(1.5f), lw, col);
+            IconLine(dl, { c.x + r * 0.66f, c.y - r * 0.64f }, { c.x + r * 0.66f, c.y + r * 0.64f }, soft, lw * 1.4f);
+            IconLine(dl, { c.x + r * 0.66f, c.y - r * 0.42f }, { c.x + r * 0.66f, c.y + r * 0.14f }, col, lw * 1.5f);
             break;
         case EditorIcon::WidgetLabel:
-            seg({ center.x - r * 0.8f, center.y - r * 0.75f }, { center.x + r * 0.8f, center.y - r * 0.75f }, 1.6f);
-            seg({ center.x, center.y - r * 0.75f }, { center.x, center.y + r * 0.85f }, 1.6f);
+            IconLine(dl, { c.x - r * 0.56f, c.y - r * 0.58f }, { c.x + r * 0.56f, c.y - r * 0.58f }, col, lw * 1.15f);
+            IconLine(dl, { c.x, c.y - r * 0.58f }, { c.x, c.y + r * 0.64f }, col, lw * 1.15f);
+            IconLine(dl, { c.x - r * 0.22f, c.y + r * 0.64f }, { c.x + r * 0.22f, c.y + r * 0.64f }, col, lw);
             break;
-        case EditorIcon::WidgetSlider:
-            seg({ center.x - r, center.y }, { center.x + r, center.y }, 1.4f);
-            box({ center.x - r * 0.2f, center.y - r * 0.45f }, { center.x + r * 0.4f, center.y + r * 0.45f }, 3.0f, 0.0f, true);
+        case EditorIcon::WidgetButton:
+            dl.AddRoundedRect({ c.x - r * 0.78f, c.y - r * 0.44f }, { c.x + r * 0.78f, c.y + r * 0.44f }, soft, glm::vec4(3.5f), lw, col);
+            IconLine(dl, { c.x - r * 0.36f, c.y }, { c.x + r * 0.36f, c.y }, col, lw);
             break;
         case EditorIcon::WidgetInput:
-            box({ center.x - r, center.y - r * 0.55f }, { center.x + r, center.y + r * 0.55f }, 2.0f);
-            seg({ center.x - r * 0.5f, center.y - r * 0.3f }, { center.x - r * 0.5f, center.y + r * 0.3f }, 1.4f);
+            dl.AddRoundedRect({ c.x - r * 0.78f, c.y - r * 0.44f }, { c.x + r * 0.78f, c.y + r * 0.44f }, clear, glm::vec4(2.0f), lw, col);
+            IconLine(dl, { c.x - r * 0.38f, c.y - r * 0.24f }, { c.x - r * 0.38f, c.y + r * 0.24f }, col, lw);
+            break;
+        case EditorIcon::WidgetSlider:
+            IconLine(dl, { c.x - r * 0.78f, c.y }, { c.x + r * 0.78f, c.y }, col, lw);
+            IconCircle(dl, { c.x + r * 0.16f, c.y }, r * 0.30f, col);
             break;
         case EditorIcon::WidgetToggle:
-            box({ center.x - r, center.y - r * 0.5f }, { center.x + r, center.y + r * 0.5f }, r * 0.5f);
-            box({ center.x + r * 0.1f, center.y - r * 0.3f }, { center.x + r * 0.7f, center.y + r * 0.3f }, r * 0.3f, 0.0f, true);
+            dl.AddRoundedRect({ c.x - r * 0.78f, c.y - r * 0.40f }, { c.x + r * 0.78f, c.y + r * 0.40f }, clear, glm::vec4(r * 0.40f), lw, col);
+            IconCircle(dl, { c.x + r * 0.34f, c.y }, r * 0.24f, col);
             break;
         case EditorIcon::WidgetCheck:
-            box(center - UIVec2(r * 0.85f), center + UIVec2(r * 0.85f), 2.0f);
-            Icons::DrawCheckmark(dl, center - UIVec2(r * 0.85f), center + UIVec2(r * 0.85f), col, 1.5f);
+            dl.AddRoundedRect({ c.x - r * 0.62f, c.y - r * 0.62f }, { c.x + r * 0.62f, c.y + r * 0.62f }, clear, glm::vec4(2.5f), lw, col);
+            IconLine(dl, { c.x - r * 0.32f, c.y + r * 0.02f }, { c.x - r * 0.06f, c.y + r * 0.30f }, col, lw);
+            IconLine(dl, { c.x - r * 0.06f, c.y + r * 0.30f }, { c.x + r * 0.36f, c.y - r * 0.26f }, col, lw);
             break;
         case EditorIcon::WidgetProgress:
-            box({ center.x - r, center.y - r * 0.4f }, { center.x + r, center.y + r * 0.4f }, 3.0f);
-            box({ center.x - r, center.y - r * 0.4f }, { center.x + r * 0.2f, center.y + r * 0.4f }, 3.0f, 0.0f, true);
+            dl.AddRoundedRect({ c.x - r * 0.78f, c.y - r * 0.32f }, { c.x + r * 0.78f, c.y + r * 0.32f }, clear, glm::vec4(2.5f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.74f, c.y - r * 0.26f }, { c.x + r * 0.16f, c.y + r * 0.26f }, col, glm::vec4(2.0f));
             break;
         case EditorIcon::WidgetBadge:
-            box({ center.x - r, center.y - r * 0.45f }, { center.x + r, center.y + r * 0.45f }, r * 0.45f, 0.0f, true);
+            dl.AddRoundedRect({ c.x - r * 0.74f, c.y - r * 0.40f }, { c.x + r * 0.74f, c.y + r * 0.40f }, soft, glm::vec4(r * 0.40f), lw, col);
+            IconCircle(dl, { c.x - r * 0.32f, c.y }, r * 0.12f, col);
             break;
         }
     }
 
-    // Sleek square icon button for toolbars & alignment bars.
-    class StudioIconButton : public UIElement
+    // Flat, borderless Noesis-style icon button (transparent at rest, illuminates on hover or active).
+    class StudioIconButton final : public UIElement
     {
     public:
-        NOXUI_STATE_HASH(StudioIconButton)
-        StudioIconButton(EditorIcon icon, std::string tooltip, std::function<void()> onClick, bool active = false)
-            : Icon(icon), Active(active), OnClick(std::move(onClick))
-        {
-            Tooltip = std::move(tooltip);
-            StyleClass = "Button";
-            DrawBackground = true;
-            HitTestMode = UIHitTestMode::Self;
-            Focusable = true;
-            WidthMode = UISizeMode::Fixed;
-            HeightMode = UISizeMode::Fixed;
-            FixedSize = { 26.0f, 26.0f };
-        }
-
+        const std::type_info& StateHashClass() const override { return typeid(StudioIconButton); }
         EditorIcon Icon = EditorIcon::Design;
         bool Active = false;
         std::function<void()> OnClick;
 
-        bool OnPointerUp(const UIPointerEvent& e) override
+        StudioIconButton(EditorIcon icon, std::string tooltip, std::function<void()> onClick, bool active = false, float size = 28.0f)
+            : Icon(icon), Active(active), OnClick(std::move(onClick))
         {
-            if (e.Button == UIMouseButton::Left && IsEnabled() && GetBounds().Contains(e.Position) && OnClick)
-            {
-                OnClick();
-                return true;
-            }
-            return UIElement::OnPointerUp(e);
+            Tooltip = std::move(tooltip);
+            WidthMode = UISizeMode::Fixed;
+            HeightMode = UISizeMode::Fixed;
+            FixedSize = { size, size };
+            DrawBackground = false;
+            Focusable = true;
         }
 
-    protected:
-        void OnPaint(UIDrawList& drawList, const UITheme& theme) override
+        bool OnPointerDown(const UIPointerEvent& e) override
+        {
+            if (e.Button != UIMouseButton::Left) return false;
+            m_Pressed = true;
+            return true;
+        }
+
+        bool OnPointerUp(const UIPointerEvent& e) override
+        {
+            if (e.Button != UIMouseButton::Left) return false;
+            const bool fire = m_Pressed && GetBounds().Contains(e.Position);
+            m_Pressed = false;
+            if (fire && OnClick) OnClick();
+            return true;
+        }
+
+        void OnPaint(UIDrawList& dl, const UITheme& theme) override
         {
             const UIRect& b = GetBounds();
             const bool hovered = HasState(GetState(), UIState::Hovered);
-            const UIColor accent = theme.GetToken("Accent", { 0.231f, 0.510f, 0.965f, 1.0f });
-            const UIColor bg = Active
-                ? UIColor{ accent.r, accent.g, accent.b, 0.24f }
-                : (hovered ? theme.GetToken("Surface2", { 0.141f, 0.165f, 0.220f, 1.0f }) : UIColor{ 0, 0, 0, 0 });
-            const UIColor border = Active ? accent : UIColor{ 0, 0, 0, 0 };
-            if (bg.a > 0.001f || border.a > 0.001f)
-                drawList.AddRoundedRect(b.Min, b.Max, bg, glm::vec4(4.0f), Active ? 1.0f : 0.0f, border);
+            const UIColor accent = theme.GetToken("Accent", { 0.216f, 0.580f, 1.0f, 1.0f });
+            const UIColor surf2 = theme.GetToken("Surface2", { 0.216f, 0.216f, 0.231f, 1.0f });
+            const UIColor text = theme.GetToken("Text", { 0.918f, 0.918f, 0.937f, 1.0f });
+            const UIColor muted = theme.GetToken("TextMuted", { 0.650f, 0.650f, 0.690f, 1.0f });
 
-            const UIColor iconCol = Active ? accent : (hovered ? theme.GetToken("Text", { 0.92f, 0.94f, 0.98f, 1.0f })
-                                                               : theme.GetToken("TextMuted", { 0.56f, 0.61f, 0.70f, 1.0f }));
-            DrawEditorIcon(drawList, Icon, b.Center(), 14.0f, iconCol);
+            if (Active)
+                dl.AddRoundedRect(b.Min, b.Max, { accent.r, accent.g, accent.b, 0.24f }, glm::vec4(4.0f), 1.0f, { accent.r, accent.g, accent.b, 0.75f });
+            else if (hovered)
+                dl.AddRoundedRect(b.Min, b.Max, surf2, glm::vec4(4.0f));
+
+            const UIColor icCol = Active ? accent : (hovered ? text : muted);
+            DrawEditorIcon(dl, Icon, b.Center(), std::min(b.Width(), b.Height()) * 0.56f, icCol);
         }
+
+        void HashState(UIStateHasher& h) const override
+        {
+            UIElement::HashState(h);
+            h(static_cast<uint8_t>(Icon), Active, m_Pressed);
+        }
+
+    private:
+        bool m_Pressed = false;
     };
 
-    inline void StudioIconButton::HashState(UIStateHasher& h) const
-    {
-        UIElement::HashState(h);
-        h(Icon, Active);
-    }
-
-    // Compact icon + label tile for the Insert Palette.
-    class PaletteTileButton : public UIElement
+    // Noesis Studio-style vertical Add Element tile: large 24px crisp icon on top, readable label underneath.
+    class PaletteTileButton final : public UIElement
     {
     public:
-        NOXUI_STATE_HASH(PaletteTileButton)
-        PaletteTileButton(EditorIcon icon, std::string label, std::function<void()> onClick)
-            : Icon(icon), Label(std::move(label)), OnClick(std::move(onClick))
-        {
-            DrawBackground = false;
-            HitTestMode = UIHitTestMode::Self;
-            Focusable = true;
-            HeightMode = UISizeMode::Fixed;
-            FixedSize = { 0.0f, 28.0f };
-        }
-
+        const std::type_info& StateHashClass() const override { return typeid(PaletteTileButton); }
         EditorIcon Icon = EditorIcon::WidgetButton;
         std::string Label;
         std::function<void()> OnClick;
 
-        bool OnPointerUp(const UIPointerEvent& e) override
+        PaletteTileButton(EditorIcon icon, std::string label, std::function<void()> onClick)
+            : Icon(icon), Label(std::move(label)), OnClick(std::move(onClick))
         {
-            if (e.Button == UIMouseButton::Left && IsEnabled() && GetBounds().Contains(e.Position) && OnClick)
-            {
-                OnClick();
-                return true;
-            }
-            return UIElement::OnPointerUp(e);
+            WidthMode = UISizeMode::Fill;
+            HeightMode = UISizeMode::Fixed;
+            FixedSize = { 72.0f, 62.0f };
+            DrawBackground = false;
+            Focusable = true;
+            Tooltip = "Add " + Label;
         }
 
-    protected:
-        void OnPaint(UIDrawList& drawList, const UITheme& theme) override
+        bool OnPointerDown(const UIPointerEvent& e) override
+        {
+            if (e.Button != UIMouseButton::Left) return false;
+            m_Pressed = true;
+            return true;
+        }
+
+        bool OnPointerUp(const UIPointerEvent& e) override
+        {
+            if (e.Button != UIMouseButton::Left) return false;
+            const bool fire = m_Pressed && GetBounds().Contains(e.Position);
+            m_Pressed = false;
+            if (fire && OnClick) OnClick();
+            return true;
+        }
+
+        void OnPaint(UIDrawList& dl, const UITheme& theme) override
         {
             const UIRect& b = GetBounds();
             const bool hovered = HasState(GetState(), UIState::Hovered);
-            const bool pressed = HasState(GetState(), UIState::Pressed);
-            const UIColor bg = pressed ? theme.GetToken("Accent", { 0.23f, 0.51f, 0.96f, 0.3f })
-                                       : (hovered ? theme.GetToken("Surface2") : theme.GetToken("Surface1"));
-            const UIColor border = hovered ? theme.GetToken("Accent") : theme.GetToken("Border");
-            drawList.AddRoundedRect(b.Min, b.Max, bg, glm::vec4(4.0f), 1.0f, border);
+            const UIColor surf1 = theme.GetToken("Surface1", { 0.169f, 0.169f, 0.180f, 1.0f });
+            const UIColor surf2 = theme.GetToken("Surface2", { 0.216f, 0.216f, 0.231f, 1.0f });
+            const UIColor border = theme.GetToken("Border", { 0.220f, 0.220f, 0.239f, 1.0f });
+            const UIColor accent = theme.GetToken("Accent", { 0.216f, 0.580f, 1.0f, 1.0f });
+            const UIColor text = theme.GetToken("Text", { 0.918f, 0.918f, 0.937f, 1.0f });
+            const UIColor muted = theme.GetToken("TextMuted", { 0.650f, 0.650f, 0.690f, 1.0f });
 
-            const UIColor iconCol = hovered ? theme.GetToken("Accent") : theme.GetToken("TextMuted");
-            DrawEditorIcon(drawList, Icon, { b.Min.x + 15.0f, b.Center().y }, 13.0f, iconCol);
-            const UIVec2 ts = UILabel::MeasureText(Label, nullptr, 12.5f);
-            drawList.AddText(Label, nullptr, { b.Min.x + 28.0f, b.Min.y + (b.Height() - ts.y) * 0.5f }, 12.5f, theme.GetToken("Text"));
+            if (hovered)
+                dl.AddRoundedRect(b.Min, b.Max, surf2, glm::vec4(5.0f), 1.0f, accent);
+            else
+                dl.AddRoundedRect(b.Min, b.Max, { surf1.r, surf1.g, surf1.b, 0.45f }, glm::vec4(5.0f), 1.0f, { border.r, border.g, border.b, 0.45f });
+
+            const float cx = b.Center().x;
+            DrawEditorIcon(dl, Icon, { cx, b.Min.y + 23.0f }, 22.0f, hovered ? accent : text);
+
+            const float fs = 11.5f;
+            const UIVec2 tsz = UILabel::MeasureText(Label, nullptr, fs);
+            dl.PushClipRect({ b.Min.x + 2.0f, b.Min.y + 38.0f }, { b.Max.x - 2.0f, b.Max.y - 2.0f });
+            dl.AddText(Label, nullptr, { cx - tsz.x * 0.5f, b.Min.y + 42.0f }, fs, hovered ? text : muted);
+            dl.PopClipRect();
         }
-    };
 
-    inline void PaletteTileButton::HashState(UIStateHasher& h) const
-    {
-        UIElement::HashState(h);
-        h(Icon, Label);
-    }
+        void HashState(UIStateHasher& h) const override
+        {
+            UIElement::HashState(h);
+            h(static_cast<uint8_t>(Icon), Label, m_Pressed);
+        }
+
+    private:
+        bool m_Pressed = false;
+    };
 }

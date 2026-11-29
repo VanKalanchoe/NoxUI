@@ -75,13 +75,12 @@ namespace
     struct EditorApp
     {
         NriGraphicsAPI api = NRI_GRAPHICS_API_NONE;
-        bool vsync = false;
+        bool vsync = true;
         int maxFrames = -1;
         std::string initialFile;
         std::string screenshotPath;
         bool screenshotTaken = false;
         bool startLight = false;
-        bool startInsert = false;
         bool startCode = false;
         int startTemplate = -1;
 
@@ -102,6 +101,8 @@ namespace
 
         uint32_t frameNumber = 0;
         std::chrono::steady_clock::time_point lastTime{};
+        std::chrono::steady_clock::time_point lastActivity{};
+        std::chrono::steady_clock::time_point lastIdleBlink{};
     };
 
     void CaptureScreenshot(EditorApp& app, const NoxUI_NoxRHIDrawData& drawData, nri::Extent2D extent)
@@ -178,14 +179,14 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->api = NRI_GRAPHICS_API_D3D12;
         else if (std::strcmp(argv[i], "--vsync") == 0)
             app->vsync = true;
+        else if (std::strcmp(argv[i], "--no-vsync") == 0)
+            app->vsync = false;
         else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
             app->maxFrames = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc)
             app->screenshotPath = argv[++i];
         else if (std::strcmp(argv[i], "--light") == 0)
             app->startLight = true;
-        else if (std::strcmp(argv[i], "--insert") == 0)
-            app->startInsert = true;
         else if (std::strcmp(argv[i], "--code") == 0)
             app->startCode = true;
         else if (std::strcmp(argv[i], "--template") == 0 && i + 1 < argc)
@@ -277,11 +278,12 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->workspace->LoadTemplate(app->startTemplate);
         if (app->startCode)
             app->workspace->SetViewMode(NoxUI::Editor::EditorViewMode::Code);
-        if (app->startInsert)
-            app->workspace->SetLeftTab(1);
 
         app->uiContext.SetRoot(app->workspace);
-        app->lastTime = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        app->lastTime = now;
+        app->lastActivity = now;
+        app->lastIdleBlink = now;
     }
     catch (const std::exception& e)
     {
@@ -302,6 +304,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event)
     if (event->type == SDL_EVENT_QUIT)
         return SDL_APP_SUCCESS;
 
+    app->lastActivity = std::chrono::steady_clock::now();
     NoxUI_ImplSDL3_ProcessEvent(event, app->uiContext);
     if ((event->type == SDL_EVENT_WINDOW_RESIZED || event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
          event->type == SDL_EVENT_WINDOW_RESTORED) &&
@@ -328,6 +331,25 @@ SDL_AppResult SDL_AppIterate(void* appstate)
     try
     {
         const auto now = std::chrono::steady_clock::now();
+
+        // Event-driven idle sleep: when sitting idle (no input for 450ms), sleep until the next SDL event
+        // so the editor uses ~0% GPU and ~0% CPU instead of spinning at full power.
+        if (app->maxFrames < 0 && app->frameNumber >= 4 && !app->needsResize)
+        {
+            const auto idleMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - app->lastActivity).count();
+            if (idleMs > 450)
+            {
+                const auto blinkMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - app->lastIdleBlink).count();
+                const bool hasTextFocus = app->uiContext.GetFocused() != nullptr;
+                if (!hasTextFocus || blinkMs < 500)
+                {
+                    SDL_WaitEventTimeout(nullptr, 100);
+                    return SDL_APP_CONTINUE;
+                }
+                app->lastIdleBlink = now;
+            }
+        }
+
         const float dt = std::clamp(std::chrono::duration<float>(now - app->lastTime).count(), 0.0001f, 0.1f);
         app->lastTime = now;
 
@@ -369,7 +391,7 @@ SDL_AppResult SDL_AppIterate(void* appstate)
         app->renderGraph.AddPass("EditorUIRender", nri::RGPassFlags::Raster,
             [&](nri::RGBuilder& b)
             {
-                b.SwapchainTarget(app->swapchain, imageIndex, NRI_LOAD_OP_CLEAR, NRI_STORE_OP_STORE, { 0.047f, 0.055f, 0.075f, 1.0f });
+                b.SwapchainTarget(app->swapchain, imageIndex, NRI_LOAD_OP_CLEAR, NRI_STORE_OP_STORE, { 0.094f, 0.094f, 0.102f, 1.0f });
                 b.SetRenderArea(extent, nri::RGViewport::None);
             },
             [drawData](nri::RGPassContext& ctx)

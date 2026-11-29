@@ -622,7 +622,13 @@ namespace NoxUI
                 Icons::DrawChevron(drawList, { xBase + 5.0f, cy }, 7.5f, row.Node->Expanded, textMuted, 1.5f);
             }
 
-            if (row.Node->IsFolder)
+            if (row.Node->OnPaintIcon)
+            {
+                UIColor icCol = row.Node->TagColor.a > 0.0f ? row.Node->TagColor : textMuted;
+                icCol.a *= alphaMult;
+                row.Node->OnPaintIcon(drawList, { xBase + 22.0f, cy }, 14.0f, icCol);
+            }
+            else if (row.Node->IsFolder)
             {
                 // Folder icon (clean tabbed folder shape)
                 drawList.AddRoundedRect(
@@ -689,7 +695,7 @@ namespace NoxUI
 
             if (row.Node->Id != m_RenameId)
             {
-                const float textStartX = xBase + (row.Node->IsFolder ? 33.0f : (ShowTagDots ? 30.0f : 16.0f));
+                const float textStartX = xBase + ((row.Node->OnPaintIcon || row.Node->IsFolder) ? 35.0f : (ShowTagDots ? 30.0f : 16.0f));
                 if (labelRightLimit > textStartX + 4.0f)
                 {
                     drawList.PushClipRect({ textStartX, y0 }, { labelRightLimit, y1 });

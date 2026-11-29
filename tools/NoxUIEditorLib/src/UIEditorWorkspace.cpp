@@ -1,9 +1,15 @@
 #include "NoxUIEditor/UIEditorWorkspace.h"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <fstream>
+#include <optional>
+#include <sstream>
+
+#include "NoxUIEditor/EditorIcons.h"
+#include "NoxUIEditor/StudioTheme.h"
 
 namespace NoxUI::Editor
 {
@@ -11,135 +17,177 @@ namespace NoxUI::Editor
     {
         bool IsContainerTag(std::string_view tag)
         {
-            return tag == "Element" || tag == "VStack" || tag == "HStack" || tag == "Grid" ||
-                   tag == "DockPanel" || tag == "Canvas" || tag == "Overlay" ||
-                   tag == "WrapBox" || tag == "ScrollView";
+            return tag == "VStack" || tag == "HStack" || tag == "Grid" || tag == "DockPanel" ||
+                   tag == "Canvas" || tag == "Overlay" || tag == "ScrollView" || tag == "WrapBox" ||
+                   tag == "Panel"  || tag == "Box";
         }
 
-        // Subtle Figma/Noesis dot-grid studio stage backdrop.
-        class StageDotGridBackdrop : public UIElement
+        std::string ToLowerStr(std::string_view sv)
+        {
+            std::string out;
+            out.reserve(sv.size());
+            for (char c : sv)
+                out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+            return out;
+        }
+
+        // Small crisp icon-only header widget for Properties top bar.
+        class InlineTagIcon final : public UIElement
         {
         public:
-            NOXUI_STATE_HASH(StageDotGridBackdrop)
+            const std::type_info& StateHashClass() const override { return typeid(InlineTagIcon); }
+            EditorIcon Icon;
+            explicit InlineTagIcon(EditorIcon ic) : Icon(ic)
+            {
+                WidthMode = UISizeMode::Fixed;
+                HeightMode = UISizeMode::Fixed;
+                FixedSize = { 20.0f, 20.0f };
+                DrawBackground = false;
+                HitTestMode = UIHitTestMode::None;
+            }
+            void OnPaint(UIDrawList& dl, const UITheme& theme) override
+            {
+                DrawEditorIcon(dl, Icon, GetBounds().Center(), 16.0f, theme.GetToken("Accent", { 0.216f, 0.580f, 1.0f, 1.0f }));
+            }
+            void HashState(UIStateHasher& h) const override { UIElement::HashState(h); h(static_cast<uint8_t>(Icon)); }
+        };
+
+        // Subtle Figma / Noesis-style dot-grid backdrop behind the artboard.
+        class StageDotGridBackdrop final : public UIElement
+        {
+        public:
+            const std::type_info& StateHashClass() const override { return typeid(StageDotGridBackdrop); }
             StageDotGridBackdrop()
             {
-                HitTestMode = UIHitTestMode::None;
-                DrawBackground = false;
                 WidthMode = UISizeMode::Fill;
                 HeightMode = UISizeMode::Fill;
+                DrawBackground = false;
+                HitTestMode = UIHitTestMode::None;
             }
 
-        protected:
             void OnPaint(UIDrawList& dl, const UITheme& theme) override
             {
                 const UIRect& b = GetBounds();
-                const UIColor bg = theme.GetToken("Background", { 0.047f, 0.055f, 0.075f, 1.0f });
-                dl.AddRoundedRect(b.Min, b.Max, bg);
+                const UIColor bg = theme.GetToken("Background", { 0.094f, 0.094f, 0.102f, 1.0f });
+                IconRect(dl, b.Min, b.Max, bg);
 
-                const UIColor brd = theme.GetToken("Border", { 0.15f, 0.17f, 0.23f, 1.0f });
-                const UIColor dot{ brd.r, brd.g, brd.b, 0.55f };
-                constexpr float kStep = 24.0f;
-                for (float y = std::floor(b.Min.y / kStep) * kStep + kStep; y < b.Max.y; y += kStep)
+                const bool isLight = (bg.r + bg.g + bg.b) > 1.5f;
+                const UIColor dotCol = isLight
+                    ? UIColor{ 0.0f, 0.0f, 0.0f, 0.10f }
+                    : UIColor{ 1.0f, 1.0f, 1.0f, 0.065f };
+
+                constexpr float step = 24.0f;
+                const float startX = std::floor(b.Min.x / step) * step + step * 0.5f;
+                const float startY = std::floor(b.Min.y / step) * step + step * 0.5f;
+                for (float y = startY; y < b.Max.y; y += step)
                 {
-                    for (float x = std::floor(b.Min.x / kStep) * kStep + kStep; x < b.Max.x; x += kStep)
-                        dl.AddRoundedRect({ x - 0.9f, y - 0.9f }, { x + 0.9f, y + 0.9f }, dot, glm::vec4(0.9f));
+                    for (float x = startX; x < b.Max.x; x += step)
+                        IconRect(dl, { x, y }, { x + 1.5f, y + 1.5f }, dotCol);
                 }
             }
         };
 
-        void StageDotGridBackdrop::HashState(UIStateHasher& h) const { UIElement::HashState(h); }
-
-        // Interactive 3x3 visual Anchor Preset grid (Godot / Unity / Noesis style) for Canvas children.
-        class AnchorGridWidget : public UIElement
+        // Visual 3x3 Anchor Preset grid for Canvas children.
+        class AnchorGridWidget final : public UIElement
         {
         public:
-            NOXUI_STATE_HASH(AnchorGridWidget)
-            explicit AnchorGridWidget(std::function<void(UIAnchorPreset)> onPick)
-                : m_OnPick(std::move(onPick))
+            const std::type_info& StateHashClass() const override { return typeid(AnchorGridWidget); }
+            std::function<void(UIAnchorPreset)> OnPreset;
+
+            explicit AnchorGridWidget(std::function<void(UIAnchorPreset)> onPreset)
+                : OnPreset(std::move(onPreset))
             {
-                HitTestMode = UIHitTestMode::Self;
                 WidthMode = UISizeMode::Fixed;
                 HeightMode = UISizeMode::Fixed;
-                FixedSize = { 96.0f, 68.0f };
+                FixedSize = { 84.0f, 84.0f };
+                DrawBackground = false;
+                Focusable = true;
             }
 
-            UIAnchorPreset Current = UIAnchorPreset::TopLeft;
-
-            bool OnPointerUp(const UIPointerEvent& e) override
+            bool OnPointerMove(const UIPointerEvent& e) override
             {
-                if (e.Button != UIMouseButton::Left)
-                    return false;
-                const UIRect& b = GetBounds();
-                // Right strip = FullRect
-                if (e.Position.x >= b.Max.x - 24.0f)
+                m_HoverCell = CellAt(e.Position);
+                return false;
+            }
+
+            bool OnPointerLeave(const UIPointerEvent&) override
+            {
+                m_HoverCell = -1;
+                return false;
+            }
+
+            bool OnPointerDown(const UIPointerEvent& e) override
+            {
+                if (e.Button != UIMouseButton::Left) return false;
+                const int c = CellAt(e.Position);
+                if (c >= 0 && c < 9 && OnPreset)
                 {
-                    Current = UIAnchorPreset::FullRect;
-                    if (m_OnPick) m_OnPick(Current);
+                    static constexpr UIAnchorPreset kPresets[9] = {
+                        UIAnchorPreset::TopLeft,    UIAnchorPreset::TopCenter,    UIAnchorPreset::TopRight,
+                        UIAnchorPreset::CenterLeft, UIAnchorPreset::Center,       UIAnchorPreset::CenterRight,
+                        UIAnchorPreset::BottomLeft, UIAnchorPreset::BottomCenter, UIAnchorPreset::BottomRight
+                    };
+                    m_SelectedCell = c;
+                    OnPreset(kPresets[c]);
                     return true;
                 }
-                const float gx = std::clamp((e.Position.x - b.Min.x) / 66.0f, 0.0f, 0.999f);
-                const float gy = std::clamp((e.Position.y - b.Min.y) / b.Height(), 0.0f, 0.999f);
-                const int col = static_cast<int>(gx * 3.0f);
-                const int row = static_cast<int>(gy * 3.0f);
-                static constexpr UIAnchorPreset kGrid[3][3] = {
-                    { UIAnchorPreset::TopLeft,    UIAnchorPreset::TopCenter,    UIAnchorPreset::TopRight },
-                    { UIAnchorPreset::CenterLeft, UIAnchorPreset::Center,       UIAnchorPreset::CenterRight },
-                    { UIAnchorPreset::BottomLeft, UIAnchorPreset::BottomCenter, UIAnchorPreset::BottomRight }
-                };
-                Current = kGrid[row][col];
-                if (m_OnPick) m_OnPick(Current);
-                return true;
+                return false;
             }
 
-        protected:
             void OnPaint(UIDrawList& dl, const UITheme& theme) override
             {
                 const UIRect& b = GetBounds();
-                const UIColor surf = theme.GetToken("Surface1");
-                const UIColor brd = theme.GetToken("Border");
-                const UIColor accent = theme.GetToken("Accent");
-                const UIColor muted = theme.GetToken("TextMuted");
+                const UIColor inputBg = theme.GetToken("InputBg", { 0.078f, 0.078f, 0.086f, 1.0f });
+                const UIColor border = theme.GetToken("Border", { 0.220f, 0.220f, 0.239f, 1.0f });
+                const UIColor accent = theme.GetToken("Accent", { 0.216f, 0.580f, 1.0f, 1.0f });
+                const UIColor muted  = theme.GetToken("TextMuted", { 0.650f, 0.650f, 0.690f, 1.0f });
 
-                const UIRect gridRect{ b.Min, { b.Min.x + 66.0f, b.Max.y } };
-                dl.AddRoundedRect(gridRect.Min, gridRect.Max, surf, glm::vec4(4.0f), 1.0f, brd);
-
-                static constexpr UIAnchorPreset kGrid[3][3] = {
-                    { UIAnchorPreset::TopLeft,    UIAnchorPreset::TopCenter,    UIAnchorPreset::TopRight },
-                    { UIAnchorPreset::CenterLeft, UIAnchorPreset::Center,       UIAnchorPreset::CenterRight },
-                    { UIAnchorPreset::BottomLeft, UIAnchorPreset::BottomCenter, UIAnchorPreset::BottomRight }
-                };
-                const float cellW = gridRect.Width() / 3.0f;
-                const float cellH = gridRect.Height() / 3.0f;
+                dl.AddRoundedRect(b.Min, b.Max, inputBg, glm::vec4(4.0f), 1.0f, border);
+                const float cell = (b.Width() - 12.0f) / 3.0f;
                 for (int r = 0; r < 3; ++r)
                 {
                     for (int c = 0; c < 3; ++c)
                     {
-                        const UIVec2 pt{ gridRect.Min.x + (c + 0.5f) * cellW, gridRect.Min.y + (r + 0.5f) * cellH };
-                        const bool active = (Current == kGrid[r][c]);
-                        const float rad = active ? 4.0f : 2.6f;
-                        dl.AddRoundedRect(pt - UIVec2(rad), pt + UIVec2(rad), active ? accent : muted, glm::vec4(rad));
+                        const int idx = r * 3 + c;
+                        const UIVec2 p0{ b.Min.x + 6.0f + c * cell + 2.0f, b.Min.y + 6.0f + r * cell + 2.0f };
+                        const UIVec2 p1{ p0.x + cell - 4.0f, p0.y + cell - 4.0f };
+                        const bool active = (idx == m_SelectedCell);
+                        const bool hover  = (idx == m_HoverCell);
+                        dl.AddRoundedRect(p0, p1,
+                            active ? accent : (hover ? UIColor{ accent.r, accent.g, accent.b, 0.35f } : UIColor{ 1, 1, 1, 0.06f }),
+                            glm::vec4(3.0f));
+                        const UIVec2 cc = (p0 + p1) * 0.5f;
+                        IconRect(dl, { cc.x - 2.0f, cc.y - 2.0f }, { cc.x + 2.0f, cc.y + 2.0f },
+                            active ? UIColor{ 1, 1, 1, 1 } : muted);
                     }
                 }
+            }
 
-                const UIRect fullBtn{ { b.Min.x + 72.0f, b.Min.y }, b.Max };
-                const bool isFull = (Current == UIAnchorPreset::FullRect);
-                dl.AddRoundedRect(fullBtn.Min, fullBtn.Max, isFull ? UIColor{ accent.r, accent.g, accent.b, 0.25f } : surf,
-                                  glm::vec4(4.0f), 1.0f, isFull ? accent : brd);
-                dl.AddRoundedRect(fullBtn.Min + UIVec2(5.0f, 12.0f), fullBtn.Max - UIVec2(5.0f, 12.0f),
-                                  { 0, 0, 0, 0 }, glm::vec4(1.5f), 1.2f, isFull ? accent : muted);
+            void HashState(UIStateHasher& h) const override
+            {
+                UIElement::HashState(h);
+                h(m_HoverCell, m_SelectedCell);
             }
 
         private:
-            std::function<void(UIAnchorPreset)> m_OnPick;
+            int CellAt(const UIVec2& p) const
+            {
+                const UIRect& b = GetBounds();
+                if (!b.Contains(p)) return -1;
+                const int c = std::clamp(static_cast<int>((p.x - b.Min.x) / (b.Width() / 3.0f)), 0, 2);
+                const int r = std::clamp(static_cast<int>((p.y - b.Min.y) / (b.Height() / 3.0f)), 0, 2);
+                return r * 3 + c;
+            }
+            int m_HoverCell = -1;
+            int m_SelectedCell = 4;
         };
 
-        void AnchorGridWidget::HashState(UIStateHasher& h) const { UIElement::HashState(h); h(Current); }
-
-        // Zoom-accurate interactive Stage overlay with 8 resize handles, hover outline, and Smart Snap Guides.
-        class EditorStageOverlay : public UIElement
+        // Interactive canvas overlay: zoom-accurate picking, 8 resize handles, drag-move with smart center snap,
+        // hover highlight, and clamped Noesis-style selection pill.
+        class EditorStageOverlay final : public UIElement
         {
         public:
-            NOXUI_STATE_HASH(EditorStageOverlay)
+            const std::type_info& StateHashClass() const override { return typeid(EditorStageOverlay); }
             enum class Handle : int8_t { None = -1, NW = 0, N, NE, E, SE, S, SW, W, Move, Pan };
 
             EditorStageOverlay(
@@ -150,7 +198,8 @@ namespace NoxUI::Editor
                 float* zoomPtr,
                 std::function<void(UIElement*)> onSelect,
                 std::function<void()> onBeforeMutate,
-                std::function<void()> onAfterMutate)
+                std::function<void()> onAfterMutate,
+                std::function<void()> onZoomChanged)
                 : m_DocRoot(docRoot)
                 , m_ArtboardFrame(artboardFrame)
                 , m_SelectedPtr(selectedPtr)
@@ -159,6 +208,7 @@ namespace NoxUI::Editor
                 , m_OnSelect(std::move(onSelect))
                 , m_OnBeforeMutate(std::move(onBeforeMutate))
                 , m_OnAfterMutate(std::move(onAfterMutate))
+                , m_OnZoomChanged(std::move(onZoomChanged))
             {
                 HitTestMode = UIHitTestMode::Self;
                 DrawBackground = false;
@@ -168,22 +218,18 @@ namespace NoxUI::Editor
 
             void SetDocRoot(UIElement* docRoot) { m_DocRoot = docRoot; }
 
-            // Converts a screen-space point to un-transformed artboard layout space.
             UIVec2 ScreenToLayout(const UIVec2& screenPt) const
             {
-                if (!m_ArtboardFrame)
-                    return screenPt;
+                if (!m_ArtboardFrame) return screenPt;
                 const UIVec2 pivot = m_ArtboardFrame->GetBounds().Center();
                 const UIVec2 pan = m_PanPtr ? *m_PanPtr : UIVec2(0.0f);
                 const float zoom = (m_ZoomPtr && *m_ZoomPtr > 0.1f) ? *m_ZoomPtr : 1.0f;
                 return pivot + (screenPt - pan - pivot) / zoom;
             }
 
-            // Converts an un-transformed layout rect to transformed screen space for gizmo rendering.
             UIRect LayoutToScreen(const UIRect& r) const
             {
-                if (!m_ArtboardFrame)
-                    return r;
+                if (!m_ArtboardFrame) return r;
                 const UIVec2 pivot = m_ArtboardFrame->GetBounds().Center();
                 const UIVec2 pan = m_PanPtr ? *m_PanPtr : UIVec2(0.0f);
                 const float zoom = (m_ZoomPtr && *m_ZoomPtr > 0.1f) ? *m_ZoomPtr : 1.0f;
@@ -192,8 +238,7 @@ namespace NoxUI::Editor
 
             static UIElement* FindDeepestEditableAt(UIElement* node, const UIVec2& layoutPos)
             {
-                if (!node || !node->IsPaintVisible())
-                    return nullptr;
+                if (!node || !node->IsPaintVisible()) return nullptr;
                 const std::string_view tag = UIRegistry::Get().GetTagName(*node);
                 if (IsContainerTag(tag))
                 {
@@ -228,7 +273,6 @@ namespace NoxUI::Editor
                     {
                         float offL = std::round(m_DragStartOffsets.Left + delta.x);
                         float offT = std::round(m_DragStartOffsets.Top + delta.y);
-                        // Smart Snap to artboard center
                         if (m_ArtboardFrame)
                         {
                             const UIRect ab = m_ArtboardFrame->GetBounds();
@@ -291,13 +335,11 @@ namespace NoxUI::Editor
                         return true;
                     }
                 }
-                if (e.Button != UIMouseButton::Left)
-                    return false;
+                if (e.Button != UIMouseButton::Left) return false;
 
                 if (UIContext* ctx = UIContext::GetCurrent())
                     ctx->CancelPendingDrag();
 
-                // 1. Check 8 resize handles in screen space
                 if (m_SelectedPtr)
                 {
                     if (Ref<UIElement> sel = m_SelectedPtr->Lock(); sel && sel.get() != m_DocRoot)
@@ -316,163 +358,138 @@ namespace NoxUI::Editor
                     }
                 }
 
-                // 2. Zoom-accurate widget picking
-                UIElement* picked = m_DocRoot ? FindDeepestEditableAt(m_DocRoot, ScreenToLayout(e.Position)) : nullptr;
-                if (m_OnSelect)
-                    m_OnSelect(picked);
+                if (!m_DocRoot) return false;
+                UIElement* hit = FindDeepestEditableAt(m_DocRoot, ScreenToLayout(e.Position));
+                if (!hit) hit = m_DocRoot;
+                if (m_OnSelect) m_OnSelect(hit);
 
-                if (picked && picked != m_DocRoot && picked->GetParent() && dynamic_cast<UICanvas*>(picked->GetParent()) != nullptr)
+                if (hit && hit != m_DocRoot && hit->GetParent() && dynamic_cast<UICanvas*>(hit->GetParent()) != nullptr)
                 {
                     if (m_OnBeforeMutate) m_OnBeforeMutate();
                     m_ActiveHandle = Handle::Move;
                     m_DragStartMouse = e.Position;
-                    m_DragStartSize = picked->GetBounds().Size();
-                    m_DragStartOffsets = picked->AnchorOffsets;
+                    m_DragStartSize = hit->GetBounds().Size();
+                    m_DragStartOffsets = hit->AnchorOffsets;
                 }
                 return true;
             }
 
-            bool OnPointerUp(const UIPointerEvent& e) override
+            bool OnPointerUp(const UIPointerEvent&) override
             {
-                m_SnapX = -1.0f;
-                m_SnapY = -1.0f;
                 if (m_ActiveHandle != Handle::None)
                 {
                     const bool mutated = (m_ActiveHandle != Handle::Pan);
                     m_ActiveHandle = Handle::None;
+                    m_SnapX = -1.0f;
+                    m_SnapY = -1.0f;
                     if (mutated && m_OnAfterMutate) m_OnAfterMutate();
-                    return true;
-                }
-                return UIElement::OnPointerUp(e);
-            }
-
-            bool OnMouseWheel(const UIPointerEvent& e) override
-            {
-                if (m_ZoomPtr && std::abs(e.ScrollDelta.y) > 0.01f)
-                {
-                    const float factor = e.ScrollDelta.y > 0.0f ? 1.1f : (1.0f / 1.1f);
-                    *m_ZoomPtr = std::clamp(*m_ZoomPtr * factor, 0.4f, 2.0f);
-                    ApplyStageTransform();
                     return true;
                 }
                 return false;
             }
 
-            void ApplyStageTransform()
+            bool OnMouseWheel(const UIPointerEvent& e) override
             {
-                if (!m_ArtboardFrame || !m_PanPtr || !m_ZoomPtr)
-                    return;
-                m_ArtboardFrame->RenderTransform.Translate = *m_PanPtr;
-                m_ArtboardFrame->RenderTransform.Scale = { *m_ZoomPtr, *m_ZoomPtr };
-                m_ArtboardFrame->RenderTransform.Pivot = { 0.5f, 0.5f };
+                if (!m_ZoomPtr) return false;
+                const float factor = e.ScrollDelta.y > 0.0f ? 1.1f : 0.90909f;
+                *m_ZoomPtr = std::clamp(*m_ZoomPtr * factor, 0.25f, 3.0f);
+                ApplyStageTransform();
+                if (m_OnZoomChanged) m_OnZoomChanged();
+                return true;
             }
 
-        protected:
+            void ApplyStageTransform()
+            {
+                if (!m_ArtboardFrame) return;
+                const UIVec2 pan = m_PanPtr ? *m_PanPtr : UIVec2(0.0f);
+                const float zoom = m_ZoomPtr ? *m_ZoomPtr : 1.0f;
+                m_ArtboardFrame->RenderTransform.Translate = pan;
+                m_ArtboardFrame->RenderTransform.Scale = { zoom, zoom };
+            }
+
             void OnPaint(UIDrawList& dl, const UITheme& theme) override
             {
-                const UIRect stage = GetBounds();
-                const UIColor accent = theme.GetToken("Accent", { 0.231f, 0.510f, 0.965f, 1.0f });
-                const UIColor muted = theme.GetToken("TextMuted", { 0.52f, 0.56f, 0.65f, 1.0f });
+                const UIRect& stageB = GetBounds();
+                const UIColor accent = theme.GetToken("Accent", { 0.216f, 0.580f, 1.0f, 1.0f });
 
-                if (m_ArtboardFrame)
+                if (m_SnapX >= 0.0f)
                 {
-                    const UIRect ab = LayoutToScreen(m_ArtboardFrame->GetBounds());
-                    char abText[64];
-                    const int zoomPct = static_cast<int>(std::round((m_ZoomPtr ? *m_ZoomPtr : 1.0f) * 100.0f));
-                    std::snprintf(abText, sizeof(abText), "%.0f x %.0f  •  %d%%",
-                                  static_cast<double>(m_ArtboardFrame->GetBounds().Width()),
-                                  static_cast<double>(m_ArtboardFrame->GetBounds().Height()), zoomPct);
-                    const float ly = std::max(stage.Min.y + 6.0f, ab.Min.y - 20.0f);
-                    const float lx = std::clamp(ab.Min.x, stage.Min.x + 10.0f, std::max(stage.Min.x + 10.0f, stage.Max.x - 160.0f));
-                    dl.AddText(abText, nullptr, { lx, ly }, 11.5f, muted);
-
-                    // Smart snap guides (magenta)
-                    constexpr UIColor kSnap{ 0.957f, 0.247f, 0.369f, 0.9f };
-                    if (m_SnapX >= 0.0f)
-                    {
-                        const UIRect line = LayoutToScreen({ { m_SnapX, m_ArtboardFrame->GetBounds().Min.y }, { m_SnapX, m_ArtboardFrame->GetBounds().Max.y } });
-                        dl.AddRoundedRect({ line.Min.x - 0.5f, ab.Min.y }, { line.Min.x + 0.5f, ab.Max.y }, kSnap);
-                    }
-                    if (m_SnapY >= 0.0f)
-                    {
-                        const UIRect line = LayoutToScreen({ { m_ArtboardFrame->GetBounds().Min.x, m_SnapY }, { m_ArtboardFrame->GetBounds().Max.x, m_SnapY } });
-                        dl.AddRoundedRect({ ab.Min.x, line.Min.y - 0.5f }, { ab.Max.x, line.Min.y + 0.5f }, kSnap);
-                    }
+                    const UIVec2 p = LayoutToScreen({ { m_SnapX, 0 }, { m_SnapX, 0 } }).Min;
+                    IconLine(dl, { p.x, stageB.Min.y }, { p.x, stageB.Max.y }, { 0.95f, 0.25f, 0.65f, 0.85f }, 1.0f);
+                }
+                if (m_SnapY >= 0.0f)
+                {
+                    const UIVec2 p = LayoutToScreen({ { 0, m_SnapY }, { 0, m_SnapY } }).Min;
+                    IconLine(dl, { stageB.Min.x, p.y }, { stageB.Max.x, p.y }, { 0.95f, 0.25f, 0.65f, 0.85f }, 1.0f);
                 }
 
                 Ref<UIElement> sel = m_SelectedPtr ? m_SelectedPtr->Lock() : nullptr;
                 if (Ref<UIElement> hov = m_Hovered.Lock(); hov && hov != sel)
                 {
                     const UIRect hb = LayoutToScreen(hov->GetBounds());
-                    if (hb.Width() > 0.0f && hb.Height() > 0.0f)
-                        dl.AddRoundedRect(hb.Min, hb.Max, { 0, 0, 0, 0 }, glm::vec4(0.0f), 1.0f, { accent.r, accent.g, accent.b, 0.50f });
+                    IconRect(dl, hb.Min, hb.Max, { 0, 0, 0, 0 }, 1.0f, { accent.r, accent.g, accent.b, 0.55f });
                 }
 
-                if (!sel)
-                    return;
+                if (!sel) return;
                 const UIRect sb = LayoutToScreen(sel->GetBounds());
-                if (sb.Width() <= 0.0f || sb.Height() <= 0.0f)
-                    return;
-
-                dl.AddRoundedRect(sb.Min, sb.Max, { 0, 0, 0, 0 }, glm::vec4(0.0f), 1.5f, accent);
+                IconRect(dl, sb.Min, sb.Max, { 0, 0, 0, 0 }, 1.5f, accent);
 
                 if (sel.get() != m_DocRoot)
                 {
-                    for (int i = 0; i < 8; ++i)
+                    for (const UIVec2& pt : GetHandlePositions(sb))
                     {
-                        const UIVec2 pt = HandlePos(sb, static_cast<Handle>(i));
-                        constexpr float kR = 3.5f;
-                        dl.AddRoundedRect(pt - UIVec2(kR), pt + UIVec2(kR), { 1, 1, 1, 1 }, glm::vec4(1.0f), 1.2f, accent);
+                        IconRect(dl, { pt.x - 3.5f, pt.y - 3.5f }, { pt.x + 3.5f, pt.y + 3.5f },
+                            { 1.0f, 1.0f, 1.0f, 1.0f }, 1.25f, accent);
                     }
                 }
 
+                // Clean selection pill clamped inside stage
                 const std::string_view tag = UIRegistry::Get().GetTagName(*sel);
-                char badge[128];
-                if (!sel->Name.empty())
-                    std::snprintf(badge, sizeof(badge), "%.*s #%s  %.0fx%.0f", static_cast<int>(tag.size()), tag.data(), sel->Name.c_str(),
-                                  static_cast<double>(sel->GetBounds().Width()), static_cast<double>(sel->GetBounds().Height()));
-                else
-                    std::snprintf(badge, sizeof(badge), "%.*s  %.0fx%.0f", static_cast<int>(tag.size()), tag.data(),
-                                  static_cast<double>(sel->GetBounds().Width()), static_cast<double>(sel->GetBounds().Height()));
+                std::string pill = std::string(tag);
+                if (!sel->Name.empty()) pill += "  #" + sel->Name;
+                pill += "  " + std::to_string(static_cast<int>(std::round(sel->GetBounds().Width()))) + "x" +
+                        std::to_string(static_cast<int>(std::round(sel->GetBounds().Height())));
 
-                constexpr float kFont = 11.5f;
-                const UIVec2 ts = UILabel::MeasureText(badge, nullptr, kFont);
-                const float bw = ts.x + 12.0f;
-                const float bh = 19.0f;
-                const float bx = std::clamp(sb.Min.x, stage.Min.x + 6.0f, std::max(stage.Min.x + 6.0f, stage.Max.x - bw - 6.0f));
-                float by = sb.Min.y - bh - 4.0f;
-                if (by < stage.Min.y + 4.0f)
-                    by = std::clamp(sb.Min.y + 4.0f, stage.Min.y + 4.0f, std::max(stage.Min.y + 4.0f, stage.Max.y - bh - 4.0f));
+                constexpr float fs = 12.0f;
+                const UIVec2 tsz = UILabel::MeasureText(pill, nullptr, fs);
+                const float pw = tsz.x + 14.0f;
+                const float ph = tsz.y + 6.0f;
+                float px = std::clamp(sb.Min.x, stageB.Min.x + 6.0f, std::max(stageB.Min.x + 6.0f, stageB.Max.x - pw - 6.0f));
+                float py = sb.Min.y - ph - 5.0f;
+                if (py < stageB.Min.y + 4.0f) py = sb.Min.y + 5.0f;
 
-                dl.AddRoundedRect({ bx, by }, { bx + bw, by + bh }, accent, glm::vec4(3.0f));
-                dl.AddText(badge, nullptr, { bx + 6.0f, by + 2.5f }, kFont, { 1, 1, 1, 1 });
+                dl.AddRoundedRect({ px, py }, { px + pw, py + ph }, accent, glm::vec4(3.0f));
+                dl.AddText(pill, nullptr, { px + 7.0f, py + 3.0f }, fs, { 1.0f, 1.0f, 1.0f, 1.0f });
+            }
+
+            void HashState(UIStateHasher& h) const override
+            {
+                UIElement::HashState(h);
+                h(static_cast<int8_t>(m_ActiveHandle), m_SnapX, m_SnapY);
+                if (Ref<UIElement> s = m_SelectedPtr ? m_SelectedPtr->Lock() : nullptr)
+                    h(s->GetId(), s->GetBounds().Min.x, s->GetBounds().Min.y, s->GetBounds().Max.x, s->GetBounds().Max.y);
+                if (Ref<UIElement> hv = m_Hovered.Lock())
+                    h(hv->GetId());
             }
 
         private:
-            static UIVec2 HandlePos(const UIRect& r, Handle h)
+            static std::array<UIVec2, 8> GetHandlePositions(const UIRect& b)
             {
-                const float cx = (r.Min.x + r.Max.x) * 0.5f;
-                const float cy = (r.Min.y + r.Max.y) * 0.5f;
-                switch (h)
-                {
-                case Handle::NW: return { r.Min.x, r.Min.y };
-                case Handle::N:  return { cx,      r.Min.y };
-                case Handle::NE: return { r.Max.x, r.Min.y };
-                case Handle::E:  return { r.Max.x, cy      };
-                case Handle::SE: return { r.Max.x, r.Max.y };
-                case Handle::S:  return { cx,      r.Max.y };
-                case Handle::SW: return { r.Min.x, r.Max.y };
-                case Handle::W:  return { r.Min.x, cy      };
-                default:         return { cx, cy };
-                }
+                const float mx = (b.Min.x + b.Max.x) * 0.5f;
+                const float my = (b.Min.y + b.Max.y) * 0.5f;
+                return {{
+                    { b.Min.x, b.Min.y }, { mx, b.Min.y }, { b.Max.x, b.Min.y },
+                    { b.Max.x, my },      { b.Max.x, b.Max.y }, { mx, b.Max.y },
+                    { b.Min.x, b.Max.y }, { b.Min.x, my }
+                }};
             }
 
-            static Handle HitTestHandle(const UIRect& r, const UIVec2& p)
+            static Handle HitTestHandle(const UIRect& b, const UIVec2& p)
             {
-                for (int i = 0; i < 8; ++i)
+                const auto pts = GetHandlePositions(b);
+                for (size_t i = 0; i < pts.size(); ++i)
                 {
-                    const UIVec2 hp = HandlePos(r, static_cast<Handle>(i));
-                    if (std::abs(p.x - hp.x) <= 6.0f && std::abs(p.y - hp.y) <= 6.0f)
+                    if (std::abs(p.x - pts[i].x) <= 6.5f && std::abs(p.y - pts[i].y) <= 6.5f)
                         return static_cast<Handle>(i);
                 }
                 return Handle::None;
@@ -483,37 +500,26 @@ namespace NoxUI::Editor
             WeakRef<UIElement>* m_SelectedPtr = nullptr;
             UIVec2* m_PanPtr = nullptr;
             float* m_ZoomPtr = nullptr;
+            WeakRef<UIElement> m_Hovered;
             std::function<void(UIElement*)> m_OnSelect;
             std::function<void()> m_OnBeforeMutate;
             std::function<void()> m_OnAfterMutate;
+            std::function<void()> m_OnZoomChanged;
 
-            WeakRef<UIElement> m_Hovered;
             Handle m_ActiveHandle = Handle::None;
-            UIVec2 m_DragStartMouse{ 0.0f, 0.0f };
-            UIVec2 m_DragStartSize{ 0.0f, 0.0f };
-            UIVec2 m_DragStartPan{ 0.0f, 0.0f };
+            UIVec2 m_DragStartMouse{ 0.0f };
+            UIVec2 m_DragStartSize{ 0.0f };
+            UIVec2 m_DragStartPan{ 0.0f };
             UIThickness m_DragStartOffsets{};
             float m_SnapX = -1.0f;
             float m_SnapY = -1.0f;
         };
 
-        void EditorStageOverlay::HashState(UIStateHasher& h) const
-        {
-            UIElement::HashState(h);
-            Ref<UIElement> sel = m_SelectedPtr ? m_SelectedPtr->Lock() : nullptr;
-            Ref<UIElement> hov = m_Hovered.Lock();
-            h(static_cast<const void*>(m_DocRoot), static_cast<const void*>(sel.get()), static_cast<const void*>(hov.get()), m_ActiveHandle, m_SnapX, m_SnapY);
-            if (sel) h(sel->GetBounds(), sel->Name);
-            if (hov) h(hov->GetBounds());
-            if (m_PanPtr) h(*m_PanPtr);
-            if (m_ZoomPtr) h(*m_ZoomPtr);
-        }
-
         constexpr const char* kTemplates[] = {
-            // 0: Settings Screen
+            // 0: Game Settings
             R"(
 <DockPanel Name="SettingsScreen" Padding="20" Spacing="12">
-    <HStack Name="Header" Dock="Top" Spacing="8" Padding="12, 8" Bg="$Surface1" Radius="6">
+    <HStack Name="Header" Dock="Top" Padding="12, 8" Spacing="8" Bg="$Surface1" Radius="6">
         <Label Name="Title" Text="Game Settings" FontSize="18" />
         <Spacer />
         <Badge Text="v1.0" />
@@ -521,7 +527,7 @@ namespace NoxUI::Editor
     </HStack>
     <Grid Name="ControlsGrid" Columns="Auto, *" Gap="12" AutoFlow="true" Padding="16" Bg="$Surface1" Radius="6">
         <Label Text="Master Volume" VAlign="Center" />
-        <Slider Name="VolumeSlider" Value="0.75" Min="0" Max="1" />
+        <Slider Name="VolumeSlider" Value="0.75" />
         <Label Text="Player Name" VAlign="Center" />
         <TextInput Name="PlayerName" Text="Commander" Placeholder="Enter name..." />
         <Label Text="Enable Bloom" VAlign="Center" />
@@ -534,8 +540,8 @@ namespace NoxUI::Editor
             // 1: Game HUD
             R"(
 <Canvas Name="GameHUD">
-    <VStack Name="HealthBox" Anchor="TopLeft" Margin="16" Padding="12" Spacing="6" Width="230" Bg="$Surface1" Radius="8">
-        <HStack Spacing="6">
+    <VStack Name="VitalCard" Anchor="TopLeft" Margin="18" Width="250" Padding="12" Spacing="8" Bg="$Surface1" Radius="8">
+        <HStack Spacing="8">
             <Label Text="HEALTH" FontSize="12" />
             <Spacer />
             <Badge Text="LVL 12" />
@@ -585,19 +591,132 @@ namespace NoxUI::Editor
         rootDock->HeightMode = UISizeMode::Fill;
 
         // =====================================================================
-        // 1. Sleek 38px Top Bar
+        // 1. Sleek 36px Left Activity Rail (like Noesis Studio / VS Code)
         // =====================================================================
-        auto topBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
-        topBar->Dock = UIDock::Top;
-        topBar->HeightMode = UISizeMode::Fixed;
-        topBar->FixedSize = { 0.0f, 38.0f };
-        topBar->StyleClass = "TopBar";
-        topBar->DrawBackground = true;
-        topBar->Padding = UIThickness::Symmetric(10.0f, 5.0f);
+        auto rail = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
+        rail->Dock = UIDock::Left;
+        rail->WidthMode = UISizeMode::Fixed;
+        rail->FixedSize = { 38.0f, 0.0f };
+        rail->StyleClass = "Panel";
+        rail->DrawBackground = true;
+        rail->Padding = UIThickness::Symmetric(4.0f, 8.0f);
 
-        auto brand = MakeUI<UIBadge>("NOX STUDIO");
-        brand->VAlign = UIAlignment::Center;
-        topBar->AddChild(brand);
+        auto addRailBtn = [&](EditorIcon ic, const char* tip, std::function<void()> fn) -> Ref<StudioIconButton>
+        {
+            auto b = MakeUI<StudioIconButton>(ic, tip, std::move(fn), false, 30.0f);
+            b->HAlign = UIAlignment::Center;
+            rail->AddChild(b);
+            return b;
+        };
+
+        addRailBtn(EditorIcon::Plus, "Open / Focus Add Element Panel", [this]()
+        {
+            if (m_DockSpace && !m_DockSpace->HasPanel("Add Element"))
+                m_DockSpace->AddPanel("Add Element", m_AddElementPanel, UIDockDropZone::OuterLeft, "", 0.21f);
+        });
+        addRailBtn(EditorIcon::Layers, "Open / Focus Navigator Panel", [this]()
+        {
+            if (m_DockSpace && !m_DockSpace->HasPanel("Navigator"))
+                m_DockSpace->AddPanel("Navigator", m_NavigatorPanel, UIDockDropZone::Bottom, "Add Element", 0.50f);
+        });
+        addRailBtn(EditorIcon::Code, "Open / Focus XML Code Panel", [this]()
+        {
+            RefreshCodeView();
+            if (m_DockSpace && !m_DockSpace->HasPanel("XML Code"))
+                m_DockSpace->AddPanel("XML Code", m_CodePanel, UIDockDropZone::Center, "Viewport", 1.0f);
+        });
+        addRailBtn(EditorIcon::Palette, "Open / Focus Theme Panel", [this]()
+        {
+            if (m_DockSpace && !m_DockSpace->HasPanel("Theme"))
+                m_DockSpace->AddPanel("Theme", m_ThemePanel, UIDockDropZone::Center, "Properties", 1.0f);
+        });
+
+        rail->AddChild(MakeUI<UISpacer>(1.0f));
+
+        addRailBtn(EditorIcon::Save, "Save .nui XML (Ctrl+S)", [this]()
+        {
+            SaveDocument(m_PathInput ? m_PathInput->Text : m_CurrentPath.string());
+        });
+        addRailBtn(EditorIcon::Cook, "Cook .nuib Binary", [this]()
+        {
+            std::filesystem::path p(m_PathInput ? m_PathInput->Text : m_CurrentPath.string());
+            p.replace_extension(".nuib");
+            CookDocument(p);
+        });
+        m_ThemeBtn = addRailBtn(EditorIcon::Sun, "Toggle Dark / Light Theme", [this]() { SetLightTheme(!m_LightTheme); });
+
+        rootDock->AddChild(rail);
+
+        // =====================================================================
+        // 2. Compact 24px Status Bar
+        // =====================================================================
+        auto statusBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
+        statusBar->Dock = UIDock::Bottom;
+        statusBar->HeightMode = UISizeMode::Fixed;
+        statusBar->FixedSize = { 0.0f, 24.0f };
+        statusBar->StyleClass = "TopBar";
+        statusBar->DrawBackground = true;
+        statusBar->Padding = UIThickness::Symmetric(10.0f, 3.0f);
+
+        m_BreadcrumbLabel = MakeUI<UILabel>("SettingsScreen", 12.0f);
+        m_BreadcrumbLabel->VAlign = UIAlignment::Center;
+        statusBar->AddChild(m_BreadcrumbLabel);
+        statusBar->AddChild(MakeUI<UISpacer>(1.0f));
+
+        m_StatusLabel = MakeUI<UILabel>("Drag panel tabs to dock or float  |  Right-drag: Pan  |  Scroll: Zoom", 12.0f);
+        m_StatusLabel->VAlign = UIAlignment::Center;
+        m_StatusLabel->InlineStyle.TextToken = "$TextMuted";
+        statusBar->AddChild(m_StatusLabel);
+        rootDock->AddChild(statusBar);
+
+        // =====================================================================
+        // 3. Real IDE UIDockSpace (all panels are movable, dockable, floatable!)
+        // =====================================================================
+        m_ViewportPanel   = BuildViewportPanel();
+        m_CodePanel       = BuildCodePanel();
+        m_AddElementPanel = BuildAddElementPanel();
+        m_NavigatorPanel  = BuildNavigatorPanel();
+        m_PropertiesPanel = BuildPropertiesPanel();
+        m_ThemePanel      = BuildThemePanel();
+
+        m_DockSpace = MakeUI<UIDockSpace>();
+        m_DockSpace->SetContext(m_Context);
+        m_DockSpace->WidthMode = UISizeMode::Fill;
+        m_DockSpace->HeightMode = UISizeMode::Fill;
+
+        // Default Noesis Studio layout:
+        // Left-Top: Add Element | Left-Bottom: Navigator | Center: Viewport + XML Code | Right: Properties + Theme
+        m_DockSpace->AddPanel("Viewport",    m_ViewportPanel,   UIDockDropZone::Center, "", 1.0f);
+        m_DockSpace->AddPanel("XML Code",    m_CodePanel,       UIDockDropZone::Center, "Viewport", 1.0f);
+        m_DockSpace->AddPanel("Add Element", m_AddElementPanel, UIDockDropZone::Left,   "Viewport", 0.22f);
+        m_DockSpace->AddPanel("Navigator",   m_NavigatorPanel,  UIDockDropZone::Bottom, "Add Element", 0.52f);
+        m_DockSpace->AddPanel("Properties",  m_PropertiesPanel, UIDockDropZone::Right,  "Viewport", 0.27f);
+        m_DockSpace->AddPanel("Theme",       m_ThemePanel,      UIDockDropZone::Center, "Properties", 1.0f);
+
+        // Activate primary tabs in center & right
+        if (auto vpNode = m_DockSpace->FindNodeByPanelTitle("Viewport"); vpNode && vpNode->TabPanel)
+            vpNode->TabPanel->SetActiveTab(0);
+        if (auto prNode = m_DockSpace->FindNodeByPanelTitle("Properties"); prNode && prNode->TabPanel)
+            prNode->TabPanel->SetActiveTab(0);
+
+        rootDock->AddChild(m_DockSpace);
+        AddChild(rootDock);
+    }
+
+    Ref<UIElement> UIEditorWorkspace::BuildViewportPanel()
+    {
+        auto root = MakeUI<UIDockPanel>(true, 0.0f);
+        root->WidthMode = UISizeMode::Fill;
+        root->HeightMode = UISizeMode::Fill;
+
+        // Clean 34px flat Viewport Toolbar (like Noesis Studio)
+        auto bar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        bar->Dock = UIDock::Top;
+        bar->HeightMode = UISizeMode::Fixed;
+        bar->FixedSize = { 0.0f, 36.0f };
+        bar->StyleClass = "TopBar";
+        bar->DrawBackground = true;
+        bar->Padding = UIThickness::Symmetric(8.0f, 4.0f);
 
         auto tplDrop = MakeUI<UIDropdown>(m_Context,
             std::vector<std::string>{ "Settings", "Game HUD", "Login Card", "Blank Canvas" }, 0,
@@ -605,43 +724,33 @@ namespace NoxUI::Editor
         tplDrop->WidthMode = UISizeMode::Fixed;
         tplDrop->FixedSize = { 126.0f, 26.0f };
         tplDrop->VAlign = UIAlignment::Center;
-        topBar->AddChild(tplDrop);
+        bar->AddChild(tplDrop);
 
-        m_PathInput = MakeUI<UITextInput>(m_CurrentPath.string(), "screen.nui");
-        m_PathInput->WidthMode = UISizeMode::Fixed;
-        m_PathInput->FixedSize = { 140.0f, 26.0f };
-        m_PathInput->VAlign = UIAlignment::Center;
-        topBar->AddChild(m_PathInput);
+        auto addFlatBtn = [&](EditorIcon ic, const char* tip, std::function<void()> fn)
+        {
+            auto b = MakeUI<StudioIconButton>(ic, tip, std::move(fn), false, 26.0f);
+            b->VAlign = UIAlignment::Center;
+            bar->AddChild(b);
+        };
+        addFlatBtn(EditorIcon::Undo, "Undo (Ctrl+Z)", [this]() { Undo(); });
+        addFlatBtn(EditorIcon::Redo, "Redo (Ctrl+Y)", [this]() { Redo(); });
+        addFlatBtn(EditorIcon::Duplicate, "Duplicate (Ctrl+D)", [this]() { DuplicateSelected(); });
+        addFlatBtn(EditorIcon::Trash, "Delete (Del)", [this]() { DeleteSelected(); });
 
-        auto loadBtn = MakeUI<UIButton>("Load", [this]() { LoadDocument(m_PathInput->Text); });
-        loadBtn->StyleClasses.push_back("compact");
-        loadBtn->VAlign = UIAlignment::Center;
-        topBar->AddChild(loadBtn);
+        bar->AddChild(MakeUI<UISpacer>(1.0f));
 
-        topBar->AddChild(MakeUI<UISpacer>(1.0f));
+        // Centered Play / Design toggle button
+        m_PlayBtn = MakeUI<UIButton>("Play", [this]()
+        {
+            SetViewMode(m_ViewMode == EditorViewMode::Play ? EditorViewMode::Design : EditorViewMode::Play);
+        });
+        m_PlayBtn->StyleClasses.push_back("compact");
+        m_PlayBtn->VAlign = UIAlignment::Center;
+        bar->AddChild(m_PlayBtn);
 
-        // Center Segmented Mode Switcher: [ Design | Code | Play ]
-        auto modePill = MakeUI<UIStackBox>(UIOrientation::Horizontal, 2.0f);
-        modePill->DrawBackground = true;
-        modePill->InlineStyle.FillToken = "$Background";
-        modePill->InlineStyle.CornerRadius = UICornerRadius::All(5.0f);
-        modePill->Padding = UIThickness::All(2.0f);
-        modePill->VAlign = UIAlignment::Center;
+        bar->AddChild(MakeUI<UISpacer>(1.0f));
 
-        m_DesignTabBtn = MakeUI<UIButton>("Design", [this]() { SetViewMode(EditorViewMode::Design); });
-        m_CodeTabBtn   = MakeUI<UIButton>("Code",   [this]() { SetViewMode(EditorViewMode::Code); });
-        m_PlayTabBtn   = MakeUI<UIButton>("Play",   [this]() { SetViewMode(EditorViewMode::Play); });
-        for (auto* b : { m_DesignTabBtn.get(), m_CodeTabBtn.get(), m_PlayTabBtn.get() })
-            b->StyleClasses.push_back("compact");
-        m_DesignTabBtn->StyleVariant = "primary";
-        modePill->AddChild(m_DesignTabBtn);
-        modePill->AddChild(m_CodeTabBtn);
-        modePill->AddChild(m_PlayTabBtn);
-        topBar->AddChild(modePill);
-
-        topBar->AddChild(MakeUI<UISpacer>(1.0f));
-
-        // Artboard preset + Reset View
+        // Resolution dropdown + Zoom controls
         auto artDrop = MakeUI<UIDropdown>(m_Context,
             std::vector<std::string>{ "800 x 520", "1280 x 720", "Phone 390", "Fill Stage" }, 0,
             [this](int idx)
@@ -652,97 +761,231 @@ namespace NoxUI::Editor
                 else SetArtboardSize(0, 0, "Fill");
             });
         artDrop->WidthMode = UISizeMode::Fixed;
-        artDrop->FixedSize = { 108.0f, 26.0f };
+        artDrop->FixedSize = { 112.0f, 26.0f };
         artDrop->VAlign = UIAlignment::Center;
-        topBar->AddChild(artDrop);
+        bar->AddChild(artDrop);
 
-        auto addIconBtn = [&](EditorIcon ic, const char* tip, std::function<void()> fn) -> Ref<StudioIconButton>
+        addFlatBtn(EditorIcon::ZoomOut, "Zoom Out", [this]()
         {
-            auto b = MakeUI<StudioIconButton>(ic, tip, std::move(fn));
-            b->VAlign = UIAlignment::Center;
-            topBar->AddChild(b);
-            return b;
-        };
-
-        addIconBtn(EditorIcon::ResetView, "Reset Pan & Zoom", [this]()
+            m_StageZoom = std::clamp(m_StageZoom * 0.9f, 0.25f, 3.0f);
+            if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get())) ov->ApplyStageTransform();
+            UpdateZoomLabel();
+        });
+        m_ZoomLabel = MakeUI<UILabel>("100%", 12.5f);
+        m_ZoomLabel->VAlign = UIAlignment::Center;
+        m_ZoomLabel->InlineStyle.TextToken = "$TextMuted";
+        bar->AddChild(m_ZoomLabel);
+        addFlatBtn(EditorIcon::ZoomIn, "Zoom In", [this]()
+        {
+            m_StageZoom = std::clamp(m_StageZoom * 1.1f, 0.25f, 3.0f);
+            if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get())) ov->ApplyStageTransform();
+            UpdateZoomLabel();
+        });
+        addFlatBtn(EditorIcon::ResetView, "Reset Pan & Zoom (100%)", [this]()
         {
             m_StagePan = { 0.0f, 0.0f };
             m_StageZoom = 1.0f;
-            if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get()))
-                ov->ApplyStageTransform();
+            if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get())) ov->ApplyStageTransform();
+            UpdateZoomLabel();
         });
-        addIconBtn(EditorIcon::Undo, "Undo (Ctrl+Z)", [this]() { Undo(); });
-        addIconBtn(EditorIcon::Redo, "Redo (Ctrl+Y)", [this]() { Redo(); });
-        addIconBtn(EditorIcon::Save, "Save .nui XML (Ctrl+S)", [this]() { SaveDocument(m_PathInput->Text); });
-        addIconBtn(EditorIcon::Cook, "Cook .nuib Binary", [this]()
+
+        root->AddChild(bar);
+
+        // Stage canvas
+        m_StageContainer = MakeUI<UIOverlayBox>();
+        m_StageContainer->WidthMode = UISizeMode::Fill;
+        m_StageContainer->HeightMode = UISizeMode::Fill;
+        m_StageContainer->ClipChildren = true;
+        m_StageContainer->AddChild(MakeUI<StageDotGridBackdrop>());
+
+        m_ArtboardFrame = MakeUI<UIElement>();
+        m_ArtboardFrame->WidthMode = UISizeMode::Fixed;
+        m_ArtboardFrame->HeightMode = UISizeMode::Fixed;
+        m_ArtboardFrame->FixedSize = m_ArtboardSize;
+        m_ArtboardFrame->HAlign = UIAlignment::Center;
+        m_ArtboardFrame->VAlign = UIAlignment::Center;
+        m_ArtboardFrame->StyleClass = "Surface";
+        m_ArtboardFrame->DrawBackground = true;
+        m_ArtboardFrame->InlineStyle.BorderThickness = 1.0f;
+        m_ArtboardFrame->InlineStyle.BorderToken = "$Border";
+        m_ArtboardFrame->InlineStyle.ShadowColor = UIColor{ 0.0f, 0.0f, 0.0f, 0.55f };
+        m_ArtboardFrame->InlineStyle.ShadowBlur = 24.0f;
+        m_ArtboardFrame->InlineStyle.ShadowOffset = { 0.0f, 8.0f };
+        m_ArtboardFrame->ClipChildren = true;
+
+        m_DocHost = MakeUI<UIOverlayBox>();
+        m_DocHost->WidthMode = UISizeMode::Fill;
+        m_DocHost->HeightMode = UISizeMode::Fill;
+        m_ArtboardFrame->AddChild(m_DocHost);
+        m_StageContainer->AddChild(m_ArtboardFrame);
+
+        m_StageInteraction = MakeUI<EditorStageOverlay>(
+            nullptr, m_ArtboardFrame.get(), &m_Selected, &m_StagePan, &m_StageZoom,
+            [this](UIElement* picked) { SelectElement(picked); },
+            [this]() { PushUndoSnapshot(); },
+            [this]() { RebuildInspector(); },
+            [this]() { UpdateZoomLabel(); });
+        m_StageContainer->AddChild(m_StageInteraction);
+
+        root->AddChild(m_StageContainer);
+        return root;
+    }
+
+    Ref<UIElement> UIEditorWorkspace::BuildCodePanel()
+    {
+        auto pane = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        pane->WidthMode = UISizeMode::Fill;
+        pane->HeightMode = UISizeMode::Fill;
+        pane->Padding = UIThickness::All(8.0f);
+
+        auto hdr = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
+        m_PathInput = MakeUI<UITextInput>(m_CurrentPath.string(), "screen.nui");
+        m_PathInput->WidthMode = UISizeMode::Fixed;
+        m_PathInput->FixedSize = { 180.0f, 26.0f };
+        m_PathInput->VAlign = UIAlignment::Center;
+        hdr->AddChild(m_PathInput);
+
+        auto loadBtn = MakeUI<UIButton>("Load", [this]() { LoadDocument(m_PathInput->Text); });
+        loadBtn->StyleClasses.push_back("compact");
+        loadBtn->VAlign = UIAlignment::Center;
+        hdr->AddChild(loadBtn);
+
+        hdr->AddChild(MakeUI<UISpacer>(1.0f));
+
+        auto syncBtn = MakeUI<UIButton>("Refresh XML", [this]() { RefreshCodeView(); });
+        syncBtn->StyleClasses.push_back("compact");
+        syncBtn->VAlign = UIAlignment::Center;
+        hdr->AddChild(syncBtn);
+
+        auto applyBtn = MakeUI<UIButton>("Apply XML to Canvas", [this]()
         {
-            std::filesystem::path p(m_PathInput->Text);
-            p.replace_extension(".nuib");
-            CookDocument(p);
+            if (!m_CodeEditor) return;
+            std::string err;
+            if (Ref<UIElement> parsed = UIMarkup::LoadXmlString(m_CodeEditor->Text, &err))
+            {
+                PushUndoSnapshot();
+                AttachDocument(parsed);
+                SetStatus("Applied XML to Canvas.");
+            }
+            else
+            {
+                SetStatus("XML error: " + err);
+            }
         });
-        m_ThemeBtn = addIconBtn(EditorIcon::Sun, "Toggle Dark / Light Theme", [this]() { SetLightTheme(!m_LightTheme); });
+        applyBtn->StyleVariant = "primary";
+        applyBtn->StyleClasses.push_back("compact");
+        applyBtn->VAlign = UIAlignment::Center;
+        hdr->AddChild(applyBtn);
+        pane->AddChild(hdr);
 
-        rootDock->AddChild(topBar);
+        m_CodeEditor = MakeUI<UITextArea>("", "<DockPanel>...</DockPanel>");
+        m_CodeEditor->WidthMode = UISizeMode::Fill;
+        m_CodeEditor->HeightMode = UISizeMode::Fill;
+        pane->AddChild(m_CodeEditor);
+        return pane;
+    }
 
-        // =====================================================================
-        // 2. Compact 24px Bottom Status Bar
-        // =====================================================================
-        auto statusBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
-        statusBar->Dock = UIDock::Bottom;
-        statusBar->HeightMode = UISizeMode::Fixed;
-        statusBar->FixedSize = { 0.0f, 24.0f };
-        statusBar->StyleClass = "Surface";
-        statusBar->DrawBackground = true;
-        statusBar->Padding = UIThickness::Symmetric(10.0f, 3.0f);
+    Ref<UIElement> UIEditorWorkspace::BuildAddElementPanel()
+    {
+        auto root = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        root->WidthMode = UISizeMode::Fill;
+        root->HeightMode = UISizeMode::Fill;
+        root->Padding = UIThickness::All(6.0f);
 
-        m_BreadcrumbLabel = MakeUI<UILabel>("SettingsScreen", 11.5f);
-        m_BreadcrumbLabel->VAlign = UIAlignment::Center;
-        statusBar->AddChild(m_BreadcrumbLabel);
-        statusBar->AddChild(MakeUI<UISpacer>(1.0f));
+        auto search = MakeUI<UITextInput>("", "Search elements...");
+        search->WidthMode = UISizeMode::Fill;
+        search->OnChanged = [this](const std::string& q) { m_PaletteFilter = q; RebuildPalette(); };
+        root->AddChild(search);
 
-        m_StatusLabel = MakeUI<UILabel>("Left-click: Select  •  Drag handles: Resize  •  Right-drag: Pan  •  Scroll: Zoom", 11.5f);
-        m_StatusLabel->VAlign = UIAlignment::Center;
-        m_StatusLabel->InlineStyle.TextToken = "$TextMuted";
-        statusBar->AddChild(m_StatusLabel);
-        rootDock->AddChild(statusBar);
+        auto scroll = MakeUI<UIScrollView>();
+        scroll->WidthMode = UISizeMode::Fill;
+        scroll->HeightMode = UISizeMode::Fill;
+        m_PaletteList = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        m_PaletteList->WidthMode = UISizeMode::Fill;
+        scroll->AddChild(m_PaletteList);
+        root->AddChild(scroll);
 
-        // =====================================================================
-        // 3. Left Panel (Tabbed: [ Layers | Insert ])
-        // =====================================================================
-        auto leftPanel = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
-        leftPanel->WidthMode = UISizeMode::Fill;
-        leftPanel->HeightMode = UISizeMode::Fill;
-        leftPanel->StyleClass = "Panel";
-        leftPanel->DrawBackground = true;
-        leftPanel->Padding = UIThickness::All(8.0f);
+        RebuildPalette();
+        return root;
+    }
 
-        auto leftTabs = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        m_LayersTabBtn = MakeUI<UIButton>("Layers", [this]() { SetLeftTab(0); });
-        m_InsertTabBtn = MakeUI<UIButton>("Insert", [this]() { SetLeftTab(1); });
-        m_LayersTabBtn->WidthMode = UISizeMode::Fill; m_LayersTabBtn->StyleClasses.push_back("compact"); m_LayersTabBtn->StyleVariant = "primary";
-        m_InsertTabBtn->WidthMode = UISizeMode::Fill; m_InsertTabBtn->StyleClasses.push_back("compact");
-        leftTabs->AddChild(m_LayersTabBtn);
-        leftTabs->AddChild(m_InsertTabBtn);
-        leftPanel->AddChild(leftTabs);
+    void UIEditorWorkspace::RebuildPalette()
+    {
+        if (!m_PaletteList) return;
+        m_PaletteList->ClearChildren();
 
-        // 3A. Layers Pane (real UITreeView + icon action strip + filter)
-        auto layersPane = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
-        layersPane->WidthMode = UISizeMode::Fill;
-        layersPane->HeightMode = UISizeMode::Fill;
+        const std::string filterLow = ToLowerStr(m_PaletteFilter);
+
+        auto addGroup = [&](const char* heading, std::initializer_list<std::pair<EditorIcon, const char*>> items)
+        {
+            std::vector<std::pair<EditorIcon, const char*>> matched;
+            for (const auto& it : items)
+            {
+                if (filterLow.empty() || ToLowerStr(it.second).find(filterLow) != std::string::npos)
+                    matched.push_back(it);
+            }
+            if (matched.empty()) return;
+
+            auto sec = MakeUI<UICollapsingHeader>(heading, true);
+            auto grid = MakeUI<UIGrid>(
+                std::vector<UIGridLength>{ UIGridLength::Star(1.0f), UIGridLength::Star(1.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{}, 5.0f, 5.0f);
+            grid->AutoFlow = true;
+            grid->WidthMode = UISizeMode::Fill;
+            for (const auto& [ic, tag] : matched)
+            {
+                grid->AddChild(MakeUI<PaletteTileButton>(ic, tag, [this, t = std::string(tag)]()
+                {
+                    AddWidgetToSelected(t);
+                }));
+            }
+            sec->AddContent(grid);
+            m_PaletteList->AddChild(sec);
+        };
+
+        addGroup("Panels and Layout", {
+            { EditorIcon::LayoutVStack,  "VStack" },
+            { EditorIcon::LayoutHStack,  "HStack" },
+            { EditorIcon::LayoutGrid,    "Grid" },
+            { EditorIcon::LayoutDock,    "DockPanel" },
+            { EditorIcon::LayoutCanvas,  "Canvas" },
+            { EditorIcon::LayoutOverlay, "Overlay" },
+            { EditorIcon::LayoutScroll,  "ScrollView" },
+            { EditorIcon::LayoutSpacer,  "Spacer" }
+        });
+        addGroup("Basic Input", {
+            { EditorIcon::WidgetLabel,    "Label" },
+            { EditorIcon::WidgetButton,   "Button" },
+            { EditorIcon::WidgetInput,    "TextInput" },
+            { EditorIcon::WidgetSlider,   "Slider" },
+            { EditorIcon::WidgetToggle,   "ToggleSwitch" },
+            { EditorIcon::WidgetCheck,    "CheckBox" },
+            { EditorIcon::WidgetProgress, "ProgressBar" },
+            { EditorIcon::WidgetBadge,    "Badge" }
+        });
+    }
+
+    Ref<UIElement> UIEditorWorkspace::BuildNavigatorPanel()
+    {
+        auto pane = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        pane->WidthMode = UISizeMode::Fill;
+        pane->HeightMode = UISizeMode::Fill;
+        pane->Padding = UIThickness::All(6.0f);
 
         auto filterRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        auto filterInput = MakeUI<UITextInput>("", "Filter layers...");
+        auto filterInput = MakeUI<UITextInput>("", "Filter hierarchy...");
         filterInput->WidthMode = UISizeMode::Fill;
         filterInput->OnChanged = [this](const std::string& q) { m_LayerFilter = q; RebuildHierarchy(); };
         filterRow->AddChild(filterInput);
-        filterRow->AddChild(MakeUI<StudioIconButton>(EditorIcon::Duplicate, "Duplicate (Ctrl+D)", [this]() { DuplicateSelected(); }));
-        filterRow->AddChild(MakeUI<StudioIconButton>(EditorIcon::Trash, "Delete (Del)", [this]() { DeleteSelected(); }));
-        layersPane->AddChild(filterRow);
+        filterRow->AddChild(MakeUI<StudioIconButton>(EditorIcon::Duplicate, "Duplicate (Ctrl+D)", [this]() { DuplicateSelected(); }, false, 26.0f));
+        filterRow->AddChild(MakeUI<StudioIconButton>(EditorIcon::Trash, "Delete (Del)", [this]() { DeleteSelected(); }, false, 26.0f));
+        pane->AddChild(filterRow);
 
         m_TreeView = MakeUI<UITreeView>();
         m_TreeView->WidthMode = UISizeMode::Fill;
         m_TreeView->HeightMode = UISizeMode::Fill;
-        m_TreeView->RowHeight = 24.0f;
+        m_TreeView->RowHeight = 25.0f;
+        m_TreeView->ShowTagDots = false;
         m_TreeView->OnSelect = [this](uint64_t id)
         {
             if (auto it = m_TreeNodeMap.find(id); it != m_TreeNodeMap.end())
@@ -776,237 +1019,71 @@ namespace NoxUI::Editor
             }
         };
         m_TreeView->OnDeleteRequested = [this]() { DeleteSelected(); };
-        layersPane->AddChild(m_TreeView);
-        m_LayersPane = layersPane;
-        leftPanel->AddChild(m_LayersPane);
+        pane->AddChild(m_TreeView);
+        return pane;
+    }
 
-        // 3B. Insert Pane (Categorized 2-column Icon Tiles)
-        auto insertScroll = MakeUI<UIScrollView>();
-        insertScroll->WidthMode = UISizeMode::Fill;
-        insertScroll->HeightMode = UISizeMode::Fill;
-        insertScroll->Visible = false;
+    Ref<UIElement> UIEditorWorkspace::BuildPropertiesPanel()
+    {
+        auto root = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        root->WidthMode = UISizeMode::Fill;
+        root->HeightMode = UISizeMode::Fill;
+        root->Padding = UIThickness::All(6.0f);
 
-        auto insertStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 8.0f);
-        insertStack->WidthMode = UISizeMode::Fill;
+        auto search = MakeUI<UITextInput>("", "Search properties...");
+        search->WidthMode = UISizeMode::Fill;
+        search->OnChanged = [this](const std::string& q) { m_PropFilter = q; RebuildInspector(); };
+        root->AddChild(search);
 
-        auto addTileGroup = [&](const char* heading, std::initializer_list<std::pair<EditorIcon, const char*>> items)
-        {
-            auto lbl = MakeUI<UILabel>(heading, 11.0f);
-            lbl->InlineStyle.TextToken = "$TextMuted";
-            insertStack->AddChild(lbl);
-
-            auto grid = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{ UIGridLength::Star(1.0f), UIGridLength::Star(1.0f) },
-                std::vector<UIGridLength>{}, 5.0f, 5.0f);
-            grid->AutoFlow = true;
-            grid->WidthMode = UISizeMode::Fill;
-            for (const auto& [ic, tag] : items)
-            {
-                grid->AddChild(MakeUI<PaletteTileButton>(ic, tag, [this, t = std::string(tag)]()
-                {
-                    AddWidgetToSelected(t);
-                    SetLeftTab(0); // jump back to Layers to see it in tree
-                }));
-            }
-            insertStack->AddChild(grid);
-        };
-
-        addTileGroup("LAYOUTS", {
-            { EditorIcon::LayoutVStack,  "VStack" },
-            { EditorIcon::LayoutHStack,  "HStack" },
-            { EditorIcon::LayoutGrid,    "Grid" },
-            { EditorIcon::LayoutDock,    "DockPanel" },
-            { EditorIcon::LayoutCanvas,  "Canvas" },
-            { EditorIcon::LayoutOverlay, "Overlay" },
-            { EditorIcon::LayoutVStack,  "ScrollView" },
-            { EditorIcon::AlignStretchH, "Spacer" }
-        });
-        addTileGroup("CONTROLS", {
-            { EditorIcon::WidgetLabel,    "Label" },
-            { EditorIcon::WidgetButton,   "Button" },
-            { EditorIcon::WidgetInput,    "TextInput" },
-            { EditorIcon::WidgetSlider,   "Slider" },
-            { EditorIcon::WidgetToggle,   "ToggleSwitch" },
-            { EditorIcon::WidgetCheck,    "CheckBox" },
-            { EditorIcon::WidgetProgress, "ProgressBar" },
-            { EditorIcon::WidgetBadge,    "Badge" }
-        });
-
-        insertScroll->AddChild(insertStack);
-        m_InsertPane = insertScroll;
-        leftPanel->AddChild(m_InsertPane);
-
-        // =====================================================================
-        // 4. Center Stage (Dot Grid + Artboard + Gizmo Overlay | Code View)
-        // =====================================================================
-        m_CenterStack = MakeUI<UIOverlayBox>();
-        m_CenterStack->WidthMode = UISizeMode::Fill;
-        m_CenterStack->HeightMode = UISizeMode::Fill;
-
-        m_StageContainer = MakeUI<UIOverlayBox>();
-        m_StageContainer->WidthMode = UISizeMode::Fill;
-        m_StageContainer->HeightMode = UISizeMode::Fill;
-        m_StageContainer->ClipChildren = true;
-        m_StageContainer->AddChild(MakeUI<StageDotGridBackdrop>());
-
-        m_ArtboardFrame = MakeUI<UIElement>();
-        m_ArtboardFrame->WidthMode = UISizeMode::Fixed;
-        m_ArtboardFrame->HeightMode = UISizeMode::Fixed;
-        m_ArtboardFrame->FixedSize = m_ArtboardSize;
-        m_ArtboardFrame->HAlign = UIAlignment::Center;
-        m_ArtboardFrame->VAlign = UIAlignment::Center;
-        m_ArtboardFrame->StyleClass = "Surface";
-        m_ArtboardFrame->DrawBackground = true;
-        m_ArtboardFrame->InlineStyle.BorderThickness = 1.0f;
-        m_ArtboardFrame->InlineStyle.BorderToken = "$Border";
-        m_ArtboardFrame->InlineStyle.ShadowBlur = 28.0f;
-        m_ArtboardFrame->InlineStyle.ShadowColor = { 0.0f, 0.0f, 0.0f, 0.55f };
-        m_ArtboardFrame->InlineStyle.ShadowOffset = { 0.0f, 10.0f };
-        m_ArtboardFrame->ClipChildren = true;
-
-        m_DocHost = MakeUI<UIOverlayBox>();
-        m_DocHost->WidthMode = UISizeMode::Fill;
-        m_DocHost->HeightMode = UISizeMode::Fill;
-        m_ArtboardFrame->AddChild(m_DocHost);
-
-        m_StageInteraction = MakeUI<EditorStageOverlay>(
-            nullptr, m_ArtboardFrame.get(), &m_Selected, &m_StagePan, &m_StageZoom,
-            [this](UIElement* picked) { SelectElement(picked); },
-            [this]() { PushUndoSnapshot(); },
-            [this]() { RebuildInspector(); });
-
-        m_StageContainer->AddChild(m_ArtboardFrame);
-        m_StageContainer->AddChild(m_StageInteraction);
-        m_CenterStack->AddChild(m_StageContainer);
-
-        // Live XML Code Pane (shown when ViewMode == Code)
-        m_CodePane = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
-        m_CodePane->WidthMode = UISizeMode::Fill;
-        m_CodePane->HeightMode = UISizeMode::Fill;
-        m_CodePane->StyleClass = "Background";
-        m_CodePane->DrawBackground = true;
-        m_CodePane->Padding = UIThickness::All(12.0f);
-        m_CodePane->Visible = false;
-
-        auto codeHdr = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
-        codeHdr->AddChild(MakeUI<UILabel>("Live .nui XML Markup", 13.5f));
-        codeHdr->AddChild(MakeUI<UISpacer>(1.0f));
-        auto applyXmlBtn = MakeUI<UIButton>("Apply XML to Canvas", [this]()
-        {
-            if (!m_CodeEditor) return;
-            std::string err;
-            if (Ref<UIElement> parsed = UIMarkup::LoadXmlString(m_CodeEditor->Text, &err))
-            {
-                PushUndoSnapshot();
-                AttachDocument(parsed);
-                SetViewMode(EditorViewMode::Design);
-                SetStatus("Applied XML changes to canvas.");
-            }
-            else
-            {
-                SetStatus("XML Error: " + err);
-            }
-        });
-        applyXmlBtn->StyleVariant = "primary";
-        applyXmlBtn->StyleClasses.push_back("compact");
-        codeHdr->AddChild(applyXmlBtn);
-        m_CodePane->AddChild(codeHdr);
-
-        m_CodeEditor = MakeUI<UITextArea>();
-        m_CodeEditor->WidthMode = UISizeMode::Fill;
-        m_CodeEditor->HeightMode = UISizeMode::Fill;
-        m_CodePane->AddChild(m_CodeEditor);
-        m_CenterStack->AddChild(m_CodePane);
-
-        // =====================================================================
-        // 5. Right Panel (Tabbed: [ Design | Theme ])
-        // =====================================================================
-        auto rightPanel = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
-        rightPanel->WidthMode = UISizeMode::Fill;
-        rightPanel->HeightMode = UISizeMode::Fill;
-        rightPanel->StyleClass = "Panel";
-        rightPanel->DrawBackground = true;
-        rightPanel->Padding = UIThickness::All(8.0f);
-
-        auto rightTabs = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        m_DesignInspTabBtn = MakeUI<UIButton>("Design", [this]() { SetRightTab(0); });
-        m_ThemeInspTabBtn  = MakeUI<UIButton>("Theme",  [this]() { SetRightTab(1); });
-        m_DesignInspTabBtn->WidthMode = UISizeMode::Fill; m_DesignInspTabBtn->StyleClasses.push_back("compact"); m_DesignInspTabBtn->StyleVariant = "primary";
-        m_ThemeInspTabBtn->WidthMode = UISizeMode::Fill;  m_ThemeInspTabBtn->StyleClasses.push_back("compact");
-        rightTabs->AddChild(m_DesignInspTabBtn);
-        rightTabs->AddChild(m_ThemeInspTabBtn);
-        rightPanel->AddChild(rightTabs);
-
-        auto inspScroll = MakeUI<UIScrollView>();
-        inspScroll->WidthMode = UISizeMode::Fill;
-        inspScroll->HeightMode = UISizeMode::Fill;
+        auto scroll = MakeUI<UIScrollView>();
+        scroll->WidthMode = UISizeMode::Fill;
+        scroll->HeightMode = UISizeMode::Fill;
         m_InspectorList = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
         m_InspectorList->WidthMode = UISizeMode::Fill;
-        inspScroll->AddChild(m_InspectorList);
-        m_DesignInspPane = inspScroll;
-        rightPanel->AddChild(m_DesignInspPane);
+        scroll->AddChild(m_InspectorList);
+        root->AddChild(scroll);
+        return root;
+    }
 
-        auto themeScroll = MakeUI<UIScrollView>();
-        themeScroll->WidthMode = UISizeMode::Fill;
-        themeScroll->HeightMode = UISizeMode::Fill;
-        themeScroll->Visible = false;
-        m_ThemeList = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+    Ref<UIElement> UIEditorWorkspace::BuildThemePanel()
+    {
+        auto scroll = MakeUI<UIScrollView>();
+        scroll->WidthMode = UISizeMode::Fill;
+        scroll->HeightMode = UISizeMode::Fill;
+        scroll->Padding = UIThickness::All(8.0f);
+        m_ThemeList = MakeUI<UIStackBox>(UIOrientation::Vertical, 8.0f);
         m_ThemeList->WidthMode = UISizeMode::Fill;
-        themeScroll->AddChild(m_ThemeList);
-        m_ThemeInspPane = themeScroll;
-        rightPanel->AddChild(m_ThemeInspPane);
-
-        // =====================================================================
-        // 6. Resizable 3-Pane Splitters (Left | Center | Right)
-        // =====================================================================
-        auto rightSplit = MakeUI<UISplitter>(UIOrientation::Horizontal, 0.74f);
-        rightSplit->DividerThickness = 4.0f;
-        rightSplit->MinPaneSize = 260.0f;
-        rightSplit->SetPanes(m_CenterStack, rightPanel);
-
-        auto mainSplit = MakeUI<UISplitter>(UIOrientation::Horizontal, 0.19f);
-        mainSplit->DividerThickness = 4.0f;
-        mainSplit->MinPaneSize = 210.0f;
-        mainSplit->SetPanes(leftPanel, rightSplit);
-
-        rootDock->AddChild(mainSplit);
-        AddChild(rootDock);
+        scroll->AddChild(m_ThemeList);
         RebuildThemePanel();
-    }
-
-    void UIEditorWorkspace::SetLeftTab(int idx)
-    {
-        m_LeftTab = idx;
-        if (m_LayersPane) m_LayersPane->Visible = (idx == 0);
-        if (m_InsertPane) m_InsertPane->Visible = (idx == 1);
-        if (m_LayersTabBtn) m_LayersTabBtn->StyleVariant = (idx == 0) ? "primary" : "";
-        if (m_InsertTabBtn) m_InsertTabBtn->StyleVariant = (idx == 1) ? "primary" : "";
-    }
-
-    void UIEditorWorkspace::SetRightTab(int idx)
-    {
-        m_RightTab = idx;
-        if (m_DesignInspPane) m_DesignInspPane->Visible = (idx == 0);
-        if (m_ThemeInspPane)  m_ThemeInspPane->Visible  = (idx == 1);
-        if (m_DesignInspTabBtn) m_DesignInspTabBtn->StyleVariant = (idx == 0) ? "primary" : "";
-        if (m_ThemeInspTabBtn)  m_ThemeInspTabBtn->StyleVariant  = (idx == 1) ? "primary" : "";
-        if (idx == 1)
-            RebuildThemePanel();
+        return scroll;
     }
 
     void UIEditorWorkspace::SetViewMode(EditorViewMode mode)
     {
         m_ViewMode = mode;
-        if (m_DesignTabBtn) m_DesignTabBtn->StyleVariant = (mode == EditorViewMode::Design) ? "primary" : "";
-        if (m_CodeTabBtn)   m_CodeTabBtn->StyleVariant   = (mode == EditorViewMode::Code)   ? "primary" : "";
-        if (m_PlayTabBtn)   m_PlayTabBtn->StyleVariant   = (mode == EditorViewMode::Play)   ? "primary" : "";
-
-        if (m_StageContainer)   m_StageContainer->Visible   = (mode != EditorViewMode::Code);
-        if (m_CodePane)         m_CodePane->Visible         = (mode == EditorViewMode::Code);
-        if (m_StageInteraction) m_StageInteraction->Visible = (mode == EditorViewMode::Design);
+        const bool isPlay = (mode == EditorViewMode::Play);
+        if (m_PlayBtn)
+        {
+            m_PlayBtn->SetText(isPlay ? "Stop" : "Play");
+            m_PlayBtn->StyleVariant = isPlay ? "primary" : "";
+        }
+        if (m_StageInteraction)
+            m_StageInteraction->Visible = !isPlay;
 
         if (mode == EditorViewMode::Code)
+        {
             RefreshCodeView();
+            if (m_DockSpace)
+            {
+                if (auto n = m_DockSpace->FindNodeByPanelTitle("XML Code"); n && n->TabPanel)
+                {
+                    for (size_t i = 0; i < n->TabPanel->GetTabCount(); ++i)
+                        if (n->TabPanel->GetTabTitle(i) == "XML Code")
+                            n->TabPanel->SetActiveTab(i);
+                }
+            }
+        }
+        SetStatus(isPlay ? "Play mode: interact directly with your UI." : "Design mode: click to select, drag handles to resize.");
     }
 
     void UIEditorWorkspace::RefreshCodeView()
@@ -1029,8 +1106,7 @@ namespace NoxUI::Editor
         if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get()))
             ov->SetDocRoot(m_DocRoot.get());
         SelectElement(m_DocRoot.get());
-        if (m_ViewMode == EditorViewMode::Code)
-            RefreshCodeView();
+        RefreshCodeView();
     }
 
     void UIEditorWorkspace::LoadTemplate(int templateIndex)
@@ -1041,8 +1117,7 @@ namespace NoxUI::Editor
         m_RedoStack.clear();
         std::string err;
         Ref<UIElement> doc = UIMarkup::LoadXmlString(kTemplates[templateIndex], &err);
-        if (!doc)
-            doc = MakeUI<UICanvas>();
+        if (!doc) doc = MakeUI<UICanvas>();
         AttachDocument(doc);
         SetStatus("Loaded template.");
     }
@@ -1128,8 +1203,6 @@ namespace NoxUI::Editor
     void UIEditorWorkspace::SelectElement(UIElement* element)
     {
         m_Selected = WeakRef<UIElement>(element);
-
-        // Update breadcrumb path (Root > Parent > Selected)
         if (m_BreadcrumbLabel)
         {
             std::vector<std::string> parts;
@@ -1147,7 +1220,6 @@ namespace NoxUI::Editor
             }
             m_BreadcrumbLabel->Text = crumb.empty() ? "No selection" : crumb;
         }
-
         RebuildHierarchy();
         RebuildInspector();
     }
@@ -1160,7 +1232,7 @@ namespace NoxUI::Editor
         if (OnThemeChanged) OnThemeChanged(next);
         else if (UIContext* ctx = UIContext::GetCurrent()) ctx->SetTheme(next);
         RebuildThemePanel();
-        SetStatus(m_LightTheme ? "Switched to Studio Light theme." : "Switched to Studio Dark theme.");
+        SetStatus(m_LightTheme ? "Switched to Light theme." : "Switched to Dark theme.");
     }
 
     void UIEditorWorkspace::SetArtboardSize(float w, float h, const char* label)
@@ -1181,6 +1253,12 @@ namespace NoxUI::Editor
         SetStatus(std::string("Artboard: ") + label);
     }
 
+    void UIEditorWorkspace::UpdateZoomLabel()
+    {
+        if (m_ZoomLabel)
+            m_ZoomLabel->Text = std::to_string(static_cast<int>(std::round(m_StageZoom * 100.0f))) + "%";
+    }
+
     void UIEditorWorkspace::RebuildHierarchy()
     {
         if (!m_TreeView) return;
@@ -1190,15 +1268,7 @@ namespace NoxUI::Editor
         const UIRegistry& reg = UIRegistry::Get();
         UIElement* sel = m_Selected.Lock().get();
         uint64_t selectedTreeId = 0;
-
-        auto toLower = [](std::string_view sv)
-        {
-            std::string out;
-            out.reserve(sv.size());
-            for (char c : sv) out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-            return out;
-        };
-        const std::string filterLow = toLower(m_LayerFilter);
+        const std::string filterLow = ToLowerStr(m_LayerFilter);
 
         auto buildNode = [&](auto& self, UIElement* el) -> std::optional<UITreeNode>
         {
@@ -1211,13 +1281,20 @@ namespace NoxUI::Editor
             UITreeNode node{};
             node.Id = id;
             node.Label = el->Name.empty() ? std::string(tag) : el->Name;
-            node.Badge = std::string(tag);
-            node.IsFolder = isCont;
+            // Noesis-style: crisp per-widget vector icon, NO green dots, NO unreadable gray badges!
+            const EditorIcon ic = IconForTag(tag);
+            node.OnPaintIcon = [ic](UIDrawList& dl, UIVec2 center, float size, UIColor col)
+            {
+                DrawEditorIcon(dl, ic, center, size, col);
+            };
+            node.IsFolder = false;
             node.Expanded = true;
             node.HasVisibilityToggle = true;
             node.IsVisible = (el->Visibility == UIVisibility::Visible);
             node.IsVisibleInHierarchy = node.IsVisible;
-            node.TagColor = isCont ? UIColor{ 0.231f, 0.510f, 0.965f, 1.0f } : UIColor{ 0.235f, 0.722f, 0.490f, 1.0f };
+            node.TagColor = isCont
+                ? UIColor{ 0.431f, 0.702f, 1.000f, 1.0f }  // crisp blue for layout containers
+                : UIColor{ 0.780f, 0.780f, 0.820f, 1.0f }; // crisp silver for controls
 
             if (isCont)
             {
@@ -1230,8 +1307,8 @@ namespace NoxUI::Editor
 
             if (!filterLow.empty())
             {
-                const bool selfMatch = toLower(node.Label).find(filterLow) != std::string::npos ||
-                                       toLower(node.Badge).find(filterLow) != std::string::npos;
+                const bool selfMatch = ToLowerStr(node.Label).find(filterLow) != std::string::npos ||
+                                       ToLowerStr(tag).find(filterLow) != std::string::npos;
                 if (!selfMatch && node.Children.empty())
                     return std::nullopt;
             }
@@ -1254,7 +1331,7 @@ namespace NoxUI::Editor
         Ref<UIElement> sel = m_Selected.Lock();
         if (!sel)
         {
-            m_InspectorList->AddChild(MakeUI<UILabel>("Select a layer to inspect its properties.", 12.5f));
+            m_InspectorList->AddChild(MakeUI<UILabel>("Select an element to edit its properties.", 13.0f));
             return;
         }
 
@@ -1262,13 +1339,23 @@ namespace NoxUI::Editor
         const UIRegistry& reg = UIRegistry::Get();
         const std::string_view tag = reg.GetTagName(*sel);
         WeakRef<UIElement> weakSel(sel);
+        const std::string filterLow = ToLowerStr(m_PropFilter);
 
-        // Header: Tag Badge + Name
+        // Noesis-style header: [Icon] TagType  [Name Input]
         auto hdr = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
-        auto tagBadge = MakeUI<UIBadge>(std::string(tag));
-        tagBadge->VAlign = UIAlignment::Center;
-        hdr->AddChild(tagBadge);
-        auto nameField = MakeUI<UITextInput>(sel->Name, "Layer name...");
+        hdr->WidthMode = UISizeMode::Fill;
+        hdr->Padding = UIThickness::Symmetric(4.0f, 2.0f);
+
+        auto ic = MakeUI<InlineTagIcon>(IconForTag(tag));
+        ic->VAlign = UIAlignment::Center;
+        hdr->AddChild(ic);
+
+        auto tagLbl = MakeUI<UILabel>(std::string(tag), 13.0f);
+        tagLbl->VAlign = UIAlignment::Center;
+        tagLbl->InlineStyle.TextToken = "$TextMuted";
+        hdr->AddChild(tagLbl);
+
+        auto nameField = MakeUI<UITextInput>(sel->Name, "Name");
         nameField->WidthMode = UISizeMode::Fill;
         nameField->OnChanged = [this, weakSel](const std::string& v)
         {
@@ -1277,14 +1364,19 @@ namespace NoxUI::Editor
         hdr->AddChild(nameField);
         m_InspectorList->AddChild(hdr);
 
+        auto matchProp = [&](std::string_view name) -> bool
+        {
+            return filterLow.empty() || ToLowerStr(name).find(filterLow) != std::string::npos;
+        };
+
         auto makeRow = [](const std::string& label, const Ref<UIElement>& control) -> Ref<UIGrid>
         {
             auto row = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{ UIGridLength::Px(60.0f), UIGridLength::Star(1.0f) },
-                std::vector<UIGridLength>{}, 6.0f, 2.0f);
+                std::vector<UIGridLength>{ UIGridLength::Px(72.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{}, 8.0f, 2.0f);
             row->AutoFlow = true;
             row->WidthMode = UISizeMode::Fill;
-            auto lbl = MakeUI<UILabel>(label, 12.0f);
+            auto lbl = MakeUI<UILabel>(label, 12.5f);
             lbl->InlineStyle.TextToken = "$TextMuted";
             lbl->VAlign = UIAlignment::Center;
             row->AddChild(lbl);
@@ -1301,24 +1393,34 @@ namespace NoxUI::Editor
             return ds;
         };
 
-        // --- 1. CONTENT ---
-        auto contentSec = MakeUI<UICollapsingHeader>("CONTENT", true);
+        // --- 1. Content ---
+        auto contentSec = MakeUI<UICollapsingHeader>("Content", true);
         bool hasContent = false;
         if (auto* l = dynamic_cast<UILabel*>(sel.get()))
         {
-            hasContent = true;
-            auto ti = MakeUI<UITextInput>(l->Text, "Text"); ti->WidthMode = UISizeMode::Fill;
-            ti->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->Text = v; };
-            contentSec->AddContent(makeRow("Text", ti));
-            contentSec->AddContent(makeRow("Size", makeDrag(l->FontSizeOverride, 0.5f, 0.0f, 96.0f, "{:.0f} px",
-                [weakSel](float v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->FontSizeOverride = v; })));
+            if (matchProp("Text"))
+            {
+                hasContent = true;
+                auto ti = MakeUI<UITextInput>(l->Text, "Text"); ti->WidthMode = UISizeMode::Fill;
+                ti->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->Text = v; };
+                contentSec->AddContent(makeRow("Text", ti));
+            }
+            if (matchProp("Font Size"))
+            {
+                hasContent = true;
+                contentSec->AddContent(makeRow("Font Size", makeDrag(l->FontSizeOverride, 0.5f, 0.0f, 96.0f, "{:.0f} px",
+                    [weakSel](float v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->FontSizeOverride = v; })));
+            }
         }
         else if (auto* b = dynamic_cast<UIButton*>(sel.get()))
         {
-            hasContent = true;
-            auto ti = MakeUI<UITextInput>(b->GetText(), "Label"); ti->WidthMode = UISizeMode::Fill;
-            ti->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UIButton*>(t.get())->SetText(v); };
-            contentSec->AddContent(makeRow("Text", ti));
+            if (matchProp("Text"))
+            {
+                hasContent = true;
+                auto ti = MakeUI<UITextInput>(b->GetText(), "Label"); ti->WidthMode = UISizeMode::Fill;
+                ti->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UIButton*>(t.get())->SetText(v); };
+                contentSec->AddContent(makeRow("Text", ti));
+            }
         }
         else if (auto* tiW = dynamic_cast<UITextInput*>(sel.get()))
         {
@@ -1375,215 +1477,254 @@ namespace NoxUI::Editor
         }
         if (hasContent) m_InspectorList->AddChild(contentSec);
 
-        // --- 2. LAYOUT ---
-        auto layoutSec = MakeUI<UICollapsingHeader>("LAYOUT", true);
+        // --- 2. Layout ---
+        auto layoutSec = MakeUI<UICollapsingHeader>("Layout", true);
+        bool hasLayout = false;
 
-        // Size W / H
-        auto wRow = MakeUI<UIGrid>(
-            std::vector<UIGridLength>{ UIGridLength::Px(72.0f), UIGridLength::Star(1.0f) },
-            std::vector<UIGridLength>{}, 4.0f, 0.0f);
-        wRow->AutoFlow = true;
-        wRow->WidthMode = UISizeMode::Fill;
-        auto wMode = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Auto", "Px", "Fill" }, static_cast<int>(sel->WidthMode),
-            [weakSel](int idx) { if (auto t = weakSel.Lock()) t->WidthMode = static_cast<UISizeMode>(idx); });
-        wMode->MinSize = { 0.0f, 24.0f };
-        wMode->WidthMode = UISizeMode::Fill;
-        const float initW = sel->FixedSize.x > 0.0f ? sel->FixedSize.x : (sel->GetBounds().Width() > 0.0f ? sel->GetBounds().Width() : m_ArtboardSize.x);
-        auto wVal = makeDrag(initW, 1.0f, 0.0f, 2000.0f, "{:.0f}",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) { t->WidthMode = UISizeMode::Fixed; t->FixedSize.x = v; } });
-        wVal->WidthMode = UISizeMode::Fill;
-        wRow->AddChild(wMode); wRow->AddChild(wVal);
-        layoutSec->AddContent(makeRow("Width", wRow));
-
-        auto hRow = MakeUI<UIGrid>(
-            std::vector<UIGridLength>{ UIGridLength::Px(72.0f), UIGridLength::Star(1.0f) },
-            std::vector<UIGridLength>{}, 4.0f, 0.0f);
-        hRow->AutoFlow = true;
-        hRow->WidthMode = UISizeMode::Fill;
-        auto hMode = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Auto", "Px", "Fill" }, static_cast<int>(sel->HeightMode),
-            [weakSel](int idx) { if (auto t = weakSel.Lock()) t->HeightMode = static_cast<UISizeMode>(idx); });
-        hMode->MinSize = { 0.0f, 24.0f };
-        hMode->WidthMode = UISizeMode::Fill;
-        const float initH = sel->FixedSize.y > 0.0f ? sel->FixedSize.y : (sel->GetBounds().Height() > 0.0f ? sel->GetBounds().Height() : m_ArtboardSize.y);
-        auto hVal = makeDrag(initH, 1.0f, 0.0f, 2000.0f, "{:.0f}",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) { t->HeightMode = UISizeMode::Fixed; t->FixedSize.y = v; } });
-        hVal->WidthMode = UISizeMode::Fill;
-        hRow->AddChild(hMode); hRow->AddChild(hVal);
-        layoutSec->AddContent(makeRow("Height", hRow));
-
-        // Visual 4-Icon Alignment Bars (Figma / Noesis style!)
-        auto hAlignBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 3.0f);
-        const std::pair<EditorIcon, UIAlignment> hAligns[4] = {
-            { EditorIcon::AlignLeft, UIAlignment::Start },
-            { EditorIcon::AlignCenterH, UIAlignment::Center },
-            { EditorIcon::AlignRight, UIAlignment::End },
-            { EditorIcon::AlignStretchH, UIAlignment::Stretch }
-        };
-        for (const auto& [ic, al] : hAligns)
+        if (matchProp("Width"))
         {
-            hAlignBar->AddChild(MakeUI<StudioIconButton>(ic, "Horizontal Alignment", [this, weakSel, al]()
-            {
-                if (auto t = weakSel.Lock()) { PushUndoSnapshot(); t->HAlign = al; RebuildInspector(); }
-            }, sel->HAlign == al));
+            hasLayout = true;
+            auto wRow = MakeUI<UIGrid>(
+                std::vector<UIGridLength>{ UIGridLength::Px(74.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{}, 4.0f, 0.0f);
+            wRow->AutoFlow = true; wRow->WidthMode = UISizeMode::Fill;
+            auto wMode = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Auto", "Px", "Fill" }, static_cast<int>(sel->WidthMode),
+                [weakSel](int idx) { if (auto t = weakSel.Lock()) t->WidthMode = static_cast<UISizeMode>(idx); });
+            wMode->MinSize = { 0.0f, 24.0f }; wMode->WidthMode = UISizeMode::Fill;
+            const float initW = sel->FixedSize.x > 0.0f ? sel->FixedSize.x : (sel->GetBounds().Width() > 0.0f ? sel->GetBounds().Width() : m_ArtboardSize.x);
+            auto wVal = makeDrag(initW, 1.0f, 0.0f, 2000.0f, "{:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) { t->WidthMode = UISizeMode::Fixed; t->FixedSize.x = v; } });
+            wVal->WidthMode = UISizeMode::Fill;
+            wRow->AddChild(wMode); wRow->AddChild(wVal);
+            layoutSec->AddContent(makeRow("Width", wRow));
         }
-        layoutSec->AddContent(makeRow("H Align", hAlignBar));
 
-        auto vAlignBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 3.0f);
-        const std::pair<EditorIcon, UIAlignment> vAligns[4] = {
-            { EditorIcon::AlignTop, UIAlignment::Start },
-            { EditorIcon::AlignCenterV, UIAlignment::Center },
-            { EditorIcon::AlignBottom, UIAlignment::End },
-            { EditorIcon::AlignStretchV, UIAlignment::Stretch }
-        };
-        for (const auto& [ic, al] : vAligns)
+        if (matchProp("Height"))
         {
-            vAlignBar->AddChild(MakeUI<StudioIconButton>(ic, "Vertical Alignment", [this, weakSel, al]()
-            {
-                if (auto t = weakSel.Lock()) { PushUndoSnapshot(); t->VAlign = al; RebuildInspector(); }
-            }, sel->VAlign == al));
+            hasLayout = true;
+            auto hRow = MakeUI<UIGrid>(
+                std::vector<UIGridLength>{ UIGridLength::Px(74.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{}, 4.0f, 0.0f);
+            hRow->AutoFlow = true; hRow->WidthMode = UISizeMode::Fill;
+            auto hMode = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Auto", "Px", "Fill" }, static_cast<int>(sel->HeightMode),
+                [weakSel](int idx) { if (auto t = weakSel.Lock()) t->HeightMode = static_cast<UISizeMode>(idx); });
+            hMode->MinSize = { 0.0f, 24.0f }; hMode->WidthMode = UISizeMode::Fill;
+            const float initH = sel->FixedSize.y > 0.0f ? sel->FixedSize.y : (sel->GetBounds().Height() > 0.0f ? sel->GetBounds().Height() : m_ArtboardSize.y);
+            auto hVal = makeDrag(initH, 1.0f, 0.0f, 2000.0f, "{:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) { t->HeightMode = UISizeMode::Fixed; t->FixedSize.y = v; } });
+            hVal->WidthMode = UISizeMode::Fill;
+            hRow->AddChild(hMode); hRow->AddChild(hVal);
+            layoutSec->AddContent(makeRow("Height", hRow));
         }
-        layoutSec->AddContent(makeRow("V Align", vAlignBar));
 
-        // Padding & Margin (H / V compact pairs)
-        auto padRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        padRow->WidthMode = UISizeMode::Fill;
-        auto padH = makeDrag(sel->Padding.Left, 0.5f, 0.0f, 64.0f, "H {:.0f}",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Padding.Left = v; t->Padding.Right = v; } });
-        padH->WidthMode = UISizeMode::Fill;
-        auto padV = makeDrag(sel->Padding.Top, 0.5f, 0.0f, 64.0f, "V {:.0f}",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Padding.Top = v; t->Padding.Bottom = v; } });
-        padV->WidthMode = UISizeMode::Fill;
-        padRow->AddChild(padH); padRow->AddChild(padV);
-        layoutSec->AddContent(makeRow("Padding", padRow));
-
-        auto marRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        marRow->WidthMode = UISizeMode::Fill;
-        auto marH = makeDrag(sel->Margin.Left, 0.5f, 0.0f, 64.0f, "H {:.0f}",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Margin.Left = v; t->Margin.Right = v; } });
-        marH->WidthMode = UISizeMode::Fill;
-        auto marV = makeDrag(sel->Margin.Top, 0.5f, 0.0f, 64.0f, "V {:.0f}",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Margin.Top = v; t->Margin.Bottom = v; } });
-        marV->WidthMode = UISizeMode::Fill;
-        marRow->AddChild(marH); marRow->AddChild(marV);
-        layoutSec->AddContent(makeRow("Margin", marRow));
-
-        // Contextual parent properties
-        if (sel->GetParent() && dynamic_cast<UIDockPanel*>(sel->GetParent()) != nullptr)
+        if (matchProp("Horizontal Alignment"))
         {
+            hasLayout = true;
+            auto hAlignBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 3.0f);
+            const std::pair<EditorIcon, UIAlignment> hAligns[4] = {
+                { EditorIcon::AlignLeft, UIAlignment::Start },
+                { EditorIcon::AlignCenterH, UIAlignment::Center },
+                { EditorIcon::AlignRight, UIAlignment::End },
+                { EditorIcon::AlignStretchH, UIAlignment::Stretch }
+            };
+            for (const auto& [aic, al] : hAligns)
+            {
+                hAlignBar->AddChild(MakeUI<StudioIconButton>(aic, "Horizontal Alignment", [this, weakSel, al]()
+                {
+                    if (auto t = weakSel.Lock()) { PushUndoSnapshot(); t->HAlign = al; RebuildInspector(); }
+                }, sel->HAlign == al, 26.0f));
+            }
+            layoutSec->AddContent(makeRow("H Align", hAlignBar));
+        }
+
+        if (matchProp("Vertical Alignment"))
+        {
+            hasLayout = true;
+            auto vAlignBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 3.0f);
+            const std::pair<EditorIcon, UIAlignment> vAligns[4] = {
+                { EditorIcon::AlignTop, UIAlignment::Start },
+                { EditorIcon::AlignCenterV, UIAlignment::Center },
+                { EditorIcon::AlignBottom, UIAlignment::End },
+                { EditorIcon::AlignStretchV, UIAlignment::Stretch }
+            };
+            for (const auto& [aic, al] : vAligns)
+            {
+                vAlignBar->AddChild(MakeUI<StudioIconButton>(aic, "Vertical Alignment", [this, weakSel, al]()
+                {
+                    if (auto t = weakSel.Lock()) { PushUndoSnapshot(); t->VAlign = al; RebuildInspector(); }
+                }, sel->VAlign == al, 26.0f));
+            }
+            layoutSec->AddContent(makeRow("V Align", vAlignBar));
+        }
+
+        if (matchProp("Padding"))
+        {
+            hasLayout = true;
+            auto padRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            padRow->WidthMode = UISizeMode::Fill;
+            auto padH = makeDrag(sel->Padding.Left, 0.5f, 0.0f, 64.0f, "H {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Padding.Left = v; t->Padding.Right = v; } });
+            padH->WidthMode = UISizeMode::Fill;
+            auto padV = makeDrag(sel->Padding.Top, 0.5f, 0.0f, 64.0f, "V {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Padding.Top = v; t->Padding.Bottom = v; } });
+            padV->WidthMode = UISizeMode::Fill;
+            padRow->AddChild(padH); padRow->AddChild(padV);
+            layoutSec->AddContent(makeRow("Padding", padRow));
+        }
+
+        if (matchProp("Margin"))
+        {
+            hasLayout = true;
+            auto marRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            marRow->WidthMode = UISizeMode::Fill;
+            auto marH = makeDrag(sel->Margin.Left, 0.5f, 0.0f, 64.0f, "H {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Margin.Left = v; t->Margin.Right = v; } });
+            marH->WidthMode = UISizeMode::Fill;
+            auto marV = makeDrag(sel->Margin.Top, 0.5f, 0.0f, 64.0f, "V {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) { t->Margin.Top = v; t->Margin.Bottom = v; } });
+            marV->WidthMode = UISizeMode::Fill;
+            marRow->AddChild(marH); marRow->AddChild(marV);
+            layoutSec->AddContent(makeRow("Margin", marRow));
+        }
+
+        if (sel->GetParent() && dynamic_cast<UIDockPanel*>(sel->GetParent()) != nullptr && matchProp("Dock"))
+        {
+            hasLayout = true;
             auto dockDrop = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Left", "Top", "Right", "Bottom", "Fill" }, static_cast<int>(sel->Dock),
                 [weakSel](int idx) { if (auto t = weakSel.Lock()) t->Dock = static_cast<UIDock>(idx); });
             layoutSec->AddContent(makeRow("Dock", dockDrop));
         }
-        if (sel->GetParent() && dynamic_cast<UICanvas*>(sel->GetParent()) != nullptr)
+        if (sel->GetParent() && dynamic_cast<UICanvas*>(sel->GetParent()) != nullptr && matchProp("Anchor"))
         {
+            hasLayout = true;
             auto anchorGrid = MakeUI<AnchorGridWidget>([this, weakSel](UIAnchorPreset p)
             {
                 if (auto t = weakSel.Lock()) { PushUndoSnapshot(); t->SetAnchorPreset(p, t->AnchorOffsets); }
             });
             layoutSec->AddContent(makeRow("Anchor", anchorGrid));
         }
+        if (hasLayout) m_InspectorList->AddChild(layoutSec);
 
-        m_InspectorList->AddChild(layoutSec);
+        // --- 3. Appearance ---
+        auto appSec = MakeUI<UICollapsingHeader>("Appearance", true);
+        bool hasApp = false;
 
-        // --- 3. APPEARANCE ---
-        auto appSec = MakeUI<UICollapsingHeader>("APPEARANCE", true);
-
-        appSec->AddContent(makeRow("Fill", MakeUI<UIToggleSwitch>("", sel->DrawBackground,
-            [weakSel](bool v) { if (auto t = weakSel.Lock()) t->DrawBackground = v; })));
-
-        const UIColor initFill = sel->InlineStyle.FillColor.value_or(UIColor{ 0.106f, 0.122f, 0.165f, 1.0f });
-        appSec->AddContent(makeRow("Color", MakeUI<UIColorEdit>(ctx, initFill, [weakSel](const UIColor& c)
+        if (matchProp("Visibility"))
         {
-            if (auto t = weakSel.Lock()) { t->DrawBackground = true; t->InlineStyle.FillToken.clear(); t->InlineStyle.FillColor = c; }
-        })));
-
-        // Theme Token Quick-Swatches
-        auto tokRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        for (const char* tok : { "Surface0", "Surface1", "Surface2", "Accent", "Success", "Warning", "Danger" })
-        {
-            auto sw = MakeUI<UIButton>("", [weakSel, name = std::string("$") + tok]()
-            {
-                if (auto t = weakSel.Lock()) { t->DrawBackground = true; t->InlineStyle.FillColor.reset(); t->InlineStyle.FillToken = name; }
-            });
-            sw->WidthMode = UISizeMode::Fixed; sw->HeightMode = UISizeMode::Fixed;
-            sw->FixedSize = { 20.0f, 20.0f };
-            sw->InlineStyle.FillToken = std::string("$") + tok;
-            sw->InlineStyle.CornerRadius = UICornerRadius::All(4.0f);
-            sw->Tooltip = std::string("$") + tok;
-            tokRow->AddChild(sw);
-        }
-        appSec->AddContent(makeRow("Tokens", tokRow));
-
-        const float initRad = sel->InlineStyle.CornerRadius ? sel->InlineStyle.CornerRadius->TopLeft : 4.0f;
-        appSec->AddContent(makeRow("Radius", makeDrag(initRad, 0.5f, 0.0f, 64.0f, "{:.0f} px",
-            [weakSel](float v) { if (auto t = weakSel.Lock()) t->InlineStyle.CornerRadius = UICornerRadius::All(v); })));
-
-        appSec->AddContent(makeRow("Opacity", MakeUI<UISlider>(sel->Opacity, 0.0f, 1.0f,
-            [weakSel](float v) { if (auto t = weakSel.Lock()) t->Opacity = v; })));
-
-        auto chips = MakeUI<UIWrapBox>(4.0f, 4.0f);
-        for (const char* cls : { "primary", "danger", "success", "warning", "compact", "pill", "elevated" })
-        {
-            const bool active = std::find(sel->StyleClasses.begin(), sel->StyleClasses.end(), cls) != sel->StyleClasses.end() ||
-                                sel->StyleVariant == cls;
-            auto chip = MakeUI<UIButton>(cls, [this, weakSel, name = std::string(cls)]()
-            {
-                if (auto t = weakSel.Lock())
+            hasApp = true;
+            auto visDrop = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Visible", "Hidden", "Collapsed" }, static_cast<int>(sel->Visibility),
+                [this, weakSel](int idx)
                 {
-                    PushUndoSnapshot();
-                    if (name == "primary") t->StyleVariant = (t->StyleVariant == "primary") ? "" : "primary";
-                    else
-                    {
-                        auto it = std::find(t->StyleClasses.begin(), t->StyleClasses.end(), name);
-                        if (it != t->StyleClasses.end()) t->StyleClasses.erase(it);
-                        else t->StyleClasses.push_back(name);
-                    }
-                    RebuildInspector();
-                }
-            });
-            chip->StyleClasses.push_back("compact");
-            if (active) chip->StyleVariant = "primary";
-            chips->AddChild(chip);
+                    if (auto t = weakSel.Lock()) { t->Visibility = static_cast<UIVisibility>(idx); RebuildHierarchy(); }
+                });
+            appSec->AddContent(makeRow("Visibility", visDrop));
         }
-        appSec->AddContent(makeRow("Classes", chips));
+        if (matchProp("Opacity"))
+        {
+            hasApp = true;
+            appSec->AddContent(makeRow("Opacity", MakeUI<UISlider>(sel->Opacity, 0.0f, 1.0f,
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->Opacity = v; })));
+        }
+        if (matchProp("Fill Background"))
+        {
+            hasApp = true;
+            appSec->AddContent(makeRow("Fill", MakeUI<UIToggleSwitch>("", sel->DrawBackground,
+                [weakSel](bool v) { if (auto t = weakSel.Lock()) t->DrawBackground = v; })));
+        }
+        if (matchProp("Background Color"))
+        {
+            hasApp = true;
+            const UIColor initFill = sel->InlineStyle.FillColor.value_or(UIColor{ 0.169f, 0.169f, 0.180f, 1.0f });
+            appSec->AddContent(makeRow("Color", MakeUI<UIColorEdit>(ctx, initFill, [weakSel](const UIColor& c)
+            {
+                if (auto t = weakSel.Lock()) { t->DrawBackground = true; t->InlineStyle.FillToken.clear(); t->InlineStyle.FillColor = c; }
+            })));
+        }
+        if (matchProp("Tokens Swatches"))
+        {
+            hasApp = true;
+            auto tokRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            for (const char* tok : { "Surface0", "Surface1", "Surface2", "Accent", "Success", "Warning", "Danger" })
+            {
+                auto sw = MakeUI<UIButton>("", [weakSel, name = std::string("$") + tok]()
+                {
+                    if (auto t = weakSel.Lock()) { t->DrawBackground = true; t->InlineStyle.FillColor.reset(); t->InlineStyle.FillToken = name; }
+                });
+                sw->WidthMode = UISizeMode::Fixed; sw->HeightMode = UISizeMode::Fixed;
+                sw->FixedSize = { 21.0f, 21.0f };
+                sw->InlineStyle.FillToken = std::string("$") + tok;
+                sw->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                sw->Tooltip = std::string("$") + tok;
+                tokRow->AddChild(sw);
+            }
+            appSec->AddContent(makeRow("Tokens", tokRow));
+        }
+        if (matchProp("Corner Radius"))
+        {
+            hasApp = true;
+            const float initRad = sel->InlineStyle.CornerRadius ? sel->InlineStyle.CornerRadius->TopLeft : 4.0f;
+            appSec->AddContent(makeRow("Radius", makeDrag(initRad, 0.5f, 0.0f, 64.0f, "{:.0f} px",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->InlineStyle.CornerRadius = UICornerRadius::All(v); })));
+        }
+        if (hasApp) m_InspectorList->AddChild(appSec);
 
-        m_InspectorList->AddChild(appSec);
+        // --- 4. Styling ---
+        if (matchProp("Classes Styling"))
+        {
+            auto stySec = MakeUI<UICollapsingHeader>("Styling", true);
+            auto chips = MakeUI<UIWrapBox>(4.0f, 4.0f);
+            chips->WidthMode = UISizeMode::Fill;
+            for (const char* cls : { "primary", "danger", "success", "warning", "compact", "pill", "elevated" })
+            {
+                const bool active = std::find(sel->StyleClasses.begin(), sel->StyleClasses.end(), cls) != sel->StyleClasses.end();
+                auto chip = MakeUI<UIButton>(cls, [this, weakSel, c = std::string(cls)]()
+                {
+                    if (Ref<UIElement> t = weakSel.Lock())
+                    {
+                        PushUndoSnapshot();
+                        auto it = std::find(t->StyleClasses.begin(), t->StyleClasses.end(), c);
+                        if (it != t->StyleClasses.end()) t->StyleClasses.erase(it);
+                        else t->StyleClasses.push_back(c);
+                        RebuildInspector();
+                    }
+                });
+                chip->StyleClasses.push_back("compact");
+                if (active) chip->StyleVariant = "primary";
+                chips->AddChild(chip);
+            }
+            stySec->AddContent(makeRow("Classes", chips));
+            m_InspectorList->AddChild(stySec);
+        }
     }
 
     void UIEditorWorkspace::RebuildThemePanel()
     {
         if (!m_ThemeList) return;
         m_ThemeList->ClearChildren();
-
         UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
-        Ref<UITheme> theme = ctx ? ctx->GetTheme() : nullptr;
-        if (!theme)
-        {
-            m_ThemeList->AddChild(MakeUI<UILabel>("No active theme.", 12.5f));
-            return;
-        }
+        if (!ctx || !ctx->GetTheme()) return;
 
-        auto hdr = MakeUI<UILabel>("LIVE THEME TOKENS", 11.0f);
-        hdr->InlineStyle.TextToken = "$TextMuted";
-        m_ThemeList->AddChild(hdr);
+        auto info = MakeUI<UILabel>("Live theme tokens update every bound element immediately.", 12.5f);
+        info->InlineStyle.TextToken = "$TextMuted";
+        m_ThemeList->AddChild(info);
 
+        const Ref<UITheme> theme = ctx->GetTheme();
         for (const char* tok : { "Background", "Surface0", "Surface1", "Surface2", "Border", "Accent", "Success", "Warning", "Danger", "Text", "TextMuted" })
         {
             auto row = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{ UIGridLength::Px(90.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{ UIGridLength::Px(84.0f), UIGridLength::Star(1.0f) },
                 std::vector<UIGridLength>{}, 6.0f, 2.0f);
             row->AutoFlow = true;
             row->WidthMode = UISizeMode::Fill;
-            auto lbl = MakeUI<UILabel>(tok, 12.0f);
+            auto lbl = MakeUI<UILabel>(tok, 12.5f);
             lbl->VAlign = UIAlignment::Center;
             lbl->InlineStyle.TextToken = "$TextMuted";
             row->AddChild(lbl);
-
-            const UIColor col = theme->GetToken(tok);
-            row->AddChild(MakeUI<UIColorEdit>(ctx, col, [ctx, name = std::string(tok)](const UIColor& c)
+            const UIColor cur = theme->GetToken(tok);
+            row->AddChild(MakeUI<UIColorEdit>(ctx, cur, [ctx, key = std::string(tok)](const UIColor& c)
             {
                 if (ctx && ctx->GetTheme())
-                    ctx->GetTheme()->SetToken(name, c);
+                    ctx->GetTheme()->SetToken(key, c);
             }));
             m_ThemeList->AddChild(row);
         }
@@ -1591,83 +1732,78 @@ namespace NoxUI::Editor
 
     void UIEditorWorkspace::AddWidgetToSelected(std::string_view tagName)
     {
+        if (!m_DocRoot) return;
         Ref<UIElement> created = UIRegistry::Get().Create(tagName);
         if (!created) return;
-        PushUndoSnapshot();
 
-        if (auto* lbl = dynamic_cast<UILabel*>(created.get())) lbl->Text = "Label";
-        else if (auto* btn = dynamic_cast<UIButton*>(created.get())) btn->SetText("Button");
-        else if (auto* cb = dynamic_cast<UICheckBox*>(created.get())) cb->Label = "CheckBox";
-        else if (auto* badge = dynamic_cast<UIBadge*>(created.get())) badge->SetText("Badge");
-        else if (auto* grid = dynamic_cast<UIGrid*>(created.get()))
+        if (auto* l = dynamic_cast<UILabel*>(created.get()))            l->Text = "Label";
+        else if (auto* b = dynamic_cast<UIButton*>(created.get()))      b->SetText("Button");
+        else if (auto* ti = dynamic_cast<UITextInput*>(created.get()))  ti->Placeholder = "Type here...";
+        else if (auto* cb = dynamic_cast<UICheckBox*>(created.get()))   cb->Label = "Option";
+        else if (auto* bd = dynamic_cast<UIBadge*>(created.get()))      bd->SetText("NEW");
+        else if (auto* sl = dynamic_cast<UISlider*>(created.get()))     sl->Value = 0.5f;
+        else if (auto* pb = dynamic_cast<UIProgressBar*>(created.get())) pb->SetFraction(0.5f);
+        else if (IsContainerTag(tagName))
         {
-            grid->ColumnDefs = { UIGridLength::Star(1.0f), UIGridLength::Star(1.0f) };
-            grid->AutoFlow = true;
+            created->DrawBackground = true;
+            created->InlineStyle.FillToken = "$Surface1";
+            created->InlineStyle.CornerRadius = UICornerRadius::All(6.0f);
+            created->Padding = UIThickness::All(10.0f);
         }
 
-        Ref<UIElement> target = m_Selected.Lock();
-        if (target && !IsContainerTag(UIRegistry::Get().GetTagName(*target)) && target->GetParent())
-            target = Ref<UIElement>(target->GetParent());
-        if (!target) target = m_DocRoot;
-        if (!target) return;
+        UIElement* target = m_Selected.Lock().get();
+        if (!target) target = m_DocRoot.get();
+        while (target && !IsContainerTag(UIRegistry::Get().GetTagName(*target)))
+            target = target->GetParent();
+        if (!target) target = m_DocRoot.get();
 
+        if (dynamic_cast<UICanvas*>(target) != nullptr)
+        {
+            created->SetAnchorPreset(UIAnchorPreset::TopLeft, UIThickness{ 40.0f, 40.0f, 0.0f, 0.0f });
+            if (created->WidthMode == UISizeMode::Fill) { created->WidthMode = UISizeMode::Fixed; created->FixedSize.x = 180.0f; }
+            if (created->HeightMode == UISizeMode::Fill) { created->HeightMode = UISizeMode::Fixed; created->FixedSize.y = 40.0f; }
+        }
+
+        PushUndoSnapshot();
         target->AddChild(created);
         SelectElement(created.get());
-        SetStatus("Inserted <" + std::string(tagName) + ">");
+        RefreshCodeView();
+        SetStatus("Added <" + std::string(tagName) + ">");
     }
 
     void UIEditorWorkspace::DuplicateSelected()
     {
         Ref<UIElement> sel = m_Selected.Lock();
         if (!sel || sel == m_DocRoot || !sel->GetParent()) return;
-        PushUndoSnapshot();
         const std::string xml = UIMarkup::SaveXmlString(*sel);
         if (Ref<UIElement> clone = UIMarkup::LoadXmlString(xml))
         {
-            if (dynamic_cast<UICanvas*>(sel->GetParent()))
+            if (!clone->Name.empty()) clone->Name += "_Copy";
+            if (dynamic_cast<UICanvas*>(sel->GetParent()) != nullptr)
             {
-                clone->AnchorOffsets.Left += 16.0f;
-                clone->AnchorOffsets.Top += 16.0f;
+                clone->AnchorOffsets.Left += 18.0f;
+                clone->AnchorOffsets.Top  += 18.0f;
             }
+            PushUndoSnapshot();
             sel->GetParent()->AddChild(clone);
             SelectElement(clone.get());
-            SetStatus("Duplicated layer.");
+            RefreshCodeView();
+            SetStatus("Duplicated element.");
         }
     }
 
     void UIEditorWorkspace::DeleteSelected()
     {
         Ref<UIElement> sel = m_Selected.Lock();
-        if (!sel || sel == m_DocRoot || !sel->GetParent())
+        if (!sel || sel == m_DocRoot) return;
+        if (UIElement* parent = sel->GetParent())
         {
-            SetStatus("Cannot delete document root.");
-            return;
+            PushUndoSnapshot();
+            parent->RemoveChild(sel);
+            SelectElement(parent);
+            RefreshCodeView();
+            SetStatus("Deleted element.");
         }
-        PushUndoSnapshot();
-        UIElement* parent = sel->GetParent();
-        parent->RemoveChild(sel);
-        SelectElement(parent);
-        SetStatus("Deleted layer.");
-    }
-
-    void UIEditorWorkspace::MoveSelected(int delta)
-    {
-        Ref<UIElement> sel = m_Selected.Lock();
-        if (!sel || !sel->GetParent()) return;
-        UIElement* parent = sel->GetParent();
-        const auto& kids = parent->GetChildren();
-        int idx = -1;
-        for (int i = 0; i < static_cast<int>(kids.size()); ++i)
-            if (kids[i] == sel) { idx = i; break; }
-        const int targetIdx = idx + delta;
-        if (idx < 0 || targetIdx < 0 || targetIdx >= static_cast<int>(kids.size())) return;
-
-        PushUndoSnapshot();
-        std::vector<Ref<UIElement>> reordered = kids;
-        std::swap(reordered[idx], reordered[targetIdx]);
-        parent->ClearChildren();
-        for (const auto& c : reordered) parent->AddChild(c);
-        RebuildHierarchy();
     }
 
     void UIEditorWorkspace::SetStatus(std::string msg)
@@ -1678,7 +1814,6 @@ namespace NoxUI::Editor
     void UIEditorWorkspace::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(m_ViewMode, m_LightTheme, m_LeftTab, m_RightTab, m_ArtboardSize, m_StagePan, m_StageZoom,
-          m_CurrentPath.string(), static_cast<const void*>(m_Selected.Lock().get()));
+        h(static_cast<uint8_t>(m_ViewMode), m_LightTheme, m_ArtboardSize.x, m_ArtboardSize.y, m_StageZoom);
     }
 }
