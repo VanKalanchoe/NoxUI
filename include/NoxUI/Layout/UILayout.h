@@ -60,4 +60,74 @@ namespace NoxUI
     private:
         uint32_t ResolveColumnCount(float availWidth) const;
     };
+
+    // WPF / NoesisGUI / CSS Grid container with Auto, Pixel, and Star track definitions plus row/column spans.
+    class UIGrid : public UIElement
+    {
+    public:
+        NOXUI_STATE_HASH(UIGrid)
+        UIGrid() = default;
+        UIGrid(std::vector<UIGridLength> columns, std::vector<UIGridLength> rows = {}, float colSpacing = 6.0f, float rowSpacing = 6.0f);
+
+        std::vector<UIGridLength> ColumnDefs;
+        std::vector<UIGridLength> RowDefs;
+        float ColumnSpacing = 6.0f;
+        float RowSpacing = 6.0f;
+        // When true, children are placed sequentially left-to-right, top-to-bottom across ColumnDefs.
+        // When false, children use their explicit GridRow / GridColumn / GridRowSpan / GridColumnSpan.
+        bool AutoFlow = false;
+
+        float ComputeHeightForWidth(float width) override;
+
+    protected:
+        UIVec2 ComputeDesiredSize() override;
+        void ArrangeChildren(const UIRect& contentRect) override;
+    };
+
+    // WPF / NoesisGUI DockPanel: docks children to Left, Top, Right, Bottom, with optional LastChildFill.
+    class UIDockPanel : public UIElement
+    {
+    public:
+        NOXUI_STATE_HASH(UIDockPanel)
+        explicit UIDockPanel(bool lastChildFill = true, float spacing = 0.0f);
+
+        bool LastChildFill = true;
+        float Spacing = 0.0f;
+
+    protected:
+        UIVec2 ComputeDesiredSize() override;
+        void ArrangeChildren(const UIRect& contentRect) override;
+    };
+
+    // Anchor-aware canvas container supporting Godot-style UIAnchorPresets (Center, BottomRight, TopWide, FullRect, etc.).
+    class UICanvas : public UIElement
+    {
+    public:
+        NOXUI_STATE_HASH(UICanvas)
+        UICanvas() = default;
+
+    protected:
+        UIVec2 ComputeDesiredSize() override;
+        void ArrangeChildren(const UIRect& contentRect) override;
+    };
+
+    // Z-stacked overlay container (Unreal UMG Overlay / SwiftUI ZStack): stacks children on top of each other respecting HAlign/VAlign.
+    class UIOverlayBox : public UIElement
+    {
+    public:
+        NOXUI_STATE_HASH(UIOverlayBox)
+        UIOverlayBox() = default;
+
+    protected:
+        UIVec2 ComputeDesiredSize() override;
+        void ArrangeChildren(const UIRect& contentRect) override;
+    };
+
+    // Invisible flexible spacer that absorbs remaining space in UIStackBox / UIDockPanel.
+    class UISpacer : public UIElement
+    {
+    public:
+        NOXUI_STATE_HASH(UISpacer)
+        explicit UISpacer(float flexWeight = 1.0f);
+    };
 }

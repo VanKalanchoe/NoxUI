@@ -308,6 +308,179 @@ namespace
         drag->PaintRecursive(dl, *theme);
         CHECK(!dl.GetPrimitives().empty());
     }
+
+    void TestPartialStyleCascadeAndInlineOverrides()
+    {
+        auto dark = UITheme::CreateDefault();
+        auto light = UITheme::CreateLight();
+
+        // Multi-class composition: .danger + .compact + .pill
+        UIStylePatch inlinePatch{};
+        inlinePatch.BorderThickness = 2.5f;
+        const std::vector<std::string> classes = { "danger", "compact", "pill" };
+        const UIStyleBox resolved = dark->Resolve("Button", "", classes, UIState::Normal, &inlinePatch);
+        const UIColor dangerColor = dark->GetToken("Danger");
+        CHECK(Near(resolved.FillColor.r, dangerColor.r));
+        CHECK(Near(resolved.FontSize, 14.0f));
+        CHECK(Near(resolved.CornerRadius.TopLeft, 999.0f));
+        CHECK(Near(resolved.BorderThickness, 2.5f));
+
+        // Token-backed inline override dynamically follows dark vs light theme.
+        UIStylePatch tokenInline{};
+        tokenInline.FillToken = "$Accent";
+        const UIStyleBox darkBox = dark->Resolve("Panel", "", {}, UIState::Normal, &tokenInline);
+        const UIStyleBox lightBox = light->Resolve("Panel", "", {}, UIState::Normal, &tokenInline);
+        CHECK(Near(darkBox.FillColor.r, dark->GetToken("Accent").r));
+        CHECK(Near(lightBox.FillColor.r, light->GetToken("Accent").r));
+        CHECK(!Near(darkBox.FillColor.r, lightBox.FillColor.r));
+    }
+
+    void TestVisibilityHiddenVsCollapsed()
+    {
+        auto theme = UITheme::CreateDefault();
+        auto stack = CreateRef<UIStackBox>(UIOrientation::Vertical, 0.0f);
+        stack->Padding = UIThickness::All(0.0f);
+
+        auto hiddenBox = CreateRef<UIElement>();
+        hiddenBox->WidthMode = UISizeMode::Fixed;
+        hiddenBox->HeightMode = UISizeMode::Fixed;
+        hiddenBox->FixedSize = { 100.0f, 40.0f };
+        hiddenBox->DrawBackground = true;
+        hiddenBox->HitTestMode = UIHitTestMode::Self;
+        hiddenBox->Visibility = UIVisibility::Hidden;
+
+        auto collapsedBox = CreateRef<UIElement>();
+        collapsedBox->WidthMode = UISizeMode::Fixed;
+        collapsedBox->HeightMode = UISizeMode::Fixed;
+        collapsedBox->FixedSize = { 100.0f, 40.0f };
+        collapsedBox->Visibility = UIVisibility::Collapsed;
+
+        auto visibleBox = CreateRef<UIElement>();
+        visibleBox->WidthMode = UISizeMode::Fixed;
+        visibleBox->HeightMode = UISizeMode::Fixed;
+        visibleBox->FixedSize = { 100.0f, 30.0f };
+        visibleBox->DrawBackground = true;
+
+        stack->AddChild(hiddenBox);
+        stack->AddChild(collapsedBox);
+        stack->AddChild(visibleBox);
+
+        UIElement::BeginLayoutPass();
+        const UIVec2 desired = stack->Measure();
+        stack->Arrange({ { 0.0f, 0.0f }, { 200.0f, 200.0f } });
+        UIElement::EndLayoutPass();
+
+        // Hidden reserves 40px, Collapsed takes 0px, Visible takes 30px -> total 70px.
+        CHECK(Near(desired.y, 70.0f));
+        CHECK(Near(visibleBox->GetBounds().Min.y, 40.0f));
+        // Hidden element must NOT be hit-tested or painted.
+        CHECK(stack->HitTest({ 20.0f, 20.0f }) == nullptr);
+
+        UIDrawList dl;
+        dl.Clear({ 200.0f, 200.0f });
+        hiddenBox->PaintRecursive(dl, *theme);
+        CHECK(dl.GetPrimitives().empty());
+    }
+
+    void TestUIGridTracksAndSpans()
+    {
+        auto grid = CreateRef<UIGrid>(
+            std::vector<UIGridLength>{ UIGridLength::Px(100.0f), UIGridLength::Star(1.0f), UIGridLength::Star(2.0f) },
+            std::vector<UIGridLength>{ UIGridLength::Px(40.0f), UIGridLength::Star(1.0f) },
+            0.0f, 0.0f);
+        grid->Padding = UIThickness::All(0.0f);
+
+        auto c00 = CreateRef<UIElement>(); c00->GridRow = 0; c00->GridColumn = 0;
+        auto c01 = CreateRef<UIElement>(); c01->GridRow = 0; c01->GridColumn = 1; c01->GridColumnSpan = 2;
+        auto c11 = CreateRef<UIElement>(); c11->GridRow = 1; c11->GridColumn = 1;
+        auto c12 = CreateRef<UIElement>(); c12->GridRow = 1; c12->GridColumn = 2;
+        grid->AddChild(c00);
+        grid->AddChild(c01);
+        grid->AddChild(c11);
+        grid->AddChild(c12);
+
+        UIElement::BeginLayoutPass();
+        grid->Measure();
+        // Width 400 -> col0 = 100, remaining 300 split 1:2 -> col1 = 100, col2 = 200.
+        // Height 200 -> row0 = 40, row1 = 160.
+        grid->Arrange({ { 0.0f, 0.0f }, { 400.0f, 200.0f } });
+        UIElement::EndLayoutPass();
+
+        CHECK(Near(c00->GetBounds().Width(), 100.0f));
+        CHECK(Near(c00->GetBounds().Height(), 40.0f));
+        CHECK(Near(c01->GetBounds().Min.x, 100.0f));
+        CHECK(Near(c01->GetBounds().Width(), 300.0f)); // spanned col1 + col2
+        CHECK(Near(c11->GetBounds().Width(), 100.0f));
+        CHECK(Near(c11->GetBounds().Height(), 160.0f));
+        CHECK(Near(c12->GetBounds().Min.x, 200.0f));
+        CHECK(Near(c12->GetBounds().Width(), 200.0f));
+    }
+
+    void TestUIDockPanelAndCanvasAndOverlayAndSpacer()
+    {
+        // UIDockPanel: Top(40), Left(100), Bottom(24), Fill(center)
+        auto dock = CreateRef<UIDockPanel>(true, 0.0f);
+        dock->Padding = UIThickness::All(0.0f);
+        auto top = CreateRef<UIElement>(); top->Dock = UIDock::Top; top->HeightMode = UISizeMode::Fixed; top->FixedSize = { 0, 40 };
+        auto left = CreateRef<UIElement>(); left->Dock = UIDock::Left; left->WidthMode = UISizeMode::Fixed; left->FixedSize = { 100, 0 };
+        auto bottom = CreateRef<UIElement>(); bottom->Dock = UIDock::Bottom; bottom->HeightMode = UISizeMode::Fixed; bottom->FixedSize = { 0, 24 };
+        auto body = CreateRef<UIElement>();
+        dock->AddChild(top);
+        dock->AddChild(left);
+        dock->AddChild(bottom);
+        dock->AddChild(body);
+
+        UIElement::BeginLayoutPass();
+        dock->Measure();
+        dock->Arrange({ { 0.0f, 0.0f }, { 500.0f, 300.0f } });
+        UIElement::EndLayoutPass();
+
+        CHECK(Near(body->GetBounds().Min.x, 100.0f));
+        CHECK(Near(body->GetBounds().Min.y, 40.0f));
+        CHECK(Near(body->GetBounds().Width(), 400.0f));
+        CHECK(Near(body->GetBounds().Height(), 236.0f));
+
+        // UICanvas anchor presets
+        auto canvas = CreateRef<UICanvas>();
+        canvas->Padding = UIThickness::All(0.0f);
+        auto centered = CreateRef<UIElement>();
+        centered->WidthMode = UISizeMode::Fixed; centered->HeightMode = UISizeMode::Fixed; centered->FixedSize = { 100.0f, 40.0f };
+        centered->SetAnchorPreset(UIAnchorPreset::Center);
+
+        auto br = CreateRef<UIElement>();
+        br->WidthMode = UISizeMode::Fixed; br->HeightMode = UISizeMode::Fixed; br->FixedSize = { 100.0f, 40.0f };
+        br->SetAnchorPreset(UIAnchorPreset::BottomRight, { 0.0f, 0.0f, 16.0f, 16.0f });
+
+        canvas->AddChild(centered);
+        canvas->AddChild(br);
+
+        UIElement::BeginLayoutPass();
+        canvas->Measure();
+        canvas->Arrange({ { 0.0f, 0.0f }, { 400.0f, 300.0f } });
+        UIElement::EndLayoutPass();
+
+        CHECK(Near(centered->GetBounds().Min.x, 150.0f));
+        CHECK(Near(centered->GetBounds().Min.y, 130.0f));
+        CHECK(Near(br->GetBounds().Max.x, 384.0f));
+        CHECK(Near(br->GetBounds().Max.y, 284.0f));
+
+        // UIBuilder Spacer in HStack pushes trailing button to the right edge
+        Ref<UIElement> leftBtn, rightBtn;
+        auto row = HStack(0.0f, {
+            UIWidget<UIElement>(CreateRef<UIElement>()).FixedSize(60.0f, 30.0f).RefOut(leftBtn),
+            Spacer(),
+            UIWidget<UIElement>(CreateRef<UIElement>()).FixedSize(80.0f, 30.0f).RefOut(rightBtn)
+        }).Padding(0.0f).Get();
+
+        UIElement::BeginLayoutPass();
+        row->Measure();
+        row->Arrange({ { 0.0f, 0.0f }, { 400.0f, 30.0f } });
+        UIElement::EndLayoutPass();
+
+        CHECK(Near(leftBtn->GetBounds().Min.x, 0.0f));
+        CHECK(Near(rightBtn->GetBounds().Min.x, 320.0f));
+        CHECK(Near(rightBtn->GetBounds().Max.x, 400.0f));
+    }
 }
 
 int main()
@@ -322,6 +495,10 @@ int main()
     TestThemeFixes();
     TestCommandListFixes();
     TestDragScalarBadFormat();
+    TestPartialStyleCascadeAndInlineOverrides();
+    TestVisibilityHiddenVsCollapsed();
+    TestUIGridTracksAndSpans();
+    TestUIDockPanelAndCanvasAndOverlayAndSpacer();
 
     if (g_Failures == 0)
     {

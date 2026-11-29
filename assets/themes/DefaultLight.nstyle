@@ -1,0 +1,108 @@
+# NoxUI Light Theme (.nstyle)
+tokens:
+  Background: "#F1F3F7"
+  Surface0: "#FAFBFD"
+  Surface1: "#FFFFFF"
+  Surface2: "#E9EDF3"
+  Border: "#CED5E0"
+  Accent: "#2573EB"
+  AccentHover: "#1D61D3"
+  FocusRing: "#2573EBD9"
+  Success: "#229E68"
+  Warning: "#D4901D"
+  Danger: "#D13841"
+  Text: "#1A1F2A"
+  TextMuted: "#657083"
+
+styles:
+  Background:
+    fill: "$Background"
+    border_thickness: 0
+    shadow_blur: 0
+    corner_radius: 0
+    padding: 0
+
+  Surface:
+    fill: "$Surface0"
+    border_thickness: 0
+    shadow_blur: 0
+    corner_radius: 0
+    padding: 0
+    text_color: "$Text"
+    font_size: 18
+
+  Label:
+    text_color: "$Text"
+    font_size: 18
+
+  Panel:
+    fill: "$Surface0"
+    border_color: "$Border"
+    border_thickness: 1.0
+    shadow_color: "#00000018"
+    shadow_offset: [0, 3]
+    shadow_blur: 10
+    corner_radius: 4
+    padding: 10
+    text_color: "$Text"
+    font_size: 18
+
+  Card:
+    fill: "$Surface1"
+    border_color: "$Border"
+    border_thickness: 1.0
+    shadow_color: "#00000012"
+    shadow_offset: [0, 2]
+    shadow_blur: 6
+    corner_radius: 6
+    padding: 10
+    text_color: "$Text"
+    font_size: 18
+
+  Button:
+    fill: "$Surface1"
+    border_color: "$Border"
+    border_thickness: 1.0
+    corner_radius: 4
+    padding: [10, 5]
+    text_color: "$Text"
+    font_size: 18
+    transition_ms: 80
+
+  "Button:hover":
+    fill: "$Surface2"
+    border_color: "$Accent"
+
+  "Button:pressed":
+    fill: "#D6E3F8"
+    border_color: "$AccentHover"
+
+  "Button:disabled":
+    fill: "$Surface0"
+    border_color: "$Border"
+    text_color: "$TextMuted"
+
+  "Button.primary":
+    fill: "$Accent"
+    border_color: "$AccentHover"
+    text_color: "#FFFFFF"
+
+  "Button.primary:hover":
+    fill: "$AccentHover"
+    border_color: "$Accent"
+
+  TextInput:
+    fill: "$Surface1"
+    border_color: "$Border"
+    border_thickness: 1.0
+    corner_radius: 4
+    padding: [8, 5]
+    text_color: "$Text"
+    font_size: 18
+
+  "TextInput:hover":
+    border_color: "$Accent"
+
+  "TextInput:focus":
+    border_color: "$Accent"
+    border_thickness: 1.5

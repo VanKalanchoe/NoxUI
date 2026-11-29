@@ -153,6 +153,110 @@ namespace NoxUI
             if (node["transition_ms"])
                 style.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
         }
+
+        UIStylePatch ReadStylePatch(const YAML::Node& node, const UITheme& theme)
+        {
+            UIStylePatch patch{};
+            if (!node || !node.IsMap())
+                return patch;
+            if (node["fill"])
+            {
+                const UIColor c = ReadColorNode(node["fill"], theme, UIColor(1.0f));
+                patch.FillColor = c;
+                if (!node["fill_bottom"])
+                    patch.FillColorBottom = c;
+            }
+            if (node["fill_bottom"])
+            {
+                patch.FillColorBottom = ReadColorNode(node["fill_bottom"], theme, UIColor(1.0f));
+                patch.UseGradient = true;
+            }
+            if (node["gradient"])
+                patch.UseGradient = node["gradient"].as<bool>(false);
+            if (node["border_color"])
+                patch.BorderColor = ReadColorNode(node["border_color"], theme, UIColor(1.0f));
+            if (node["border_thickness"])
+                patch.BorderThickness = node["border_thickness"].as<float>(0.0f);
+            if (node["shadow_color"])
+                patch.ShadowColor = ReadColorNode(node["shadow_color"], theme, UIColor(0.0f));
+            if (node["shadow_offset"] && node["shadow_offset"].IsSequence() && node["shadow_offset"].size() == 2)
+                patch.ShadowOffset = UIVec2{ node["shadow_offset"][0].as<float>(0.0f), node["shadow_offset"][1].as<float>(4.0f) };
+            if (node["shadow_blur"])
+                patch.ShadowBlur = node["shadow_blur"].as<float>(0.0f);
+            if (node["corner_radius"])
+                patch.CornerRadius = ReadCornerRadius(node["corner_radius"], UICornerRadius::All(0.0f));
+            if (node["padding"])
+                patch.Padding = ReadThickness(node["padding"], UIThickness::All(0.0f));
+            if (node["text_color"])
+                patch.TextColor = ReadColorNode(node["text_color"], theme, UIColor(1.0f));
+            if (node["font_size"])
+                patch.FontSize = node["font_size"].as<float>(18.0f);
+            if (node["transition_ms"])
+                patch.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
+            return patch;
+        }
+    }
+
+    void UIStylePatch::ApplyTo(UIStyleBox& box, const UITheme* theme) const
+    {
+        if (!FillToken.empty() && theme)
+        {
+            const std::string_view tok = (!FillToken.empty() && FillToken[0] == '$') ? std::string_view(FillToken).substr(1) : std::string_view(FillToken);
+            box.FillColor = theme->GetToken(tok, box.FillColor);
+            if (!FillColorBottom)
+                box.FillColorBottom = box.FillColor;
+        }
+        else if (FillColor)
+        {
+            box.FillColor = *FillColor;
+            if (!FillColorBottom)
+                box.FillColorBottom = *FillColor;
+        }
+        if (FillColorBottom)
+        {
+            box.FillColorBottom = *FillColorBottom;
+            if (!UseGradient)
+                box.UseGradient = true;
+        }
+        if (UseGradient)
+            box.UseGradient = *UseGradient;
+
+        if (!BorderToken.empty() && theme)
+        {
+            const std::string_view tok = (BorderToken[0] == '$') ? std::string_view(BorderToken).substr(1) : std::string_view(BorderToken);
+            box.BorderColor = theme->GetToken(tok, box.BorderColor);
+        }
+        else if (BorderColor)
+        {
+            box.BorderColor = *BorderColor;
+        }
+        if (BorderThickness)
+            box.BorderThickness = *BorderThickness;
+
+        if (ShadowColor)
+            box.ShadowColor = *ShadowColor;
+        if (ShadowOffset)
+            box.ShadowOffset = *ShadowOffset;
+        if (ShadowBlur)
+            box.ShadowBlur = *ShadowBlur;
+        if (CornerRadius)
+            box.CornerRadius = *CornerRadius;
+        if (Padding)
+            box.Padding = *Padding;
+
+        if (!TextToken.empty() && theme)
+        {
+            const std::string_view tok = (TextToken[0] == '$') ? std::string_view(TextToken).substr(1) : std::string_view(TextToken);
+            box.TextColor = theme->GetToken(tok, box.TextColor);
+        }
+        else if (TextColor)
+        {
+            box.TextColor = *TextColor;
+        }
+        if (FontSize)
+            box.FontSize = *FontSize;
+        if (TransitionSeconds)
+            box.TransitionSeconds = *TransitionSeconds;
     }
 
     UIStyleBox UIStyleBox::Lerp(const UIStyleBox& a, const UIStyleBox& b, float t)
@@ -541,6 +645,112 @@ namespace NoxUI
         titleClosePressed.FillColorBottom = titleClosePressed.FillColor;
         theme->SetStyle("TitleClose:pressed", titleClosePressed);
 
+        theme->SetToken("FocusRing", { 0.35f, 0.62f, 0.99f, 0.90f });
+
+        // Composable utility rules (used via StyleClasses, e.g. .Classes({"danger", "compact"})).
+        {
+            UIStylePatch compact{};
+            compact.Padding = UIThickness::Symmetric(6.0f, 3.0f);
+            compact.FontSize = 14.0f;
+            theme->SetRule(".compact", compact);
+
+            UIStylePatch spacious{};
+            spacious.Padding = UIThickness::Symmetric(16.0f, 10.0f);
+            theme->SetRule(".spacious", spacious);
+
+            UIStylePatch elevated{};
+            elevated.ShadowColor = { 0.0f, 0.0f, 0.0f, 0.42f };
+            elevated.ShadowOffset = { 0.0f, 6.0f };
+            elevated.ShadowBlur = 16.0f;
+            theme->SetRule(".elevated", elevated);
+
+            UIStylePatch pill{};
+            pill.CornerRadius = UICornerRadius::All(999.0f);
+            theme->SetRule(".pill", pill);
+
+            UIStylePatch danger{};
+            danger.FillToken = "Danger";
+            danger.BorderToken = "Danger";
+            danger.TextColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+            theme->SetRule(".danger", danger);
+
+            UIStylePatch success{};
+            success.FillToken = "Success";
+            success.BorderToken = "Success";
+            success.TextColor = { 1.0f, 1.0f, 1.0f, 1.0f };
+            theme->SetRule(".success", success);
+
+            UIStylePatch warning{};
+            warning.FillToken = "Warning";
+            warning.BorderToken = "Warning";
+            warning.TextColor = { 0.08f, 0.09f, 0.12f, 1.0f };
+            theme->SetRule(".warning", warning);
+        }
+
+        return theme;
+    }
+
+    Ref<UITheme> UITheme::CreateLight()
+    {
+        Ref<UITheme> theme = CreateDefault();
+
+        // Modern high-contrast light palette
+        theme->SetToken("Background",   { 0.945f, 0.953f, 0.969f, 1.0f }); // #F1F3F7
+        theme->SetToken("Surface0",     { 0.980f, 0.984f, 0.992f, 1.0f }); // #FAFBFD
+        theme->SetToken("Surface1",     { 1.000f, 1.000f, 1.000f, 1.0f }); // #FFFFFF
+        theme->SetToken("Surface2",     { 0.914f, 0.929f, 0.953f, 1.0f }); // #E9EDF3
+        theme->SetToken("Border",       { 0.808f, 0.835f, 0.878f, 1.0f }); // #CED5E0
+        theme->SetToken("Accent",       { 0.145f, 0.451f, 0.922f, 1.0f }); // #2573EB
+        theme->SetToken("AccentHover",  { 0.114f, 0.380f, 0.827f, 1.0f }); // #1D61D3
+        theme->SetToken("FocusRing",    { 0.145f, 0.451f, 0.922f, 0.85f });
+        theme->SetToken("Success",      { 0.133f, 0.620f, 0.408f, 1.0f });
+        theme->SetToken("Warning",      { 0.831f, 0.565f, 0.114f, 1.0f });
+        theme->SetToken("Danger",       { 0.820f, 0.220f, 0.255f, 1.0f });
+        theme->SetToken("Text",         { 0.102f, 0.122f, 0.165f, 1.0f }); // #1A1F2A
+        theme->SetToken("TextMuted",    { 0.396f, 0.439f, 0.514f, 1.0f }); // #657083
+        theme->SetToken("DisabledVeil", { 0.945f, 0.953f, 0.969f, 0.55f });
+
+        auto rebind = [&](const std::string& selector, const UIColor& fill, const UIColor& border, const UIColor& text)
+        {
+            UIStyleBox box = theme->Resolve(selector, "", UIState::Normal);
+            box.FillColor = fill;
+            box.FillColorBottom = fill;
+            box.BorderColor = border;
+            box.TextColor = text;
+            theme->SetStyle(selector, box);
+        };
+
+        const UIColor bg       = theme->GetToken("Background");
+        const UIColor surf0    = theme->GetToken("Surface0");
+        const UIColor surf1    = theme->GetToken("Surface1");
+        const UIColor surf2    = theme->GetToken("Surface2");
+        const UIColor border   = theme->GetToken("Border");
+        const UIColor accent   = theme->GetToken("Accent");
+        const UIColor accentH  = theme->GetToken("AccentHover");
+        const UIColor text     = theme->GetToken("Text");
+        const UIColor muted    = theme->GetToken("TextMuted");
+
+        rebind("Background", bg, border, text);
+        rebind("Surface",    surf0, border, text);
+        rebind("Label",      { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, text);
+        rebind("Panel",      surf0, border, text);
+        rebind("Card",       surf1, border, text);
+        rebind("TopBar",     surf1, border, text);
+        rebind("Button",     surf1, border, text);
+        rebind("Button:hover",   surf2, accent, text);
+        rebind("Button:pressed", { 0.84f, 0.89f, 0.97f, 1.0f }, accentH, text);
+        rebind("Button:disabled", surf0, border, muted);
+        rebind("Button.primary", accent, accentH, { 1.0f, 1.0f, 1.0f, 1.0f });
+        rebind("Button.primary:hover", accentH, accent, { 1.0f, 1.0f, 1.0f, 1.0f });
+        rebind("TextInput",       surf1, border, text);
+        rebind("TextInput:hover", surf1, accent, text);
+        rebind("TextInput:focus", surf1, accent, text);
+        rebind("CheckBox",        surf1, border, text);
+        rebind("Slider",          surf2, border, muted);
+        rebind("DragScalar",      surf1, border, text);
+        rebind("MenuPopup",       surf1, border, text);
+        rebind("Tooltip",         surf1, border, text);
+
         return theme;
     }
 
@@ -568,6 +778,7 @@ namespace NoxUI
             UITheme staged;
             staged.m_Tokens = m_Tokens;
             staged.m_Styles = m_Styles;
+            staged.m_Rules = m_Rules;
 
             if (const YAML::Node tokens = root["tokens"]; tokens && tokens.IsMap())
             {
@@ -605,11 +816,13 @@ namespace NoxUI
                     }
                     ApplyStyleNode(kv.second, staged, box);
                     staged.m_Styles[key] = box;
+                    staged.m_Rules[key] = ReadStylePatch(kv.second, staged);
                 }
             }
 
             m_Tokens = std::move(staged.m_Tokens);
             m_Styles = std::move(staged.m_Styles);
+            m_Rules = std::move(staged.m_Rules);
             ++m_Version;
             m_WatchedPath = path;
             LogMessage(LogLevel::Info, "UITheme: Loaded '" + path.string() + "'");
@@ -648,12 +861,49 @@ namespace NoxUI
         m_Styles[selector] = style;
     }
 
+    void UITheme::SetRule(const std::string& selector, const UIStylePatch& rule)
+    {
+        ++m_Version;
+        m_Rules[selector] = rule;
+    }
+
     UIStyleBox UITheme::Resolve(std::string_view className, std::string_view variant, UIState state) const
+    {
+        static const std::vector<std::string> kEmptyClasses;
+        return Resolve(className, variant, kEmptyClasses, state, nullptr);
+    }
+
+    UIStyleBox UITheme::Resolve(
+        std::string_view className,
+        std::string_view variant,
+        const std::vector<std::string>& extraClasses,
+        UIState state,
+        const UIStylePatch* inlineOverride) const
     {
         UIStyleBox result{};
 
-        auto applyIfFound = [&](std::string_view key) -> bool
+        auto applyFullIfFound = [&](std::string_view key) -> bool
         {
+            if (auto it = m_Styles.find(key); it != m_Styles.end())
+            {
+                result = it->second;
+                return true;
+            }
+            if (auto rit = m_Rules.find(key); rit != m_Rules.end())
+            {
+                rit->second.ApplyTo(result, this);
+                return true;
+            }
+            return false;
+        };
+
+        auto applyPatchOrFull = [&](std::string_view key) -> bool
+        {
+            if (auto rit = m_Rules.find(key); rit != m_Rules.end())
+            {
+                rit->second.ApplyTo(result, this);
+                return true;
+            }
             if (auto it = m_Styles.find(key); it != m_Styles.end())
             {
                 result = it->second;
@@ -662,7 +912,7 @@ namespace NoxUI
             return false;
         };
 
-        applyIfFound(className);
+        applyFullIfFound(className);
 
         std::string base(className);
         bool hasVariantStyle = false;
@@ -670,34 +920,80 @@ namespace NoxUI
         {
             base += ".";
             base += variant;
-            hasVariantStyle = applyIfFound(base);
+            hasVariantStyle = applyPatchOrFull(base);
         }
 
+        // Apply extra utility / modifier classes (.cls and className.cls) in order.
         std::string scratch;
-        auto applyStateSuffix = [&](std::string_view suffix)
+        for (const std::string& extra : extraClasses)
         {
-            if (!variant.empty() && hasVariantStyle)
-            {
-                scratch.assign(base);
-                scratch.append(suffix);
-                applyIfFound(scratch);
-            }
-            else
-            {
-                scratch.assign(className);
-                scratch.append(suffix);
-                applyIfFound(scratch);
-                if (!variant.empty())
-                {
-                    scratch.assign(base);
-                    scratch.append(suffix);
-                    applyIfFound(scratch);
-                }
-            }
-        };
+            if (extra.empty())
+                continue;
+            scratch.assign(".");
+            scratch.append(extra);
+            applyPatchOrFull(scratch);
+
+            scratch.assign(className);
+            scratch.push_back('.');
+            scratch.append(extra);
+            applyPatchOrFull(scratch);
+        }
 
         const UIThickness basePadding = result.Padding;
         const float baseFontSize = result.FontSize;
+
+        auto applyStateSuffix = [&](std::string_view suffix)
+        {
+            // Apply base class state rule if it's a partial patch (safe over variants), or when no variant style exists.
+            scratch.assign(className);
+            scratch.append(suffix);
+            if (auto rit = m_Rules.find(scratch); rit != m_Rules.end())
+            {
+                if (!hasVariantStyle || variant.empty())
+                    rit->second.ApplyTo(result, this);
+                else
+                {
+                    // When a variant has its own explicit state rule, let that win; otherwise apply non-fill tweaks cleanly.
+                    std::string varKey = base;
+                    varKey.append(suffix);
+                    if (!m_Rules.contains(varKey) && !m_Styles.contains(varKey))
+                    {
+                        UIStylePatch safePatch = rit->second;
+                        safePatch.FillColor.reset();
+                        safePatch.FillColorBottom.reset();
+                        safePatch.FillToken.clear();
+                        safePatch.ApplyTo(result, this);
+                    }
+                }
+            }
+            else if (!hasVariantStyle)
+            {
+                applyFullIfFound(scratch);
+            }
+
+            if (!variant.empty())
+            {
+                scratch.assign(base);
+                scratch.append(suffix);
+                applyPatchOrFull(scratch);
+            }
+
+            for (const std::string& extra : extraClasses)
+            {
+                if (extra.empty())
+                    continue;
+                scratch.assign(".");
+                scratch.append(extra);
+                scratch.append(suffix);
+                applyPatchOrFull(scratch);
+
+                scratch.assign(className);
+                scratch.push_back('.');
+                scratch.append(extra);
+                scratch.append(suffix);
+                applyPatchOrFull(scratch);
+            }
+        };
 
         if (HasState(state, UIState::Disabled))
             applyStateSuffix(":disabled");
@@ -716,6 +1012,10 @@ namespace NoxUI
         // Keep layout metrics stable across hover/focus/pressed/disabled states.
         result.Padding = basePadding;
         result.FontSize = baseFontSize;
+
+        // Per-element inline style overrides always take final precedence.
+        if (inlineOverride && !inlineOverride->Empty())
+            inlineOverride->ApplyTo(result, this);
 
         return result;
     }

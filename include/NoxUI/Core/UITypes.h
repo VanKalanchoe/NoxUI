@@ -78,6 +78,58 @@ namespace NoxUI
         Stretch
     };
 
+    enum class UIVisibility : uint8_t
+    {
+        Visible = 0, // Measured, arranged, painted, and hit-tested
+        Hidden,      // Measured and arranged (reserves layout space), but not painted or hit-tested
+        Collapsed    // Takes 0 layout space, not painted or hit-tested
+    };
+
+    enum class UIDock : uint8_t
+    {
+        Left = 0,
+        Top,
+        Right,
+        Bottom,
+        Fill
+    };
+
+    enum class UIAnchorPreset : uint8_t
+    {
+        TopLeft = 0,
+        TopCenter,
+        TopRight,
+        CenterLeft,
+        Center,
+        CenterRight,
+        BottomLeft,
+        BottomCenter,
+        BottomRight,
+        TopWide,
+        BottomWide,
+        LeftWide,
+        RightWide,
+        FullRect
+    };
+
+    // WPF / NoesisGUI-style grid track sizing: Auto (content), Px (fixed), or Star (proportional).
+    struct UIGridLength
+    {
+        enum class Unit : uint8_t
+        {
+            Auto = 0,
+            Pixel,
+            Star
+        };
+
+        Unit Type = Unit::Star;
+        float Value = 1.0f;
+
+        static constexpr UIGridLength Auto() { return { Unit::Auto, 0.0f }; }
+        static constexpr UIGridLength Px(float pixels) { return { Unit::Pixel, pixels }; }
+        static constexpr UIGridLength Star(float weight = 1.0f) { return { Unit::Star, weight }; }
+    };
+
     enum class UIHitTestMode : uint8_t
     {
         Self = 0,    // Can be hit and consumes pointer events

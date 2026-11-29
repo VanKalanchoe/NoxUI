@@ -1,9 +1,12 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "NoxUI/Core/UIRef.h"
 #include "NoxUI/Core/UITypes.h"
@@ -59,12 +62,53 @@ namespace NoxUI
         }
     };
 
+    class UITheme;
+
+    // Partial style override: only populated fields replace the underlying UIStyleBox.
+    // Used for CSS/XAML-style theme rules (.class, :hover, :focus) and per-element inline overrides.
+    struct UIStylePatch
+    {
+        std::optional<UIColor> FillColor;
+        std::optional<UIColor> FillColorBottom;
+        std::optional<bool> UseGradient;
+
+        std::optional<UIColor> BorderColor;
+        std::optional<float> BorderThickness;
+
+        std::optional<UIColor> ShadowColor;
+        std::optional<UIVec2> ShadowOffset;
+        std::optional<float> ShadowBlur;
+
+        std::optional<UICornerRadius> CornerRadius;
+        std::optional<UIThickness> Padding;
+
+        std::optional<UIColor> TextColor;
+        std::optional<float> FontSize;
+        std::optional<float> TransitionSeconds;
+
+        // Optional theme token names (e.g. "Accent", "Danger") resolved dynamically at Resolve() time.
+        std::string FillToken;
+        std::string BorderToken;
+        std::string TextToken;
+
+        bool Empty() const
+        {
+            return !FillColor && !FillColorBottom && !UseGradient && !BorderColor && !BorderThickness &&
+                   !ShadowColor && !ShadowOffset && !ShadowBlur && !CornerRadius && !Padding &&
+                   !TextColor && !FontSize && !TransitionSeconds &&
+                   FillToken.empty() && BorderToken.empty() && TextToken.empty();
+        }
+
+        void ApplyTo(UIStyleBox& box, const UITheme* theme = nullptr) const;
+    };
+
     class UITheme : public RefCounted
     {
     public:
         UITheme() = default;
 
         static Ref<UITheme> CreateDefault();
+        static Ref<UITheme> CreateLight();
 
         // Loads a .nstyle YAML file. Falls back safely to default values on parse errors.
         bool LoadFromFile(const std::filesystem::path& path);
@@ -82,10 +126,20 @@ namespace NoxUI
         UIColor GetToken(std::string_view name, const UIColor& fallback = { 1.0f, 1.0f, 1.0f, 1.0f }) const;
 
         void SetStyle(const std::string& selector, const UIStyleBox& style);
+        void SetRule(const std::string& selector, const UIStylePatch& rule);
 
         // Resolves style for (className, variant, state), layering:
         // Base -> className -> className.variant -> :hover/:pressed/:focused/:disabled.
         UIStyleBox Resolve(std::string_view className, std::string_view variant, UIState state) const;
+
+        // Full cascade: className -> className.variant -> extra classes (.cls / className.cls)
+        // -> partial state rules (:focus/:hover/:active/:pressed/:disabled) -> inline element overrides.
+        UIStyleBox Resolve(
+            std::string_view className,
+            std::string_view variant,
+            const std::vector<std::string>& extraClasses,
+            UIState state,
+            const UIStylePatch* inlineOverride = nullptr) const;
 
     private:
         struct StringHash
@@ -98,6 +152,7 @@ namespace NoxUI
 
         std::unordered_map<std::string, UIColor, StringHash, std::equal_to<>> m_Tokens;
         std::unordered_map<std::string, UIStyleBox, StringHash, std::equal_to<>> m_Styles;
+        std::unordered_map<std::string, UIStylePatch, StringHash, std::equal_to<>> m_Rules;
         std::filesystem::path m_WatchedPath;
         std::atomic<bool> m_PendingReload{ false };
         uint64_t m_Version = 0;

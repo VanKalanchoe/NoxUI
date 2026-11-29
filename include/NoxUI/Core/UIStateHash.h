@@ -92,6 +92,25 @@ namespace NoxUI
             (*this)(s.FillColor, s.FillColorBottom, s.UseGradient, s.BorderColor, s.BorderThickness, s.ShadowColor, s.ShadowOffset, s.ShadowBlur,
                     s.CornerRadius, s.Padding, s.TextColor, s.FontSize, s.TransitionSeconds);
         }
+        template <typename T>
+        void Add(const std::optional<T>& opt)
+        {
+            Add(opt.has_value());
+            if (opt.has_value())
+                Add(*opt);
+        }
+        void Add(const UIStylePatch& p)
+        {
+            if (p.Empty())
+            {
+                Add(false);
+                return;
+            }
+            Add(true);
+            (*this)(p.FillColor, p.FillColorBottom, p.UseGradient, p.BorderColor, p.BorderThickness, p.ShadowColor, p.ShadowOffset, p.ShadowBlur,
+                    p.CornerRadius, p.Padding, p.TextColor, p.FontSize, p.TransitionSeconds, p.FillToken, p.BorderToken, p.TextToken);
+        }
+        void Add(const UIGridLength& gl) { (*this)(gl.Type, gl.Value); }
         template <typename A, typename B>
         void Add(const std::pair<A, B>& pair) { Add(pair.first), Add(pair.second); }
         template <typename T>

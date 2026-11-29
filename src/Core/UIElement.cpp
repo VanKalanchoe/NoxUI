@@ -83,9 +83,31 @@ namespace NoxUI
         m_Children.clear();
     }
 
+    void UIElement::SetAnchorPreset(UIAnchorPreset preset, const UIThickness& offsets)
+    {
+        switch (preset)
+        {
+        case UIAnchorPreset::TopLeft:      AnchorMin = { 0.0f, 0.0f }; AnchorMax = { 0.0f, 0.0f }; break;
+        case UIAnchorPreset::TopCenter:    AnchorMin = { 0.5f, 0.0f }; AnchorMax = { 0.5f, 0.0f }; break;
+        case UIAnchorPreset::TopRight:     AnchorMin = { 1.0f, 0.0f }; AnchorMax = { 1.0f, 0.0f }; break;
+        case UIAnchorPreset::CenterLeft:   AnchorMin = { 0.0f, 0.5f }; AnchorMax = { 0.0f, 0.5f }; break;
+        case UIAnchorPreset::Center:       AnchorMin = { 0.5f, 0.5f }; AnchorMax = { 0.5f, 0.5f }; break;
+        case UIAnchorPreset::CenterRight:  AnchorMin = { 1.0f, 0.5f }; AnchorMax = { 1.0f, 0.5f }; break;
+        case UIAnchorPreset::BottomLeft:   AnchorMin = { 0.0f, 1.0f }; AnchorMax = { 0.0f, 1.0f }; break;
+        case UIAnchorPreset::BottomCenter: AnchorMin = { 0.5f, 1.0f }; AnchorMax = { 0.5f, 1.0f }; break;
+        case UIAnchorPreset::BottomRight:  AnchorMin = { 1.0f, 1.0f }; AnchorMax = { 1.0f, 1.0f }; break;
+        case UIAnchorPreset::TopWide:      AnchorMin = { 0.0f, 0.0f }; AnchorMax = { 1.0f, 0.0f }; break;
+        case UIAnchorPreset::BottomWide:   AnchorMin = { 0.0f, 1.0f }; AnchorMax = { 1.0f, 1.0f }; break;
+        case UIAnchorPreset::LeftWide:     AnchorMin = { 0.0f, 0.0f }; AnchorMax = { 0.0f, 1.0f }; break;
+        case UIAnchorPreset::RightWide:    AnchorMin = { 1.0f, 0.0f }; AnchorMax = { 1.0f, 1.0f }; break;
+        case UIAnchorPreset::FullRect:     AnchorMin = { 0.0f, 0.0f }; AnchorMax = { 1.0f, 1.0f }; break;
+        }
+        AnchorOffsets = offsets;
+    }
+
     UIVec2 UIElement::Measure()
     {
-        if (!Visible)
+        if (IsCollapsed())
         {
             m_DesiredSize = { 0.0f, 0.0f };
             m_MeasureValid = false;
@@ -225,9 +247,9 @@ namespace NoxUI
 
     void UIElement::HashState(UIStateHasher& h) const
     {
-        h(Name, StyleClass, StyleVariant, Tooltip, Visible, ClipChildren, DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode,
-          HeightMode, FixedSize, MinSize, MaxSize, FlexWeight, VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax,
-          AnchorOffsets, AcceptedDropType);
+        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, Tooltip, Visible, Visibility, ClipChildren, DrawBackground, Focusable,
+          CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight, VeilWhenDisabled, HAlign, VAlign, Margin,
+          Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan, GridColumnSpan, Dock, AcceptedDropType);
         h(m_State, m_HasResolvedStyle, m_StyleSettled);
         if (!m_StyleSettled) // (a transition still running: the box itself; settled, it is the theme's for class / variant / state)
             h(m_CurrentStyle);
@@ -326,7 +348,7 @@ namespace NoxUI
 
     void UIElement::Arrange(const UIRect& allottedRect)
     {
-        if (!Visible)
+        if (IsCollapsed())
         {
             m_Bounds = {};
             m_LayoutHash = 0;
@@ -450,14 +472,23 @@ namespace NoxUI
 
     void UIElement::UpdateStylesRecursive(const UITheme& theme, float dt)
     {
-        if (!Visible)
+        if (IsCollapsed())
             return;
 
         OnUpdate(dt);
 
-        // Settled on the theme's style for the same class, variant, state and theme version: nothing to resolve or blend.
+        uint64_t extrasHash = 0;
+        if (!StyleClasses.empty() || !InlineStyle.Empty())
+        {
+            UIStateHasher eh;
+            eh(StyleClasses, InlineStyle);
+            extrasHash = eh.Value();
+        }
+
+        // Settled on the theme's style for the same class, variant, extra classes, inline overrides, state and theme version: nothing to resolve or blend.
         const bool sameTarget = m_HasResolvedStyle && m_StyleSettled && m_ResolvedTheme == &theme && m_ResolvedThemeVersion == theme.GetVersion() &&
-                                m_ResolvedState == m_State && m_ResolvedClass == StyleClass && m_ResolvedVariant == StyleVariant;
+                                m_ResolvedState == m_State && m_ResolvedClass == StyleClass && m_ResolvedVariant == StyleVariant &&
+                                m_ResolvedExtrasHash == extrasHash;
         if (sameTarget)
         {
         }
@@ -531,12 +562,22 @@ namespace NoxUI
             m_ResolvedClass = StyleClass;
         if (m_ResolvedVariant != StyleVariant)
             m_ResolvedVariant = StyleVariant;
-        return theme.Resolve(StyleClass, StyleVariant, m_State);
+        if (!StyleClasses.empty() || !InlineStyle.Empty())
+        {
+            UIStateHasher eh;
+            eh(StyleClasses, InlineStyle);
+            m_ResolvedExtrasHash = eh.Value();
+        }
+        else
+        {
+            m_ResolvedExtrasHash = 0;
+        }
+        return theme.Resolve(StyleClass, StyleVariant, StyleClasses, m_State, InlineStyle.Empty() ? nullptr : &InlineStyle);
     }
 
     void UIElement::PaintRecursive(UIDrawList& drawList, const UITheme& theme)
     {
-        if (!Visible)
+        if (!IsPaintVisible())
             return;
 
         OnPaint(drawList, theme);
@@ -614,7 +655,7 @@ namespace NoxUI
                                 uint32_t parentOldPrim, uint32_t parentOldClip, uint32_t parentOldOuter)
     {
         PaintRecord& record = m_PaintRecord;
-        if (!Visible)
+        if (!IsPaintVisible())
         {
             record.Valid = false;
             return;
@@ -744,7 +785,7 @@ namespace NoxUI
 
     UIElement* UIElement::HitTest(const UIVec2& pos)
     {
-        if (!Visible || HitTestMode == UIHitTestMode::None)
+        if (!IsPaintVisible() || HitTestMode == UIHitTestMode::None)
             return nullptr;
 
         if (ClipChildren && !m_Bounds.Contains(pos))

@@ -79,11 +79,92 @@ namespace NoxUI
         UIWidget& Align(UIAlignment h, UIAlignment v) { m_Element->HAlign = h; m_Element->VAlign = v; return *this; }
         UIWidget& HAlign(UIAlignment h) { m_Element->HAlign = h; return *this; }
         UIWidget& VAlign(UIAlignment v) { m_Element->VAlign = v; return *this; }
+        UIWidget& Center() { m_Element->HAlign = UIAlignment::Center; m_Element->VAlign = UIAlignment::Center; return *this; }
 
+        // Attached layout properties (UIGrid, UIDockPanel, UICanvas)
+        UIWidget& GridCell(uint32_t row, uint32_t col, uint32_t rowSpan = 1, uint32_t colSpan = 1)
+        {
+            m_Element->GridRow = row;
+            m_Element->GridColumn = col;
+            m_Element->GridRowSpan = rowSpan;
+            m_Element->GridColumnSpan = colSpan;
+            return *this;
+        }
+        UIWidget& Dock(UIDock dock) { m_Element->Dock = dock; return *this; }
+        UIWidget& Anchor(UIAnchorPreset preset, const UIThickness& offsets = {})
+        {
+            m_Element->SetAnchorPreset(preset, offsets);
+            return *this;
+        }
+
+        // Styling: classes & per-element inline overrides
         UIWidget& Style(std::string styleClass, std::string variant = {})
         {
             m_Element->StyleClass = std::move(styleClass);
             m_Element->StyleVariant = std::move(variant);
+            return *this;
+        }
+        UIWidget& Classes(std::initializer_list<std::string> classes)
+        {
+            m_Element->StyleClasses.assign(classes.begin(), classes.end());
+            return *this;
+        }
+        UIWidget& AddClass(std::string cls)
+        {
+            m_Element->StyleClasses.push_back(std::move(cls));
+            return *this;
+        }
+        UIWidget& Bg(const UIColor& color)
+        {
+            m_Element->DrawBackground = true;
+            m_Element->InlineStyle.FillColor = color;
+            m_Element->InlineStyle.FillToken.clear();
+            return *this;
+        }
+        UIWidget& Bg(std::string_view token)
+        {
+            m_Element->DrawBackground = true;
+            m_Element->InlineStyle.FillToken = std::string(token);
+            m_Element->InlineStyle.FillColor.reset();
+            return *this;
+        }
+        UIWidget& Border(float thickness, const UIColor& color)
+        {
+            m_Element->DrawBackground = true;
+            m_Element->InlineStyle.BorderThickness = thickness;
+            m_Element->InlineStyle.BorderColor = color;
+            m_Element->InlineStyle.BorderToken.clear();
+            return *this;
+        }
+        UIWidget& Border(float thickness, std::string_view token)
+        {
+            m_Element->DrawBackground = true;
+            m_Element->InlineStyle.BorderThickness = thickness;
+            m_Element->InlineStyle.BorderToken = std::string(token);
+            m_Element->InlineStyle.BorderColor.reset();
+            return *this;
+        }
+        UIWidget& Radius(float all) { m_Element->InlineStyle.CornerRadius = UICornerRadius::All(all); return *this; }
+        UIWidget& Radius(const UICornerRadius& r) { m_Element->InlineStyle.CornerRadius = r; return *this; }
+        UIWidget& TextColor(const UIColor& color)
+        {
+            m_Element->InlineStyle.TextColor = color;
+            m_Element->InlineStyle.TextToken.clear();
+            return *this;
+        }
+        UIWidget& TextColor(std::string_view token)
+        {
+            m_Element->InlineStyle.TextToken = std::string(token);
+            m_Element->InlineStyle.TextColor.reset();
+            return *this;
+        }
+        UIWidget& FontSize(float size) { m_Element->InlineStyle.FontSize = size; return *this; }
+        UIWidget& Shadow(float blur, const UIColor& color = { 0.0f, 0.0f, 0.0f, 0.35f }, UIVec2 offset = { 0.0f, 4.0f })
+        {
+            m_Element->DrawBackground = true;
+            m_Element->InlineStyle.ShadowBlur = blur;
+            m_Element->InlineStyle.ShadowColor = color;
+            m_Element->InlineStyle.ShadowOffset = offset;
             return *this;
         }
 
@@ -91,6 +172,9 @@ namespace NoxUI
         UIWidget& Background(bool draw = true) { m_Element->DrawBackground = draw; return *this; }
         UIWidget& Tooltip(std::string tip) { m_Element->Tooltip = std::move(tip); return *this; }
         UIWidget& Visible(bool visible) { m_Element->Visible = visible; return *this; }
+        UIWidget& Visibility(UIVisibility vis) { m_Element->Visibility = vis; return *this; }
+        UIWidget& Hidden() { m_Element->Visibility = UIVisibility::Hidden; return *this; }
+        UIWidget& Collapsed() { m_Element->Visibility = UIVisibility::Collapsed; return *this; }
         UIWidget& Enabled(bool enabled) { m_Element->SetEnabled(enabled); return *this; }
         UIWidget& Name(std::string name) { m_Element->Name = std::move(name); return *this; }
 
@@ -159,6 +243,57 @@ namespace NoxUI
     inline UIWidget<UIGridBox> Grid(uint32_t columns, std::initializer_list<Ref<UIElement>> children)
     {
         return Grid(columns, 6.0f, 6.0f, children);
+    }
+
+    inline UIWidget<UIGrid> GridLayout(
+        std::initializer_list<UIGridLength> columns,
+        std::initializer_list<UIGridLength> rows = {},
+        std::initializer_list<Ref<UIElement>> children = {},
+        float gap = 6.0f)
+    {
+        auto grid = MakeUI<UIGrid>(std::vector<UIGridLength>(columns), std::vector<UIGridLength>(rows), gap, gap);
+        Detail::AppendChildren(*grid, children);
+        return UIWidget<UIGrid>(std::move(grid));
+    }
+
+    inline UIWidget<UIGrid> AutoGrid(
+        std::initializer_list<UIGridLength> columns,
+        std::initializer_list<Ref<UIElement>> children = {},
+        float gap = 6.0f)
+    {
+        auto grid = MakeUI<UIGrid>(std::vector<UIGridLength>(columns), std::vector<UIGridLength>{}, gap, gap);
+        grid->AutoFlow = true;
+        Detail::AppendChildren(*grid, children);
+        return UIWidget<UIGrid>(std::move(grid));
+    }
+
+    inline UIWidget<UIDockPanel> DockPanel(
+        std::initializer_list<Ref<UIElement>> children = {},
+        bool lastChildFill = true,
+        float spacing = 0.0f)
+    {
+        auto dock = MakeUI<UIDockPanel>(lastChildFill, spacing);
+        Detail::AppendChildren(*dock, children);
+        return UIWidget<UIDockPanel>(std::move(dock));
+    }
+
+    inline UIWidget<UICanvas> Canvas(std::initializer_list<Ref<UIElement>> children = {})
+    {
+        auto canvas = MakeUI<UICanvas>();
+        Detail::AppendChildren(*canvas, children);
+        return UIWidget<UICanvas>(std::move(canvas));
+    }
+
+    inline UIWidget<UIOverlayBox> Overlay(std::initializer_list<Ref<UIElement>> children = {})
+    {
+        auto overlay = MakeUI<UIOverlayBox>();
+        Detail::AppendChildren(*overlay, children);
+        return UIWidget<UIOverlayBox>(std::move(overlay));
+    }
+
+    inline UIWidget<UISpacer> Spacer(float flexWeight = 1.0f)
+    {
+        return UIWidget<UISpacer>(MakeUI<UISpacer>(flexWeight));
     }
 
     inline UIWidget<UIScrollView> Scroll(std::initializer_list<Ref<UIElement>> children = {}, float spacing = 8.0f)

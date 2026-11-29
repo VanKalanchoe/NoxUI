@@ -96,15 +96,21 @@ namespace NoxUI
         std::string Name;
         std::string StyleClass = "Panel";
         std::string StyleVariant;
+        std::vector<std::string> StyleClasses; // extra CSS/utility classes applied in order (.cls, StyleClass.cls)
+        UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string Tooltip;
 
         bool Visible = true;
+        UIVisibility Visibility = UIVisibility::Visible;
         bool ClipChildren = false;
         bool DrawBackground = false;
         bool Focusable = false;
         // Tab goes to this element while it has the focus (a console line completes with it) instead of moving the focus on.
         bool CapturesTab = false;
         UIHitTestMode HitTestMode = UIHitTestMode::PassThrough;
+
+        bool IsCollapsed() const { return !Visible || Visibility == UIVisibility::Collapsed; }
+        bool IsPaintVisible() const { return Visible && Visibility == UIVisibility::Visible; }
 
         UISizeMode WidthMode = UISizeMode::Auto;
         UISizeMode HeightMode = UISizeMode::Auto;
@@ -121,10 +127,20 @@ namespace NoxUI
         UIThickness Margin{};
         UIThickness Padding{}; // overrides or adds inner spacing
 
-        // Godot-style anchors (used by UIAnchorBox)
+        // Godot-style anchors (used by UIAnchorBox / UICanvas)
         UIVec2 AnchorMin{ 0.0f, 0.0f };
         UIVec2 AnchorMax{ 0.0f, 0.0f };
         UIThickness AnchorOffsets{};
+
+        // Attached layout properties (used by UIGrid & UIDockPanel)
+        uint32_t GridRow = 0;
+        uint32_t GridColumn = 0;
+        uint32_t GridRowSpan = 1;
+        uint32_t GridColumnSpan = 1;
+        UIDock Dock = UIDock::Left;
+
+        // Applies a Godot-style anchor preset (sets AnchorMin/AnchorMax and optional pixel offsets).
+        void SetAnchorPreset(UIAnchorPreset preset, const UIThickness& offsets = {});
 
         // Events (return true if handled to stop bubbling)
         virtual bool OnPointerEnter(const UIPointerEvent&) { return false; }
@@ -255,6 +271,7 @@ namespace NoxUI
         uint64_t m_ResolvedThemeVersion = 0;
         UIState m_ResolvedState = UIState::Normal;
         std::string m_ResolvedClass, m_ResolvedVariant;
+        uint64_t m_ResolvedExtrasHash = 0;
         // The bounds of this element and the visible ones inside it after its last Arrange.
         uint64_t m_LayoutHash = 0;
         // Measure
