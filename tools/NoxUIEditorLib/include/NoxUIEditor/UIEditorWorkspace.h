@@ -6,13 +6,19 @@
 #include <vector>
 
 #include <NoxUI/NoxUI.h>
+#include <NoxUIEditor/EditorIcons.h>
+#include <NoxUIEditor/StudioTheme.h>
 
 namespace NoxUI::Editor
 {
-    // Embeddable Noesis Studio / Figma-style Visual UI Editor workspace (zero SDL3 / GPU dependencies).
-    // Hosts a pan/zoom artboard stage with 8-point resize handles, categorized widget palette,
-    // clean container-only hierarchy tree, rich categorized Property Inspector (dropdowns, drag scalars,
-    // color pickers, class chips), and Undo/Redo.
+    enum class EditorViewMode : uint8_t
+    {
+        Design = 0,
+        Code,
+        Play
+    };
+
+    // Embeddable Noesis Studio / Figma-grade Visual UI Editor workspace (zero SDL3 / GPU dependencies).
     class UIEditorWorkspace : public UIElement
     {
     public:
@@ -31,11 +37,13 @@ namespace NoxUI::Editor
         UIElement* GetSelected() const { return m_Selected.Lock().get(); }
         void SelectElement(UIElement* element);
 
-        void SetDesignMode(bool designMode);
-        bool IsDesignMode() const { return m_DesignMode; }
+        void SetViewMode(EditorViewMode mode);
+        EditorViewMode GetViewMode() const { return m_ViewMode; }
 
         void SetLightTheme(bool light);
         bool IsLightTheme() const { return m_LightTheme; }
+        void SetLeftTab(int idx);
+        void SetRightTab(int idx);
 
         void Undo();
         void Redo();
@@ -44,7 +52,6 @@ namespace NoxUI::Editor
 
         bool OnKeyDown(const UIKeyEvent& e) override;
 
-        // Optional callback fired when user toggles Light/Dark theme so host can swap UIContext::SetTheme.
         std::function<void(const Ref<UITheme>&)> OnThemeChanged;
 
     private:
@@ -53,6 +60,8 @@ namespace NoxUI::Editor
         void PushUndoSnapshot();
         void RebuildHierarchy();
         void RebuildInspector();
+        void RebuildThemePanel();
+        void RefreshCodeView();
         void AddWidgetToSelected(std::string_view tagName);
         void MoveSelected(int delta);
         void SetArtboardSize(float w, float h, const char* label);
@@ -63,8 +72,10 @@ namespace NoxUI::Editor
         WeakRef<UIElement> m_Selected;
         std::filesystem::path m_CurrentPath = "screen.nui";
 
-        bool m_DesignMode = true;
+        EditorViewMode m_ViewMode = EditorViewMode::Design;
         bool m_LightTheme = false;
+        int m_LeftTab = 0;  // 0 = Layers, 1 = Insert
+        int m_RightTab = 0; // 0 = Design, 1 = Theme
         UIVec2 m_ArtboardSize{ 800.0f, 520.0f };
         UIVec2 m_StagePan{ 0.0f, 0.0f };
         float m_StageZoom = 1.0f;
@@ -72,16 +83,41 @@ namespace NoxUI::Editor
         std::vector<std::string> m_UndoStack;
         std::vector<std::string> m_RedoStack;
 
-        // Editor chrome sub-panels
-        Ref<UIStackBox> m_HierarchyList;
-        Ref<UIStackBox> m_InspectorList;
+        // Top bar
+        Ref<UILabel> m_BreadcrumbLabel;
+        Ref<UIButton> m_DesignTabBtn;
+        Ref<UIButton> m_CodeTabBtn;
+        Ref<UIButton> m_PlayTabBtn;
+        Ref<StudioIconButton> m_ThemeBtn;
+        Ref<UITextInput> m_PathInput;
+
+        // Left panel (Layers | Insert)
+        Ref<UIButton> m_LayersTabBtn;
+        Ref<UIButton> m_InsertTabBtn;
+        Ref<UIElement> m_LayersPane;
+        Ref<UIElement> m_InsertPane;
+        Ref<UITreeView> m_TreeView;
+        std::unordered_map<uint64_t, WeakRef<UIElement>> m_TreeNodeMap;
+        std::string m_LayerFilter;
+
+        // Center stage (Artboard + Code View)
+        Ref<UIOverlayBox> m_CenterStack;
         Ref<UIOverlayBox> m_StageContainer;
         Ref<UIElement> m_ArtboardFrame;
         Ref<UIOverlayBox> m_DocHost;
         Ref<UIElement> m_StageInteraction;
+        Ref<UIStackBox> m_CodePane;
+        Ref<UITextArea> m_CodeEditor;
+
+        // Right panel (Design | Theme)
+        Ref<UIButton> m_DesignInspTabBtn;
+        Ref<UIButton> m_ThemeInspTabBtn;
+        Ref<UIElement> m_DesignInspPane;
+        Ref<UIElement> m_ThemeInspPane;
+        Ref<UIStackBox> m_InspectorList;
+        Ref<UIStackBox> m_ThemeList;
+
+        // Bottom status bar
         Ref<UILabel> m_StatusLabel;
-        Ref<UIButton> m_ModeBtn;
-        Ref<UIButton> m_ThemeBtn;
-        Ref<UITextInput> m_PathInput;
     };
 }

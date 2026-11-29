@@ -213,7 +213,12 @@ if(NOXUI_BUILD_EDITOR)
     target_compile_features(NoxUI_EditorTools PUBLIC cxx_std_20)
 
     if(NOXUI_BUILD_SDL3_BACKEND AND NOXUI_BUILD_NOXRHI_BACKEND)
+        find_package(Stb QUIET)
         add_executable(NoxUIEditor tools/NoxUIEditor/main.cpp)
+        if(Stb_FOUND OR DEFINED Stb_INCLUDE_DIR)
+            target_include_directories(NoxUIEditor SYSTEM PRIVATE ${Stb_INCLUDE_DIR})
+            target_compile_definitions(NoxUIEditor PRIVATE NOXUI_HAS_STB=1 _CRT_SECURE_NO_WARNINGS)
+        endif()
         target_link_libraries(NoxUIEditor PRIVATE
             NoxUI::Core
             NoxUI::EditorTools

@@ -2,6 +2,11 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#ifdef NOXUI_HAS_STB
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -10,6 +15,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <NRIHPP/NRI.hpp>
 #include <NRIHPP/NRIExtensions.hpp>
@@ -18,6 +24,7 @@
 #include <NoxUI/NoxUI.h>
 #include <NoxUI/Backends/noxui_impl_noxrhi.h>
 #include <NoxUI/Backends/noxui_impl_sdl3.h>
+#include <NoxUIEditor/StudioTheme.h>
 #include <NoxUIEditor/UIEditorWorkspace.h>
 
 namespace
@@ -71,9 +78,15 @@ namespace
         bool vsync = false;
         int maxFrames = -1;
         std::string initialFile;
+        std::string screenshotPath;
+        bool screenshotTaken = false;
+        bool startLight = false;
+        bool startInsert = false;
+        bool startCode = false;
+        int startTemplate = -1;
 
         SDL_Window* window = nullptr;
-        int width = 1440;
+        int width = 1472;
         int height = 860;
         bool needsResize = false;
 
@@ -90,6 +103,68 @@ namespace
         uint32_t frameNumber = 0;
         std::chrono::steady_clock::time_point lastTime{};
     };
+
+    void CaptureScreenshot(EditorApp& app, const NoxUI_NoxRHIDrawData& drawData, nri::Extent2D extent)
+    {
+#ifdef NOXUI_HAS_STB
+        if (app.screenshotPath.empty() || app.api == NRI_GRAPHICS_API_NONE)
+            return;
+        const uint32_t w = extent.width >= 64u ? (extent.width & ~63u) : extent.width;
+        const uint32_t h = extent.height;
+        if (w == 0 || h == 0)
+            return;
+
+        app.device.waitIdle();
+        nri::Texture target = app.device.createTexture({
+            .width = w, .height = h, .arrayLayers = 1, .mipLevels = 1, .sampleCount = 1,
+            .usage = NRI_TEXTURE_USAGE_COLOR_ATTACHMENT, .format = NRI_FORMAT_SURFACE
+        });
+        const uint64_t bytes = static_cast<uint64_t>(w) * h * 4ull;
+        nri::Buffer readback = app.device.createBuffer({ .size = bytes, .usage = NRI_BUFFER_USAGE_READBACK });
+
+        nri::CommandAllocator alloc = app.device.createCommandAllocator(NRI_COMMAND_BUFFER_RESET_WITH_ALLOCATOR, NRI_QUEUE_GRAPHICS);
+        nri::CommandBuffer cmd = alloc.allocateCommandBuffer(1);
+        cmd.begin(0, true);
+        NoxUI_ImplNoxRHI_CopyData(cmd, drawData);
+        const nri::TextureBarrierDesc toColor[1] = { {
+            .texture = target.handle(),
+            .before = { nri::AccessBits::None, nri::StageBits::None },
+            .after = { nri::AccessBits::ColorAttachmentWrite, nri::StageBits::ColorAttachmentOutput }
+        } };
+        cmd.resourceBarriers(toColor, {});
+        const nri::RenderAttachDesc att{ .attachment = target.handle(), .loadOp = NRI_LOAD_OP_CLEAR, .storeOp = NRI_STORE_OP_STORE,
+                                         .clearColor = { 0.047f, 0.055f, 0.075f, 1.0f } };
+        cmd.beginRendering({ .renderArea = { w, h }, .colorAttachments = { att }, .isSwapchainPass = false });
+        NoxUI_ImplNoxRHI_RenderDrawData(cmd, drawData);
+        cmd.endRendering();
+        const nri::TextureBarrierDesc toCopy[1] = { {
+            .texture = target.handle(),
+            .before = { nri::AccessBits::ColorAttachmentWrite, nri::StageBits::ColorAttachmentOutput },
+            .after = { nri::AccessBits::TransferRead, nri::StageBits::Transfer }
+        } };
+        cmd.resourceBarriers(toCopy, {});
+        cmd.executionBarrier();
+        target.copyToBuffer(cmd.handle(), readback.handle(), 0, 0, w, h);
+        cmd.end(0);
+        app.device.submitAndWait(cmd, 0);
+
+        const auto* mapped = static_cast<const uint8_t*>(readback.map(0, bytes));
+        std::vector<uint8_t> rgba(static_cast<size_t>(bytes));
+        std::memcpy(rgba.data(), mapped, static_cast<size_t>(bytes));
+        readback.unmap();
+
+        // Surface format is BGRA on Windows Vulkan/D3D12 — swap B and R for PNG.
+        for (size_t i = 0; i < rgba.size(); i += 4)
+            std::swap(rgba[i], rgba[i + 2]);
+
+        if (stbi_write_png(app.screenshotPath.c_str(), static_cast<int>(w), static_cast<int>(h), 4, rgba.data(), static_cast<int>(w * 4)))
+            std::fprintf(stderr, "[NoxUIEditor] Saved screenshot: %s (%ux%u)\n", app.screenshotPath.c_str(), w, h);
+        else
+            std::fprintf(stderr, "[NoxUIEditor] Failed to write screenshot: %s\n", app.screenshotPath.c_str());
+#else
+        (void)app; (void)drawData; (void)extent;
+#endif
+    }
 }
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
@@ -105,6 +180,16 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->vsync = true;
         else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
             app->maxFrames = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc)
+            app->screenshotPath = argv[++i];
+        else if (std::strcmp(argv[i], "--light") == 0)
+            app->startLight = true;
+        else if (std::strcmp(argv[i], "--insert") == 0)
+            app->startInsert = true;
+        else if (std::strcmp(argv[i], "--code") == 0)
+            app->startCode = true;
+        else if (std::strcmp(argv[i], "--template") == 0 && i + 1 < argc)
+            app->startTemplate = std::atoi(argv[++i]);
         else if (argv[i][0] != '-')
             app->initialFile = argv[i];
     }
@@ -177,17 +262,23 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         });
         NoxUI_ImplSDL3_Init(app->window, app->uiContext);
 
-        auto theme = NoxUI::UITheme::CreateDefault();
-        theme->LoadFromFile(ResolveAsset("assets/themes/DefaultDark.nstyle"));
-        app->uiContext.SetTheme(theme);
+        app->uiContext.SetTheme(NoxUI::Editor::CreateStudioTheme(false));
 
         NoxUI::UIFont::SetDefaultFontPath(ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
         NoxUI::UIFont::GetDefault();
 
         app->workspace = NoxUI::MakeUI<NoxUI::Editor::UIEditorWorkspace>(&app->uiContext);
         app->workspace->OnThemeChanged = [ctx = &app->uiContext](const NoxUI::Ref<NoxUI::UITheme>& t) { ctx->SetTheme(t); };
+        if (app->startLight)
+            app->workspace->SetLightTheme(true);
         if (!app->initialFile.empty())
             app->workspace->LoadDocument(app->initialFile);
+        else if (app->startTemplate >= 0)
+            app->workspace->LoadTemplate(app->startTemplate);
+        if (app->startCode)
+            app->workspace->SetViewMode(NoxUI::Editor::EditorViewMode::Code);
+        if (app->startInsert)
+            app->workspace->SetLeftTab(1);
 
         app->uiContext.SetRoot(app->workspace);
         app->lastTime = std::chrono::steady_clock::now();
@@ -278,7 +369,7 @@ SDL_AppResult SDL_AppIterate(void* appstate)
         app->renderGraph.AddPass("EditorUIRender", nri::RGPassFlags::Raster,
             [&](nri::RGBuilder& b)
             {
-                b.SwapchainTarget(app->swapchain, imageIndex, NRI_LOAD_OP_CLEAR, NRI_STORE_OP_STORE, { 0.063f, 0.075f, 0.106f, 1.0f });
+                b.SwapchainTarget(app->swapchain, imageIndex, NRI_LOAD_OP_CLEAR, NRI_STORE_OP_STORE, { 0.047f, 0.055f, 0.075f, 1.0f });
                 b.SetRenderArea(extent, nri::RGViewport::None);
             },
             [drawData](nri::RGPassContext& ctx)
@@ -300,6 +391,12 @@ SDL_AppResult SDL_AppIterate(void* appstate)
         if (app->swapchain.present(frameSlot, imageIndex) == NRI_FRAME_RESULT_RESIZE_REQUIRED)
             app->needsResize = true;
         ++app->frameNumber;
+
+        if (!app->screenshotPath.empty() && !app->screenshotTaken && app->frameNumber >= 3)
+        {
+            app->screenshotTaken = true;
+            CaptureScreenshot(*app, drawData, extent);
+        }
     }
     catch (const std::exception& e)
     {
