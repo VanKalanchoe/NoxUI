@@ -626,7 +626,7 @@ namespace NoxUI
             {
                 UIColor icCol = row.Node->TagColor.a > 0.0f ? row.Node->TagColor : textMuted;
                 icCol.a *= alphaMult;
-                row.Node->OnPaintIcon(drawList, { xBase + 22.0f, cy }, 14.0f, icCol);
+                row.Node->OnPaintIcon(drawList, { xBase + 22.0f, cy }, 16.5f, icCol);
             }
             else if (row.Node->IsFolder)
             {

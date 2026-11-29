@@ -102,7 +102,13 @@ namespace NoxUI
                     return;
                 constexpr float kMargin = 6.0f, kGap = 3.0f, kHeader = 52.0f;
                 const float maxHeight = std::max(140.0f, std::min(340.0f, contentRect.Height() - kMargin * 2.0f));
-                m_Scroll->MaxSize.y = std::max(60.0f, maxHeight - kHeader);
+                const float nextScrollMax = std::max(60.0f, maxHeight - kHeader);
+                if (m_Scroll->MaxSize.y != nextScrollMax)
+                {
+                    m_Scroll->MaxSize.y = nextScrollMax;
+                    m_Scroll->InvalidateCaches();
+                    m_Popup->InvalidateCaches();
+                }
 
                 const UIVec2 desired = m_Popup->Measure();
                 const float w = std::min(desired.x, std::max(180.0f, contentRect.Width() - kMargin * 2.0f));
@@ -122,7 +128,14 @@ namespace NoxUI
 
                 float x = m_Settings.AlignRight ? m_Anchor.Max.x - w : m_Anchor.Min.x;
                 x = std::clamp(x, contentRect.Min.x + kMargin, std::max(contentRect.Min.x + kMargin, contentRect.Max.x - w - kMargin));
-                m_Scroll->MaxSize.y = std::max(60.0f, h - kHeader);
+                const float finalScrollMax = std::max(60.0f, h - kHeader);
+                if (m_Scroll->MaxSize.y != finalScrollMax)
+                {
+                    m_Scroll->MaxSize.y = finalScrollMax;
+                    m_Scroll->InvalidateCaches();
+                    m_Popup->InvalidateCaches();
+                    m_Popup->Measure();
+                }
                 m_Popup->Arrange({ { x, y }, { x + w, y + h } });
             }
 

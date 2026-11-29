@@ -83,6 +83,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
+      - name: Run NoxUITests
+        shell: pwsh
+        run: |
+          ./build/${{ matrix.config }}/NoxUITests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run UIDemo Smoke Test (NRI_GRAPHICS_API_NONE)
         shell: pwsh
         env:

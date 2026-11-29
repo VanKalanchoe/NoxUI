@@ -52,7 +52,15 @@ namespace NoxUI
                 constexpr float kMargin = 6.0f;
                 const float maxPopupH = std::max(80.0f, std::min(320.0f, contentRect.Height() - kMargin * 2.0f));
                 if (m_Scroll)
-                    m_Scroll->MaxSize.y = maxPopupH - m_Popup->Padding.Vertical();
+                {
+                    const float nextScrollMax = maxPopupH - m_Popup->Padding.Vertical();
+                    if (m_Scroll->MaxSize.y != nextScrollMax)
+                    {
+                        m_Scroll->MaxSize.y = nextScrollMax;
+                        m_Scroll->InvalidateCaches();
+                        m_Popup->InvalidateCaches();
+                    }
+                }
 
                 const UIVec2 desired = m_Popup->Measure();
                 const float w = std::min(desired.x, std::max(80.0f, contentRect.Width() - kMargin * 2.0f));

@@ -147,6 +147,7 @@ namespace NoxUI
         for (UIElement* p = this; p != nullptr; p = p->m_Parent)
         {
             p->m_MeasureValid = false;
+            p->m_MeasureKeyPass = ~0ull;
             p->m_ArrangeValid = false;
             p->m_HeightForWidthCacheKey = 0;
         }
@@ -204,7 +205,14 @@ namespace NoxUI
     uint64_t UIElement::MeasureKey()
     {
         if (m_MeasureKeyPass == s_LayoutPass)
+        {
+            if (m_MeasureKeyThisPass != 0 && !OwnLayoutKeyHolds())
+            {
+                m_MeasureKeyThisPass = 0;
+                ForgetLayoutUpward();
+            }
             return m_MeasureKeyThisPass;
+        }
         m_MeasureKeyPass = s_LayoutPass;
         m_MeasureKeyThisPass = 0;
         if (s_LayoutPass == 0 || !OwnLayoutKeyHolds())

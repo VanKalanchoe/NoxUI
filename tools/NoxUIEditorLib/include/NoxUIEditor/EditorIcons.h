@@ -437,7 +437,7 @@ namespace NoxUI::Editor
         {
             WidthMode = UISizeMode::Fill;
             HeightMode = UISizeMode::Fixed;
-            FixedSize = { 62.0f, 64.0f };
+            FixedSize = { 66.0f, 72.0f };
             DrawBackground = false;
             HitTestMode = UIHitTestMode::Self;
             Focusable = true;
@@ -483,12 +483,12 @@ namespace NoxUI::Editor
                 dl.AddRoundedRect(b.Min, b.Max, surf2, glm::vec4(6.0f));
 
             const float cx = b.Center().x;
-            DrawEditorIcon(dl, Icon, { cx, b.Min.y + 23.0f }, 28.0f, hovered ? accent : text);
+            DrawEditorIcon(dl, Icon, { cx, b.Min.y + 25.0f }, 34.0f, hovered ? accent : text);
 
-            const float fs = 11.5f;
+            const float fs = 14.0f;
             const UIVec2 tsz = UILabel::MeasureText(Label, nullptr, fs);
             dl.PushClipRect({ b.Min.x + 1.0f, b.Min.y + 40.0f }, { b.Max.x - 1.0f, b.Max.y - 1.0f });
-            dl.AddText(Label, nullptr, { cx - tsz.x * 0.5f, b.Min.y + 44.0f }, fs, hovered ? text : muted);
+            dl.AddText(Label, nullptr, { cx - tsz.x * 0.5f, b.Min.y + 48.0f }, fs, hovered ? text : muted);
             dl.PopClipRect();
         }
 

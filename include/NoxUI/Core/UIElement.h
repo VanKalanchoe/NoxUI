@@ -59,6 +59,8 @@ namespace NoxUI
         // UIContext: the layout pass begins (HeightForWidth remembers answers until it ends) and ends.
         static void BeginLayoutPass() { s_LayoutPass = ++s_LayoutPassCounter; }
         static void EndLayoutPass() { s_LayoutPass = 0; }
+        // Clears cached measure/arrange/paint results (call when mutating layout fields inside ArrangeChildren).
+        void InvalidateCaches();
 
         const UIRect& GetBounds() const { return m_Bounds; }
         const UIVec2& GetDesiredSize() const { return m_DesiredSize; }
@@ -245,7 +247,6 @@ namespace NoxUI
         // This element and the ones above it measure and arrange again: one inside them was measured or arranged outside their own
         // measure (arrange) -- a popup sized from an event -- so the sizes and bounds they remember may not hold.
         void ForgetLayoutUpward();
-        void InvalidateCaches();
         uint64_t KeyPaintTree(const UIElement* parent, const KeyContext& context);
         void PaintCached(PaintPass& pass, uint32_t parentPrim, uint32_t parentClip, uint32_t parentOuter, bool parentOldValid, uint32_t parentOldPrim,
                          uint32_t parentOldClip, uint32_t parentOldOuter);

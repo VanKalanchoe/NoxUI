@@ -334,7 +334,7 @@ namespace NoxUI::Editor
                 IconLine(dl, { b.Min.x, b.Min.y + kRulerH }, { b.Max.x, b.Min.y + kRulerH }, border, 1.0f);
                 IconLine(dl, { trackX0, b.Min.y }, { trackX0, b.Max.y }, border, 1.0f);
 
-                dl.AddText(Storyboard->Name, nullptr, { b.Min.x + 10.0f, b.Min.y + 4.0f }, 12.0f, text);
+                dl.AddText(Storyboard->Name, nullptr, { b.Min.x + 10.0f, b.Min.y + 5.0f }, 14.5f, text);
 
                 // Time ticks (every 0.5s)
                 const int steps = std::max(2, static_cast<int>(std::ceil(dur / 0.5f)));
@@ -347,7 +347,7 @@ namespace NoxUI::Editor
                     IconLine(dl, { x, b.Min.y + kRulerH }, { x, b.Max.y }, { border.r, border.g, border.b, 0.35f }, 1.0f);
                     char lbl[16];
                     std::snprintf(lbl, sizeof(lbl), "%.1fs", static_cast<double>(t));
-                    dl.AddText(lbl, nullptr, { x + 3.0f, b.Min.y + 4.0f }, 11.0f, muted);
+                    dl.AddText(lbl, nullptr, { x + 4.0f, b.Min.y + 5.0f }, 13.5f, muted);
                 }
 
                 // Tracks + diamond keyframes
@@ -355,7 +355,7 @@ namespace NoxUI::Editor
                 if (Storyboard->Tracks.empty())
                 {
                     dl.AddText("Select an element and click + Keyframe to animate.", nullptr,
-                               { trackX0 + 14.0f, y + 14.0f }, 12.5f, muted);
+                               { trackX0 + 14.0f, y + 14.0f }, 14.5f, muted);
                 }
                 else
                 {
@@ -371,7 +371,7 @@ namespace NoxUI::Editor
                         // Track label
                         const std::string label = tr.TargetName + " . " + UIAnimPropName(tr.Property);
                         dl.PushClipRect({ b.Min.x + 6.0f, y }, { trackX0 - 4.0f, y1 });
-                        dl.AddText(label, nullptr, { b.Min.x + 10.0f, y + 5.0f }, 12.0f, text);
+                        dl.AddText(label, nullptr, { b.Min.x + 10.0f, y + 5.0f }, 14.5f, text);
                         dl.PopClipRect();
 
                         const float cy = (y + y1) * 0.5f;
@@ -425,9 +425,9 @@ namespace NoxUI::Editor
                 if (OnScrub) OnScrub(t);
             }
 
-            static constexpr float kLabelColW = 190.0f;
-            static constexpr float kRulerH = 24.0f;
-            static constexpr float kRowH = 24.0f;
+            static constexpr float kLabelColW = 210.0f;
+            static constexpr float kRulerH = 28.0f;
+            static constexpr float kRowH = 28.0f;
             bool m_Scrubbing = false;
         };
 
@@ -824,7 +824,7 @@ namespace NoxUI::Editor
                 pill += "  " + std::to_string(static_cast<int>(std::round(sel->GetBounds().Width()))) + "x" +
                         std::to_string(static_cast<int>(std::round(sel->GetBounds().Height())));
 
-                constexpr float fs = 12.0f;
+                constexpr float fs = 14.0f;
                 const UIVec2 tsz = UILabel::MeasureText(pill, nullptr, fs);
                 const float pw = tsz.x + 14.0f;
                 const float ph = tsz.y + 6.0f;
@@ -1070,12 +1070,12 @@ namespace NoxUI::Editor
         statusBar->DrawBackground = true;
         statusBar->Padding = UIThickness::Symmetric(10.0f, 3.0f);
 
-        m_BreadcrumbLabel = MakeUI<UILabel>("SettingsScreen", 12.0f);
+        m_BreadcrumbLabel = MakeUI<UILabel>("SettingsScreen", 14.0f);
         m_BreadcrumbLabel->VAlign = UIAlignment::Center;
         statusBar->AddChild(m_BreadcrumbLabel);
         statusBar->AddChild(MakeUI<UISpacer>(1.0f));
 
-        m_StatusLabel = MakeUI<UILabel>("Click/Drag Add Element  |  Drag handles to resize  |  Drag tabs to dock/float", 12.0f);
+        m_StatusLabel = MakeUI<UILabel>("Click/Drag Add Element  |  Drag handles to resize  |  Drag tabs to dock/float", 14.0f);
         m_StatusLabel->VAlign = UIAlignment::Center;
         m_StatusLabel->InlineStyle.TextToken = "$TextMuted";
         statusBar->AddChild(m_StatusLabel);
@@ -1105,7 +1105,7 @@ namespace NoxUI::Editor
         m_DockSpace->AddPanel("Viewport",    m_ViewportPanel,   UIDockDropZone::Center, "", 1.0f);
         m_DockSpace->AddPanel("XML Code",    m_CodePanel,       UIDockDropZone::Center, "Viewport", 1.0f);
         m_DockSpace->AddPanel("Animation",   m_TimelinePanel,   UIDockDropZone::Bottom, "Viewport", 0.24f);
-        m_DockSpace->AddPanel("Add Element", m_AddElementPanel, UIDockDropZone::OuterLeft, "", 0.19f);
+        m_DockSpace->AddPanel("Add Element", m_AddElementPanel, UIDockDropZone::OuterLeft, "", 0.21f);
         m_DockSpace->AddPanel("Navigator",   m_NavigatorPanel,  UIDockDropZone::Bottom, "Add Element", 0.48f);
         m_DockSpace->AddPanel("Properties",  m_PropertiesPanel, UIDockDropZone::OuterRight, "", 0.24f);
         m_DockSpace->AddPanel("Data",        m_DataPanel,       UIDockDropZone::Center, "Properties", 1.0f);
@@ -1191,7 +1191,7 @@ namespace NoxUI::Editor
             if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get())) ov->ApplyStageTransform();
             UpdateZoomLabel();
         });
-        m_ZoomLabel = MakeUI<UILabel>("100%", 12.5f);
+        m_ZoomLabel = MakeUI<UILabel>("100%", 14.5f);
         m_ZoomLabel->VAlign = UIAlignment::Center;
         m_ZoomLabel->InlineStyle.TextToken = "$TextMuted";
         bar->AddChild(m_ZoomLabel);
@@ -1416,7 +1416,7 @@ namespace NoxUI::Editor
         m_TreeView = MakeUI<UITreeView>();
         m_TreeView->WidthMode = UISizeMode::Fill;
         m_TreeView->HeightMode = UISizeMode::Fill;
-        m_TreeView->RowHeight = 25.0f;
+        m_TreeView->RowHeight = 29.0f;
         m_TreeView->ShowTagDots = false;
         m_TreeView->OnSelect = [this](uint64_t id)
         {
@@ -1528,7 +1528,7 @@ namespace NoxUI::Editor
         m_AnimLoopBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_AnimLoopBtn);
 
-        m_AnimTimeLabel = MakeUI<UILabel>("0.00s / 2.00s", 12.0f);
+        m_AnimTimeLabel = MakeUI<UILabel>("0.00s / 2.00s", 14.0f);
         m_AnimTimeLabel->VAlign = UIAlignment::Center;
         m_AnimTimeLabel->Margin = { 6.0f, 0.0f, 6.0f, 0.0f };
         bar->AddChild(m_AnimTimeLabel);
@@ -2042,7 +2042,7 @@ namespace NoxUI::Editor
         ic->VAlign = UIAlignment::Center;
         hdr->AddChild(ic);
 
-        auto tagLbl = MakeUI<UILabel>(std::string(tag), 13.0f);
+        auto tagLbl = MakeUI<UILabel>(std::string(tag), 15.0f);
         tagLbl->VAlign = UIAlignment::Center;
         tagLbl->InlineStyle.TextToken = "$TextMuted";
         hdr->AddChild(tagLbl);
@@ -2064,11 +2064,11 @@ namespace NoxUI::Editor
         auto makeRow = [](const std::string& label, const Ref<UIElement>& control) -> Ref<UIGrid>
         {
             auto row = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{ UIGridLength::Px(72.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{ UIGridLength::Px(84.0f), UIGridLength::Star(1.0f) },
                 std::vector<UIGridLength>{}, 8.0f, 2.0f);
             row->AutoFlow = true;
             row->WidthMode = UISizeMode::Fill;
-            auto lbl = MakeUI<UILabel>(label, 12.5f);
+            auto lbl = MakeUI<UILabel>(label, 14.5f);
             lbl->InlineStyle.TextToken = "$TextMuted";
             lbl->VAlign = UIAlignment::Center;
             row->AddChild(lbl);
