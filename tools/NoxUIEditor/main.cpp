@@ -334,7 +334,8 @@ SDL_AppResult SDL_AppIterate(void* appstate)
 
         // Event-driven idle sleep: when sitting idle (no input for 450ms), sleep until the next SDL event
         // so the editor uses ~0% GPU and ~0% CPU instead of spinning at full power.
-        if (app->maxFrames < 0 && app->frameNumber >= 4 && !app->needsResize)
+        if (app->maxFrames < 0 && app->frameNumber >= 4 && !app->needsResize &&
+            !(app->workspace && app->workspace->IsAnimating()))
         {
             const auto idleMs = std::chrono::duration_cast<std::chrono::milliseconds>(now - app->lastActivity).count();
             if (idleMs > 450)

@@ -20,14 +20,15 @@ namespace NoxUI::Editor
         Play
     };
 
-    // Embeddable Noesis Studio-inspired Visual UI Editor built on UIDockSpace (real movable, dockable, floatable panels).
+    // Embeddable Noesis Studio-grade Visual UI Editor built on UIDockSpace (movable/dockable/floatable panels,
+    // viewport adorners & direct resize, keyframe Animation Timeline, Design-Time DataContext bindings, and Resources/CSS).
     class UIEditorWorkspace : public UIElement
     {
     public:
         NOXUI_STATE_HASH(UIEditorWorkspace)
         explicit UIEditorWorkspace(UIContext* context = nullptr);
 
-        void SetContext(UIContext* context) { m_Context = context; }
+        void SetContext(UIContext* context) { m_Context = context; if (m_DockSpace) m_DockSpace->SetContext(context); }
 
         void LoadTemplate(int templateIndex);
         void NewDocument() { LoadTemplate(0); }
@@ -38,12 +39,19 @@ namespace NoxUI::Editor
         const Ref<UIElement>& GetDocumentRoot() const { return m_DocRoot; }
         UIElement* GetSelected() const { return m_Selected.Lock().get(); }
         void SelectElement(UIElement* element);
+        void FocusDockPanel(const std::string& title);
 
         void SetViewMode(EditorViewMode mode);
         EditorViewMode GetViewMode() const { return m_ViewMode; }
 
         void SetLightTheme(bool light);
         bool IsLightTheme() const { return m_LightTheme; }
+        bool IsAnimating() const { return m_Storyboard.Playing; }
+
+        UIStoryboard& GetStoryboard() { return m_Storyboard; }
+        UIDataContext& GetDataContext() { return m_DataContext; }
+        void ApplyDataContext();
+        void EvaluateStoryboardAt(float timeSeconds);
 
         void Undo();
         void Redo();
@@ -52,7 +60,18 @@ namespace NoxUI::Editor
 
         bool OnKeyDown(const UIKeyEvent& e) override;
 
+        // Accessors for interactive testing and host integration
+        const Ref<UIElement>& GetArtboardFrame() const { return m_ArtboardFrame; }
+        const Ref<UIElement>& GetStageOverlay() const { return m_StageInteraction; }
+        const Ref<UIDockSpace>& GetDockSpace() const { return m_DockSpace; }
+        const Ref<UIStackBox>& GetActivityRail() const { return m_ActivityRail; }
+        const Ref<UIStackBox>& GetPaletteList() const { return m_PaletteList; }
+        const Ref<UIStackBox>& GetInspectorList() const { return m_InspectorList; }
+
         std::function<void(const Ref<UITheme>&)> OnThemeChanged;
+
+    protected:
+        void OnUpdate(float dt) override;
 
     private:
         void BuildChrome();
@@ -60,19 +79,25 @@ namespace NoxUI::Editor
         Ref<UIElement> BuildCodePanel();
         Ref<UIElement> BuildAddElementPanel();
         Ref<UIElement> BuildNavigatorPanel();
+        Ref<UIElement> BuildTimelinePanel();
         Ref<UIElement> BuildPropertiesPanel();
-        Ref<UIElement> BuildThemePanel();
+        Ref<UIElement> BuildDataPanel();
+        Ref<UIElement> BuildResourcesPanel();
 
         void AttachDocument(const Ref<UIElement>& doc);
+        void InitTemplateSampleDataAndAnim(int templateIndex);
         void PushUndoSnapshot();
         void RebuildHierarchy();
         void RebuildInspector();
         void RebuildPalette();
-        void RebuildThemePanel();
+        void RebuildDataPanel();
+        void RebuildResourcesPanel();
         void RefreshCodeView();
-        void AddWidgetToSelected(std::string_view tagName);
+        void AddWidgetToSelected(std::string_view tagName, UIElement* explicitTarget = nullptr, const UIVec2* dropLayoutPos = nullptr);
+        void ReparentElement(UIElement* dragged, UIElement* target);
         void SetArtboardSize(float w, float h, const char* label);
         void UpdateZoomLabel();
+        void UpdateTimelineTimeLabel();
         void SetStatus(std::string msg);
 
         UIContext* m_Context = nullptr;
@@ -82,21 +107,29 @@ namespace NoxUI::Editor
 
         EditorViewMode m_ViewMode = EditorViewMode::Design;
         bool m_LightTheme = false;
-        UIVec2 m_ArtboardSize{ 800.0f, 520.0f };
+        UIVec2 m_ArtboardSize{ 720.0f, 460.0f };
         UIVec2 m_StagePan{ 0.0f, 0.0f };
         float m_StageZoom = 1.0f;
+
+        UIStoryboard m_Storyboard;
+        UIAnimProp m_SelectedAnimProp = UIAnimProp::Opacity;
+        UIDataContext m_DataContext;
+        std::string m_CustomCss = ".glow {\n  border-color: #3794FF;\n  border-width: 2px;\n}\n";
 
         std::vector<std::string> m_UndoStack;
         std::vector<std::string> m_RedoStack;
 
-        // DockSpace + Panel references
+        // DockSpace + Panels
+        Ref<UIStackBox> m_ActivityRail;
         Ref<UIDockSpace> m_DockSpace;
         Ref<UIElement> m_ViewportPanel;
         Ref<UIElement> m_CodePanel;
         Ref<UIElement> m_AddElementPanel;
         Ref<UIElement> m_NavigatorPanel;
+        Ref<UIElement> m_TimelinePanel;
         Ref<UIElement> m_PropertiesPanel;
-        Ref<UIElement> m_ThemePanel;
+        Ref<UIElement> m_DataPanel;
+        Ref<UIElement> m_ResourcesPanel;
 
         // Toolbar / Chrome controls
         Ref<UITextInput> m_PathInput;
@@ -118,10 +151,18 @@ namespace NoxUI::Editor
         Ref<UIElement> m_StageInteraction;
         Ref<UITextArea> m_CodeEditor;
 
-        // Properties & Theme
+        // Animation Timeline
+        Ref<StudioIconButton> m_AnimPlayBtn;
+        Ref<StudioIconButton> m_AnimLoopBtn;
+        Ref<UILabel> m_AnimTimeLabel;
+        Ref<UIElement> m_TimelineCanvas;
+
+        // Properties, Data & Resources
         Ref<UIStackBox> m_InspectorList;
         std::string m_PropFilter;
+        Ref<UIStackBox> m_DataList;
         Ref<UIStackBox> m_ThemeList;
+        Ref<UITextArea> m_CssEditor;
 
         // Status Bar
         Ref<UILabel> m_BreadcrumbLabel;

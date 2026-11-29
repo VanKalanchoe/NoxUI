@@ -6,6 +6,11 @@
 
 #include <NoxUI/NoxUI.h>
 
+#ifdef NOXUI_HAS_EDITOR_TESTS
+#include "NoxUIEditor/StudioTheme.h"
+#include "NoxUIEditor/UIEditorWorkspace.h"
+#endif
+
 using namespace NoxUI;
 
 namespace
@@ -724,6 +729,169 @@ namespace
         ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
         CHECK(dl.GetPrimitives().size() > 3);
     }
+
+    void TestFixedSizeUnderStretchAndCoreUpgrades()
+    {
+        // 1. Explicit FixedSize must be respected in VStack, UIGrid, and UIDockPanel even with default HAlign/VAlign::Stretch.
+        auto vstack = CreateRef<UIStackBox>(UIOrientation::Vertical, 4.0f);
+        auto fixedChild = CreateRef<UIElement>();
+        fixedChild->WidthMode = UISizeMode::Fixed;
+        fixedChild->HeightMode = UISizeMode::Fixed;
+        fixedChild->FixedSize = { 120.0f, 40.0f };
+        vstack->AddChild(fixedChild);
+        vstack->Measure();
+        vstack->Arrange({ { 0.0f, 0.0f }, { 400.0f, 300.0f } });
+        CHECK(std::abs(fixedChild->GetBounds().Width() - 120.0f) < 0.5f);
+        CHECK(std::abs(fixedChild->GetBounds().Height() - 40.0f) < 0.5f);
+
+        auto grid = CreateRef<UIGrid>(
+            std::vector<UIGridLength>{ UIGridLength::Star(1.0f) },
+            std::vector<UIGridLength>{ UIGridLength::Star(1.0f) });
+        auto gChild = CreateRef<UIElement>();
+        gChild->WidthMode = UISizeMode::Fixed;
+        gChild->HeightMode = UISizeMode::Fixed;
+        gChild->FixedSize = { 150.0f, 50.0f };
+        grid->AddChild(gChild);
+        grid->Measure();
+        grid->Arrange({ { 0.0f, 0.0f }, { 400.0f, 300.0f } });
+        CHECK(std::abs(gChild->GetBounds().Width() - 150.0f) < 0.5f);
+        CHECK(std::abs(gChild->GetBounds().Height() - 50.0f) < 0.5f);
+
+        // 2. Storyboard keyframe interpolation
+        UIStoryboard sb;
+        sb.Duration = 2.0f;
+        auto& tr = sb.FindOrAddTrack("Card", UIAnimProp::Opacity);
+        tr.SetKeyframe(0.0f, 0.0f);
+        tr.SetKeyframe(1.0f, 1.0f, UIEasing::Linear);
+        float sampled = -1.0f;
+        sb.Evaluate(0.5f, [&](const std::string&, UIAnimProp, float v) { sampled = v; });
+        CHECK(std::abs(sampled - 0.5f) < 0.01f);
+
+        // 3. UIDataContext MVVM binding + Reflection hex color/transform round-trip
+        auto root = UIMarkup::LoadXmlString(
+            R"(<VStack Name="Root" Bg="#336699" BorderColor="#FFFFFF" BorderThickness="2" ShadowBlur="8" TranslateX="12" ScaleX="1.25">
+                <Label Name="HeroTitle" Text="Init" />
+                <ProgressBar Name="Hp" Progress="0.2" />
+               </VStack>)");
+        CHECK(root != nullptr);
+        CHECK(root->InlineStyle.FillColor.has_value());
+        CHECK(std::abs(root->InlineStyle.BorderThickness.value_or(0.0f) - 2.0f) < 0.01f);
+        CHECK(std::abs(root->RenderTransform.Translate.x - 12.0f) < 0.01f);
+        CHECK(std::abs(root->RenderTransform.Scale.x - 1.25f) < 0.01f);
+
+        UIDataContext dc;
+        dc.Set("Title", "Updated Hero");
+        dc.Set("Health", "0.90");
+        dc.BindProperty("HeroTitle", "Text", "Title");
+        dc.BindProperty("Hp", "Progress", "Health");
+        dc.ApplyToTree(root.get());
+        auto* lbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(root.get(), "HeroTitle"));
+        auto* pb  = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(root.get(), "Hp"));
+        CHECK(lbl != nullptr && lbl->Text == "Updated Hero");
+        CHECK(pb != nullptr && std::abs(pb->GetFraction() - 0.90f) < 0.01f);
+    }
+
+#ifdef NOXUI_HAS_EDITOR_TESTS
+    void TestEditorInteractiveClicksAndViewportResize()
+    {
+        UIContext ctx;
+        ctx.SetTheme(Editor::CreateStudioTheme(false));
+        auto ws = MakeUI<Editor::UIEditorWorkspace>(&ctx);
+        ws->OnThemeChanged = [&ctx](const Ref<UITheme>& t) { ctx.SetTheme(t); };
+        ctx.SetRoot(ws);
+
+        UIDrawList dl;
+        auto pump = [&]() { ctx.UpdateAndRender(dl, { 1472.0f, 860.0f }, 1.0f / 60.0f); };
+        auto clickAt = [&](UIVec2 p)
+        {
+            ctx.OnPointerMove(p);
+            ctx.OnPointerDown(p, UIMouseButton::Left);
+            ctx.OnPointerUp(p, UIMouseButton::Left);
+            pump();
+        };
+        auto dragBetween = [&](UIVec2 a, UIVec2 b)
+        {
+            ctx.OnPointerMove(a);
+            ctx.OnPointerDown(a, UIMouseButton::Left);
+            ctx.OnPointerMove((a + b) * 0.5f);
+            ctx.OnPointerMove(b);
+            ctx.OnPointerUp(b, UIMouseButton::Left);
+            pump();
+        };
+
+        pump();
+
+        // 1. Click Left Activity Rail Theme button -> MUST toggle light theme!
+        UIElement* railTheme = UIDataContext::FindByName(ws.get(), "RailTheme");
+        CHECK(railTheme != nullptr);
+        CHECK(!ws->IsLightTheme());
+        clickAt(railTheme->GetBounds().Center());
+        CHECK(ws->IsLightTheme());
+        clickAt(railTheme->GetBounds().Center());
+        CHECK(!ws->IsLightTheme());
+
+        // 2. Click Left Activity Rail Data button -> MUST activate Data tab!
+        UIElement* railData = UIDataContext::FindByName(ws.get(), "RailData");
+        CHECK(railData != nullptr);
+        clickAt(railData->GetBounds().Center());
+        auto dataNode = ws->GetDockSpace()->FindNodeByPanelTitle("Data");
+        CHECK(dataNode != nullptr && dataNode->TabPanel != nullptr);
+        CHECK(dataNode->TabPanel->GetTabTitle(dataNode->TabPanel->GetActiveTab()) == "Data");
+        // Switch back to Properties
+        ws->FocusDockPanel("Properties");
+        pump();
+
+        // 3. Click Add Element icon ("Add_Button") -> MUST insert a new UIButton into the document!
+        const size_t beforeChildren = ws->GetDocumentRoot()->GetChildren().size();
+        UIElement* addBtn = UIDataContext::FindByName(ws.get(), "Add_Button");
+        CHECK(addBtn != nullptr);
+        clickAt(addBtn->GetBounds().Center());
+        CHECK(ws->GetDocumentRoot()->GetChildren().size() == beforeChildren + 1);
+        CHECK(dynamic_cast<UIButton*>(ws->GetSelected()) != nullptr);
+
+        // 4. Click Properties HAlign_Center icon -> MUST change selected element HAlign!
+        UIElement* hCenterBtn = UIDataContext::FindByName(ws.get(), "HAlign_Center");
+        CHECK(hCenterBtn != nullptr);
+        clickAt(hCenterBtn->GetBounds().Center());
+        CHECK(ws->GetSelected()->HAlign == UIAlignment::Center);
+
+        // 5. Resize Root Artboard right inside the Viewport via its SE handle!
+        ws->SelectElement(ws->GetDocumentRoot().get());
+        pump();
+        const UIRect abBefore = ws->GetArtboardFrame()->GetBounds();
+        const UIVec2 seRoot = abBefore.Max;
+        dragBetween(seRoot, { seRoot.x + 40.0f, seRoot.y + 30.0f });
+        const UIRect abAfter = ws->GetArtboardFrame()->GetBounds();
+        CHECK(abAfter.Width() > abBefore.Width() + 30.0f);
+        CHECK(abAfter.Height() > abBefore.Height() + 20.0f);
+
+        // 6. Resize Child ("Header") right inside the Viewport via its SE handle!
+        UIElement* header = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Header");
+        CHECK(header != nullptr);
+        ws->SelectElement(header);
+        pump();
+        const UIRect hdrBefore = header->GetBounds();
+        const UIVec2 seHdr = hdrBefore.Max;
+        dragBetween(seHdr, { seHdr.x - 100.0f, seHdr.y + 24.0f });
+        const UIRect hdrAfter = header->GetBounds();
+        CHECK(hdrAfter.Width() < hdrBefore.Width() - 70.0f);
+        CHECK(hdrAfter.Height() > hdrBefore.Height() + 14.0f);
+
+        // 7. Animation Timeline scrub updates Header Opacity & TranslateY live!
+        ws->EvaluateStoryboardAt(0.0f);
+        CHECK(header->Opacity < 0.25f);
+        CHECK(header->RenderTransform.Translate.y < -10.0f);
+        ws->EvaluateStoryboardAt(1.0f);
+        CHECK(header->Opacity > 0.95f);
+        CHECK(std::abs(header->RenderTransform.Translate.y) < 0.5f);
+
+        // 8. Design-Time DataContext updates bound Title label live!
+        ws->GetDataContext().Set("ScreenTitle", "Live Bound Settings");
+        ws->ApplyDataContext();
+        auto* titleLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Title"));
+        CHECK(titleLbl != nullptr && titleLbl->Text == "Live Bound Settings");
+    }
+#endif
 }
 
 int main()
@@ -749,6 +917,10 @@ int main()
     TestCssStyleParser();
     TestObservableBindingsAndAutoPrune();
     TestLiveInspectorOverlay();
+    TestFixedSizeUnderStretchAndCoreUpgrades();
+#ifdef NOXUI_HAS_EDITOR_TESTS
+    TestEditorInteractiveClicksAndViewportResize();
+#endif
 
     if (g_Failures == 0)
     {

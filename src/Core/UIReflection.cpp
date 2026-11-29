@@ -84,6 +84,42 @@ namespace NoxUI
             return buf;
         }
 
+        std::string FormatHexColor(const UIColor& c)
+        {
+            const auto toByte = [](float v) -> unsigned int {
+                return static_cast<unsigned int>(std::clamp(std::lround(v * 255.0f), 0l, 255l));
+            };
+            char buf[16];
+            const unsigned int r = toByte(c.r), g = toByte(c.g), b = toByte(c.b), a = toByte(c.a);
+            if (a == 255u)
+                std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
+            else
+                std::snprintf(buf, sizeof(buf), "#%02X%02X%02X%02X", r, g, b, a);
+            return buf;
+        }
+
+        bool ParseHexColor(std::string_view sv, UIColor& out)
+        {
+            sv = Trim(sv);
+            if (sv.empty() || sv.front() != '#') return false;
+            sv.remove_prefix(1);
+            if (sv.size() != 6 && sv.size() != 8) return false;
+            auto hexByte = [](std::string_view s, uint8_t& b) -> bool {
+                unsigned int val = 0;
+                const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), val, 16);
+                if (ec != std::errc{} || ptr != s.data() + s.size()) return false;
+                b = static_cast<uint8_t>(val);
+                return true;
+            };
+            uint8_t r = 0, g = 0, b = 0, a = 255;
+            if (!hexByte(sv.substr(0, 2), r) || !hexByte(sv.substr(2, 2), g) || !hexByte(sv.substr(4, 2), b))
+                return false;
+            if (sv.size() == 8 && !hexByte(sv.substr(6, 2), a))
+                return false;
+            out = { r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f };
+            return true;
+        }
+
         std::string FormatThickness(const UIThickness& t)
         {
             if (t.Left == t.Top && t.Top == t.Right && t.Right == t.Bottom)
@@ -496,11 +532,80 @@ namespace NoxUI
                   e.SetAnchorPreset(p, e.AnchorOffsets);
                   return true;
               } },
+            { "AnchorOffsets", "Canvas", UIPropKind::Thickness,
+              [](const UIElement& e) { return FormatThickness(e.AnchorOffsets); },
+              [](UIElement& e, std::string_view v) { return ParseThickness(v, e.AnchorOffsets); } },
             { "Bg", "Style", UIPropKind::String,
-              [](const UIElement& e) { return e.InlineStyle.FillToken; },
+              [](const UIElement& e) {
+                  if (!e.InlineStyle.FillToken.empty()) return e.InlineStyle.FillToken;
+                  if (e.InlineStyle.FillColor) return FormatHexColor(*e.InlineStyle.FillColor);
+                  return std::string();
+              },
               [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v.empty()) { e.DrawBackground = false; e.InlineStyle.FillToken.clear(); e.InlineStyle.FillColor.reset(); return true; }
                   e.DrawBackground = true;
-                  e.InlineStyle.FillToken = std::string(Trim(v));
+                  UIColor c{};
+                  if (ParseHexColor(v, c)) { e.InlineStyle.FillToken.clear(); e.InlineStyle.FillColor = c; return true; }
+                  e.InlineStyle.FillColor.reset();
+                  e.InlineStyle.FillToken = std::string(v);
+                  return true;
+              } },
+            { "BgBottom", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.InlineStyle.FillColorBottom ? FormatHexColor(*e.InlineStyle.FillColorBottom) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  e.DrawBackground = true;
+                  e.InlineStyle.UseGradient = true;
+                  e.InlineStyle.FillColorBottom = c;
+                  return true;
+              } },
+            { "Gradient", "Style", UIPropKind::Bool,
+              [](const UIElement& e) { return e.InlineStyle.UseGradient.value_or(false) ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) {
+                  bool b = false;
+                  if (!ParseBool(v, b)) return false;
+                  e.InlineStyle.UseGradient = b;
+                  return true;
+              } },
+            { "BorderColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  if (!e.InlineStyle.BorderToken.empty()) return e.InlineStyle.BorderToken;
+                  if (e.InlineStyle.BorderColor) return FormatHexColor(*e.InlineStyle.BorderColor);
+                  return std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v.empty()) { e.InlineStyle.BorderToken.clear(); e.InlineStyle.BorderColor.reset(); return true; }
+                  UIColor c{};
+                  if (ParseHexColor(v, c)) { e.InlineStyle.BorderToken.clear(); e.InlineStyle.BorderColor = c; return true; }
+                  e.InlineStyle.BorderColor.reset();
+                  e.InlineStyle.BorderToken = std::string(v);
+                  return true;
+              } },
+            { "BorderThickness", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return e.InlineStyle.BorderThickness ? FormatFloat(*e.InlineStyle.BorderThickness) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  float t = 0.0f;
+                  if (!ParseFloat(v, t)) return false;
+                  e.InlineStyle.BorderThickness = t;
+                  return true;
+              } },
+            { "ShadowColor", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.InlineStyle.ShadowColor ? FormatHexColor(*e.InlineStyle.ShadowColor) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  e.InlineStyle.ShadowColor = c;
+                  return true;
+              } },
+            { "ShadowBlur", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return e.InlineStyle.ShadowBlur ? FormatFloat(*e.InlineStyle.ShadowBlur) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  float b = 0.0f;
+                  if (!ParseFloat(v, b)) return false;
+                  e.InlineStyle.ShadowBlur = b;
                   return true;
               } },
             { "Radius", "Style", UIPropKind::Float,
@@ -510,7 +615,19 @@ namespace NoxUI
                   if (!ParseFloat(v, r)) return false;
                   e.InlineStyle.CornerRadius = UICornerRadius::All(r);
                   return true;
-              } }
+              } },
+            { "TranslateX", "Transform", UIPropKind::Float,
+              [](const UIElement& e) { return e.RenderTransform.Translate.x != 0.0f ? FormatFloat(e.RenderTransform.Translate.x) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Translate.x); } },
+            { "TranslateY", "Transform", UIPropKind::Float,
+              [](const UIElement& e) { return e.RenderTransform.Translate.y != 0.0f ? FormatFloat(e.RenderTransform.Translate.y) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Translate.y); } },
+            { "ScaleX", "Transform", UIPropKind::Float,
+              [](const UIElement& e) { return e.RenderTransform.Scale.x != 1.0f ? FormatFloat(e.RenderTransform.Scale.x) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Scale.x); } },
+            { "ScaleY", "Transform", UIPropKind::Float,
+              [](const UIElement& e) { return e.RenderTransform.Scale.y != 1.0f ? FormatFloat(e.RenderTransform.Scale.y) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Scale.y); } }
         };
         Register<UIElement>("Element", "", std::move(baseProps));
 

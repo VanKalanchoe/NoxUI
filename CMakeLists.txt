@@ -255,4 +255,8 @@ if(NOXUI_BUILD_TESTS)
 
     add_executable(NoxUITests tests/NoxUITests.cpp)
     target_link_libraries(NoxUITests PRIVATE NoxUI::Core)
+    if(NOXUI_BUILD_EDITOR)
+        target_link_libraries(NoxUITests PRIVATE NoxUI::EditorTools)
+        target_compile_definitions(NoxUITests PRIVATE NOXUI_HAS_EDITOR_TESTS=1)
+    endif()
 endif()

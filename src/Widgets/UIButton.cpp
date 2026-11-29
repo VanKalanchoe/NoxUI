@@ -12,7 +12,12 @@ namespace NoxUI
         UIStyleBox ResolveButtonStyle(const UIButton& button, const UIStyleBox& fallback)
         {
             if (const UIContext* ctx = UIContext::GetCurrent(); ctx && ctx->GetTheme())
-                return ctx->GetTheme()->Resolve(button.StyleClass, button.StyleVariant, button.GetState());
+                return ctx->GetTheme()->Resolve(
+                    button.StyleClass,
+                    button.StyleVariant,
+                    button.StyleClasses,
+                    button.GetState(),
+                    button.InlineStyle.Empty() ? nullptr : &button.InlineStyle);
             return fallback;
         }
     }

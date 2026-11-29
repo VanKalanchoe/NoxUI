@@ -409,7 +409,7 @@ namespace NoxUI
             const UIVec2 desired = child->GetDesiredSize();
             UIRect childRect = contentRect;
 
-            if (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill)
+            if (child->WidthMode == UISizeMode::Fixed || (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill))
             {
                 const float w = std::min(desired.x, contentRect.Width());
                 if (child->HAlign == UIAlignment::Center)
@@ -419,7 +419,7 @@ namespace NoxUI
                 childRect.Max.x = childRect.Min.x + w;
             }
 
-            if (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill)
+            if (child->HeightMode == UISizeMode::Fixed || (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill))
             {
                 const float h = std::min(desired.y, contentRect.Height());
                 if (child->VAlign == UIAlignment::Center)
@@ -822,7 +822,7 @@ namespace NoxUI
             }
         }
 
-        if (HitTestMode == UIHitTestMode::Self && m_Bounds.Contains(pos))
+        if ((HitTestMode == UIHitTestMode::Self || OnMouseDown || OnMouseUp) && m_Bounds.Contains(pos))
             return this;
 
         return nullptr;

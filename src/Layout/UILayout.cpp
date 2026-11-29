@@ -149,7 +149,7 @@ namespace NoxUI
                 slot.Min.x = cursor;
                 slot.Max.x = cursor + childMain;
 
-                if (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill)
+                if (child->HeightMode == UISizeMode::Fixed || (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill))
                 {
                     const float cw = std::max(0.0f, childMain - child->Margin.Horizontal());
                     const float childH = child->HeightForWidth(cw) + child->Margin.Vertical();
@@ -166,7 +166,7 @@ namespace NoxUI
                 slot.Min.y = cursor;
                 slot.Max.y = cursor + childMain;
 
-                if (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill)
+                if (child->WidthMode == UISizeMode::Fixed || (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill))
                 {
                     const float w = std::min(desired.x, contentRect.Width());
                     if (child->HAlign == UIAlignment::Center)
@@ -674,7 +674,7 @@ namespace NoxUI
             };
 
             const UIVec2 desired = p.Child->GetDesiredSize();
-            if (p.Child->HAlign != UIAlignment::Stretch && p.Child->WidthMode != UISizeMode::Fill)
+            if (p.Child->WidthMode == UISizeMode::Fixed || (p.Child->HAlign != UIAlignment::Stretch && p.Child->WidthMode != UISizeMode::Fill))
             {
                 const float w = std::min(desired.x, cellW);
                 if (p.Child->HAlign == UIAlignment::Center)
@@ -683,7 +683,7 @@ namespace NoxUI
                     slot.Min.x = slot.Max.x - w;
                 slot.Max.x = slot.Min.x + w;
             }
-            if (p.Child->VAlign != UIAlignment::Stretch && p.Child->HeightMode != UISizeMode::Fill)
+            if (p.Child->HeightMode == UISizeMode::Fixed || (p.Child->VAlign != UIAlignment::Stretch && p.Child->HeightMode != UISizeMode::Fill))
             {
                 const float cw = std::max(0.0f, slot.Width() - p.Child->Margin.Horizontal());
                 const float h = std::min(p.Child->HeightForWidth(cw) + p.Child->Margin.Vertical(), cellH);
@@ -803,6 +803,29 @@ namespace NoxUI
             }
             case UIDock::Fill:
                 break;
+            }
+
+            // Respect explicit FixedSize / alignment inside the allocated dock slot (WPF / NoesisGUI behavior).
+            if (child->WidthMode == UISizeMode::Fixed || (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill && dock != UIDock::Left && dock != UIDock::Right))
+            {
+                const float sw = slot.Width();
+                const float w = std::min(d.x, sw);
+                if (child->HAlign == UIAlignment::Center)
+                    slot.Min.x += (sw - w) * 0.5f;
+                else if (child->HAlign == UIAlignment::End)
+                    slot.Min.x = slot.Max.x - w;
+                slot.Max.x = slot.Min.x + w;
+            }
+            if (child->HeightMode == UISizeMode::Fixed || (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill && dock != UIDock::Top && dock != UIDock::Bottom))
+            {
+                const float sh = slot.Height();
+                const float cw = std::max(0.0f, slot.Width() - child->Margin.Horizontal());
+                const float h = std::min(child->HeightForWidth(cw) + child->Margin.Vertical(), sh);
+                if (child->VAlign == UIAlignment::Center)
+                    slot.Min.y += (sh - h) * 0.5f;
+                else if (child->VAlign == UIAlignment::End)
+                    slot.Min.y = slot.Max.y - h;
+                slot.Max.y = slot.Min.y + h;
             }
             child->Arrange(slot);
         }

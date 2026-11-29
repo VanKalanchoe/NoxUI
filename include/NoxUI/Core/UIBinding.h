@@ -2,10 +2,13 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "NoxUI/Core/UIRef.h"
+#include "NoxUI/Core/UIReflection.h"
 #include "NoxUI/Widgets/UICheckBox.h"
 #include "NoxUI/Widgets/UILabel.h"
 #include "NoxUI/Widgets/UIProgressBar.h"
@@ -127,4 +130,89 @@ namespace NoxUI
         source.Bind(sw, [](UIToggleSwitch& s, const bool& v) { s.SetChecked(v, false); });
         sw->OnToggled = [&source](bool v) { source.Set(v); };
     }
+
+    // Dynamic MVVM DataContext (Noesis Studio Design-Time & Runtime Data Binding).
+    // Maps string keys (e.g. "PlayerName", "Health") to string values and applies bindings to reflected widget properties.
+    struct UIPropertyBinding
+    {
+        std::string ElementName;
+        std::string PropertyName; // e.g. "Text", "Progress", "Value", "Checked", "Opacity"
+        std::string DataKey;      // e.g. "PlayerName", "Health"
+    };
+
+    class UIDataContext
+    {
+    public:
+        void Set(const std::string& key, std::string value)
+        {
+            m_Values[key] = std::move(value);
+        }
+
+        bool Remove(const std::string& key)
+        {
+            return m_Values.erase(key) > 0;
+        }
+
+        std::string Get(std::string_view key, std::string_view fallback = {}) const
+        {
+            if (auto it = m_Values.find(std::string(key)); it != m_Values.end())
+                return it->second;
+            return std::string(fallback);
+        }
+
+        const std::unordered_map<std::string, std::string>& GetValues() const { return m_Values; }
+
+        void BindProperty(std::string elementName, std::string propertyName, std::string dataKey)
+        {
+            for (UIPropertyBinding& b : m_Bindings)
+            {
+                if (b.ElementName == elementName && b.PropertyName == propertyName)
+                {
+                    b.DataKey = std::move(dataKey);
+                    return;
+                }
+            }
+            m_Bindings.push_back({ std::move(elementName), std::move(propertyName), std::move(dataKey) });
+        }
+
+        void UnbindProperty(std::string_view elementName, std::string_view propertyName)
+        {
+            m_Bindings.erase(
+                std::remove_if(m_Bindings.begin(), m_Bindings.end(), [&](const UIPropertyBinding& b)
+                {
+                    return b.ElementName == elementName && b.PropertyName == propertyName;
+                }),
+                m_Bindings.end());
+        }
+
+        const std::vector<UIPropertyBinding>& GetBindings() const { return m_Bindings; }
+
+        static UIElement* FindByName(UIElement* root, std::string_view name)
+        {
+            if (!root || name.empty()) return nullptr;
+            if (root->Name == name) return root;
+            for (const auto& ch : root->GetChildren())
+                if (UIElement* found = FindByName(ch.get(), name))
+                    return found;
+            return nullptr;
+        }
+
+        // Applies all registered bindings to matching named elements in the subtree using UIRegistry.
+        void ApplyToTree(UIElement* root) const
+        {
+            if (!root) return;
+            const UIRegistry& reg = UIRegistry::Get();
+            for (const UIPropertyBinding& b : m_Bindings)
+            {
+                auto it = m_Values.find(b.DataKey);
+                if (it == m_Values.end()) continue;
+                if (UIElement* target = FindByName(root, b.ElementName))
+                    reg.SetProperty(*target, b.PropertyName, it->second);
+            }
+        }
+
+    private:
+        std::unordered_map<std::string, std::string> m_Values;
+        std::vector<UIPropertyBinding> m_Bindings;
+    };
 }

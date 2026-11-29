@@ -18,7 +18,7 @@ namespace NoxUI::Detail
     {
         SDL_Window* MainWindow = nullptr;
         uint32_t MainWindowID = 0;
-        SDL_Cursor* Cursors[5]{};
+        SDL_Cursor* Cursors[6]{};
         UICursorShape LastCursor = UICursorShape::Default;
         bool Initialized = false;
     };
@@ -171,7 +171,7 @@ namespace NoxUI::Detail
 
         auto& st = GetSDL3State();
         const size_t idx = static_cast<size_t>(shape);
-        if (idx >= 5)
+        if (idx >= 6)
             return;
 
         if (!st.Cursors[idx])
@@ -184,6 +184,7 @@ namespace NoxUI::Detail
             case UICursorShape::ResizeNS:   sys = SDL_SYSTEM_CURSOR_NS_RESIZE; break;
             case UICursorShape::ResizeNWSE: sys = SDL_SYSTEM_CURSOR_NWSE_RESIZE; break;
             case UICursorShape::ResizeNESW: sys = SDL_SYSTEM_CURSOR_NESW_RESIZE; break;
+            case UICursorShape::Hand:       sys = SDL_SYSTEM_CURSOR_POINTER; break;
             }
             st.Cursors[idx] = SDL_CreateSystemCursor(sys);
         }

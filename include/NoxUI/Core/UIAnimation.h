@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
 
 #include "NoxUI/Core/UITypes.h"
 
@@ -134,5 +137,133 @@ namespace NoxUI
         float m_Elapsed = 0.0f;
         UIEasing m_Easing = UIEasing::EaseOutCubic;
         bool m_Active = false;
+    };
+
+    // Animated scalar property targeted by a UIAnimationTrack (Noesis Studio Storyboard style).
+    enum class UIAnimProp : uint8_t
+    {
+        Opacity = 0,
+        TranslateX,
+        TranslateY,
+        ScaleX,
+        ScaleY,
+        Width,
+        Height
+    };
+
+    inline const char* UIAnimPropName(UIAnimProp p)
+    {
+        switch (p)
+        {
+        case UIAnimProp::Opacity:    return "Opacity";
+        case UIAnimProp::TranslateX: return "TranslateX";
+        case UIAnimProp::TranslateY: return "TranslateY";
+        case UIAnimProp::ScaleX:     return "ScaleX";
+        case UIAnimProp::ScaleY:     return "ScaleY";
+        case UIAnimProp::Width:      return "Width";
+        case UIAnimProp::Height:     return "Height";
+        }
+        return "Opacity";
+    }
+
+    struct UIKeyframe
+    {
+        float Time = 0.0f;
+        float Value = 0.0f;
+        UIEasing Easing = UIEasing::EaseOutCubic;
+    };
+
+    struct UIAnimationTrack
+    {
+        std::string TargetName;
+        UIAnimProp Property = UIAnimProp::Opacity;
+        std::vector<UIKeyframe> Keyframes;
+
+        void SetKeyframe(float time, float value, UIEasing easing = UIEasing::EaseOutCubic)
+        {
+            for (UIKeyframe& k : Keyframes)
+            {
+                if (std::abs(k.Time - time) < 0.02f)
+                {
+                    k.Time = time;
+                    k.Value = value;
+                    k.Easing = easing;
+                    return;
+                }
+            }
+            Keyframes.push_back({ std::max(0.0f, time), value, easing });
+            std::sort(Keyframes.begin(), Keyframes.end(), [](const UIKeyframe& a, const UIKeyframe& b) { return a.Time < b.Time; });
+        }
+
+        float Sample(float time) const
+        {
+            if (Keyframes.empty()) return 0.0f;
+            if (Keyframes.size() == 1 || time <= Keyframes.front().Time) return Keyframes.front().Value;
+            if (time >= Keyframes.back().Time) return Keyframes.back().Value;
+            for (size_t i = 0; i + 1 < Keyframes.size(); ++i)
+            {
+                const UIKeyframe& a = Keyframes[i];
+                const UIKeyframe& b = Keyframes[i + 1];
+                if (time >= a.Time && time <= b.Time)
+                {
+                    const float span = std::max(1e-5f, b.Time - a.Time);
+                    const float k = EvaluateEasing(b.Easing, (time - a.Time) / span);
+                    return a.Value + (b.Value - a.Value) * k;
+                }
+            }
+            return Keyframes.back().Value;
+        }
+    };
+
+    // Multi-track keyframe storyboard (supports live playback, looping, and timeline scrubbing).
+    struct UIStoryboard
+    {
+        std::string Name = "DefaultStoryboard";
+        float Duration = 2.0f;
+        float CurrentTime = 0.0f;
+        bool Playing = false;
+        bool Loop = true;
+        std::vector<UIAnimationTrack> Tracks;
+
+        UIAnimationTrack& FindOrAddTrack(const std::string& targetName, UIAnimProp prop)
+        {
+            for (UIAnimationTrack& tr : Tracks)
+                if (tr.TargetName == targetName && tr.Property == prop)
+                    return tr;
+            Tracks.push_back({ targetName, prop, {} });
+            return Tracks.back();
+        }
+
+        void Play()  { Playing = true; }
+        void Pause() { Playing = false; }
+        void Stop()  { Playing = false; CurrentTime = 0.0f; }
+
+        template <typename ApplyFn>
+        void Evaluate(float timeSeconds, ApplyFn&& apply) const
+        {
+            for (const UIAnimationTrack& tr : Tracks)
+            {
+                if (!tr.Keyframes.empty())
+                    apply(tr.TargetName, tr.Property, tr.Sample(timeSeconds));
+            }
+        }
+
+        template <typename ApplyFn>
+        void Update(float dt, ApplyFn&& apply)
+        {
+            if (!Playing) return;
+            CurrentTime += std::max(0.0f, dt);
+            if (CurrentTime >= Duration)
+            {
+                if (Loop && Duration > 0.0f)
+                    CurrentTime = std::fmod(CurrentTime, Duration);
+                else
+                {
+                    CurrentTime = Duration;
+                    Playing = false;
+                }
+            }
+            Evaluate(CurrentTime, std::forward<ApplyFn>(apply));
+        }
     };
 }

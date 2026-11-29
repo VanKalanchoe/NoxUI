@@ -143,7 +143,8 @@ namespace NoxUI
         ResizeEW,
         ResizeNS,
         ResizeNWSE,
-        ResizeNESW
+        ResizeNESW,
+        Hand
     };
 
     enum class UIState : uint8_t
