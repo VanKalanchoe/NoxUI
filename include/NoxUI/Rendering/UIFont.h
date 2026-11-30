@@ -5,6 +5,8 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "NoxUI/Core/UIRef.h"
@@ -46,12 +48,22 @@ namespace NoxUI
         static Ref<UIFont> GetDefault();
         static void ReleaseDefault();
 
+        // Named font asset registry (e.g. "Regular", "SemiBold", "Bold", "Fantasy", "Pixel") + path loader.
+        static void RegisterFontPath(std::string name, const std::filesystem::path& path);
+        static void RegisterFont(std::string name, const Ref<UIFont>& font);
+        static Ref<UIFont> GetFont(std::string_view nameOrPath);
+        static std::vector<std::string> GetRegisteredFontNames();
+        static void ReleaseAll();
+
+        const std::string& GetName() const { return m_Name; }
+
         using AtlasUploadCallback = std::function<UITextureID(uint32_t width, uint32_t height, const void* rgba8Pixels)>;
         static void SetAtlasUploadCallback(AtlasUploadCallback callback);
 
     private:
         void Load(const std::vector<uint8_t>& fontData, const std::string& name);
 
+        std::string m_Name;
         std::unique_ptr<UIMSDFData> m_Data;
         std::vector<uint8_t> m_AtlasPixels;
         std::vector<uint8_t> m_FontBytes;
@@ -62,6 +74,8 @@ namespace NoxUI
 
         inline static std::filesystem::path s_DefaultFontPath = "assets/fonts/OpenSans-Regular.ttf";
         inline static Ref<UIFont> s_DefaultFont;
+        inline static std::unordered_map<std::string, std::filesystem::path> s_FontPaths;
+        inline static std::unordered_map<std::string, Ref<UIFont>> s_FontCache;
         inline static AtlasUploadCallback s_UploadCallback;
     };
 }

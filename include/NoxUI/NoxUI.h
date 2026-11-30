@@ -61,6 +61,7 @@
 #include "NoxUI/Widgets/UINodeGraph.h"
 #include "NoxUI/Widgets/UIPagination.h"
 #include "NoxUI/Widgets/UIPanZoom.h"
+#include "NoxUI/Widgets/UIPath.h"
 #include "NoxUI/Widgets/UIPlotGraph.h"
 #include "NoxUI/Widgets/UIPopup.h"
 #include "NoxUI/Widgets/UIProgressBar.h"

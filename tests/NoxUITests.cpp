@@ -973,8 +973,8 @@ namespace
             pump();
         }
 
-        // 10. All built-in studio templates (Hytale HUD, Minecraft Login, AAA Settings, RPG Character, Blank)
-        // must load, render cleanly under PaintCache Verify Mode, and round-trip XML without losing structure.
+        // 10. All built-in studio templates (Hytale HUD, Minecraft Launcher, Ombras Select, AAA Settings, Blank)
+        // must load, resolve XML {Binding Key} & <Image>/<Path>, render cleanly under Verify Mode, and round-trip XML.
         for (int tpl = 0; tpl <= 4; ++tpl)
         {
             ws->LoadTemplate(tpl);
@@ -984,6 +984,28 @@ namespace
             std::string err;
             Ref<UIElement> reloaded = UIMarkup::LoadXmlString(xml, &err);
             CHECK(reloaded != nullptr && err.empty());
+        }
+        // Verify declarative XML {Binding Key}, <Image>, <Path>, and Font round-trip
+        {
+            const char* nui = R"(<VStack>
+                <Label Name="BoundLbl" Text="{Binding Greeting}" Font="Bold" />
+                <Image Name="HeroImg" Src="assets/templates/mc_grass.png" Stretch="UniformToFill" />
+                <Path Name="VecPath" Data="M 0 0 L 24 12 L 0 24 Z" ViewBox="0, 0, 24, 24" Stroke="#00FF88" StrokeWidth="2" />
+            </VStack>)";
+            std::string err;
+            Ref<UIElement> parsed = UIMarkup::LoadXmlString(nui, &err);
+            CHECK(parsed != nullptr && err.empty());
+            UIDataContext dc;
+            dc.Set("Greeting", "Hello NoxUI");
+            dc.ApplyToTree(parsed.get());
+            auto* bl = dynamic_cast<UILabel*>(UIDataContext::FindByName(parsed.get(), "BoundLbl"));
+            auto* img = dynamic_cast<UIImage*>(UIDataContext::FindByName(parsed.get(), "HeroImg"));
+            auto* path = dynamic_cast<UIPath*>(UIDataContext::FindByName(parsed.get(), "VecPath"));
+            CHECK(bl != nullptr && bl->Text == "Hello NoxUI" && bl->FontName == "Bold");
+            CHECK(img != nullptr && img->GetSource() == "assets/templates/mc_grass.png" && img->Stretch == UIImageStretch::UniformToFill);
+            CHECK(path != nullptr && path->GetData() == "M 0 0 L 24 12 L 0 24 Z");
+            const std::string saved = UIMarkup::SaveXmlString(*parsed);
+            CHECK(saved.find("{Binding Greeting}") != std::string::npos);
         }
         CHECK(ctx.GetVerifyFailureCount() == 0);
     }

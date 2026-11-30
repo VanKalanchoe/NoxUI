@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "NoxUI/Core/UIContext.h"
+#include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Widgets/UILabel.h"
 
 namespace NoxUI
@@ -76,6 +77,7 @@ namespace NoxUI
     {
         const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());
         const UIThickness padding = ButtonPadding(*this, style);
+        m_Label->FontName = FontName;
         m_Label->FontSizeOverride = style.FontSize;
         const UIVec2 labelSize = m_Label->Measure();
         return {
@@ -87,6 +89,7 @@ namespace NoxUI
     void UIButton::ArrangeChildren(const UIRect&)
     {
         const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());
+        m_Label->FontName = FontName;
         m_Label->UseColorOverride = true;
         m_Label->ColorOverride = style.TextColor;
         m_Label->FontSizeOverride = style.FontSize;
@@ -100,7 +103,8 @@ namespace NoxUI
 
         // A button smaller than its text and padding, where the text would fit without the padding (a fixed 24 px "x"): the
         // padding gives way before the text is cut. A text too long even for that keeps the padding and is shortened.
-        const float textWidth = UILabel::MeasureText(m_Label->Text, m_Label->FontAsset, style.FontSize).x;
+        const Ref<UIFont> btnFont = !FontName.empty() ? UIFont::GetFont(FontName) : m_Label->FontAsset;
+        const float textWidth = UILabel::MeasureText(m_Label->Text, btnFont, style.FontSize).x;
         const float widest = std::max(0.0f, bounds.Width() - 2.0f);
         if (textWidth > inner.Width() && textWidth <= widest)
         {

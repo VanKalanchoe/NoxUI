@@ -62,6 +62,7 @@ namespace NoxUI
     {
         if (m_Label)
         {
+            m_Label->FontName = FontName;
             if (InlineStyle.TextColor)
             {
                 m_Label->UseColorOverride = true;
@@ -69,6 +70,11 @@ namespace NoxUI
             }
             if (InlineStyle.FontSize)
                 m_Label->FontSizeOverride = *InlineStyle.FontSize;
+            if (InlineStyle.ShadowColor)
+            {
+                m_Label->InlineStyle.ShadowColor = InlineStyle.ShadowColor;
+                m_Label->InlineStyle.ShadowOffset = InlineStyle.ShadowOffset;
+            }
             m_Label->Arrange(contentRect);
         }
     }

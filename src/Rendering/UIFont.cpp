@@ -85,11 +85,12 @@ namespace NoxUI
     {
         static std::atomic<uint64_t> s_NextCacheId{ 1 };
         m_CacheId = s_NextCacheId.fetch_add(1);
+        m_Name = name;
         m_FontBytes = fontData;
         msdfgen::FreetypeHandle* ft = msdfgen::initializeFreetype();
         if (!ft)
         {
-            LogMessage(LogLevel::Error, "UIFont: FreeType initialization failed");
+            LogMessage(LogLevel::Error, "UIFont: Failed to open FreeType");
             return;
         }
 
@@ -107,8 +108,13 @@ namespace NoxUI
             uint32_t Begin, End;
         };
 
+        // Global-ready MSDF charset: Basic Latin + Latin Supplement + typography punctuation (bullets, dashes, arrows, symbols)
         static constexpr CharsetRange kCharsetRanges[] = {
-            { 0x0020u, 0x00FFu } // Basic Latin + Latin Supplement
+            { 0x0020u, 0x00FFu },
+            { 0x2013u, 0x2026u }, // en/em-dash, quotes, bullet, ellipsis
+            { 0x2190u, 0x2193u }, // directional arrows
+            { 0x25A0u, 0x25CFu }, // geometric markers (diamonds, circles)
+            { 0x2605u, 0x2606u }  // stars
         };
 
         msdf_atlas::Charset charset;
@@ -123,9 +129,9 @@ namespace NoxUI
         const int glyphsLoaded = m_Data->FontGeometry.loadCharset(font, fontScale, charset);
         LogMessage(LogLevel::Info, "UIFont: Loaded " + std::to_string(glyphsLoaded) + " glyphs from '" + name + "'");
 
-        double emSize = 40.0;
+        double emSize = 48.0;
         msdf_atlas::TightAtlasPacker atlasPacker;
-        atlasPacker.setPixelRange(2.0);
+        atlasPacker.setPixelRange(4.0);
         atlasPacker.setMiterLimit(1.0);
         atlasPacker.setScale(emSize);
         const int remaining = atlasPacker.pack(m_Data->Glyphs.data(), static_cast<int>(m_Data->Glyphs.size()));
@@ -188,18 +194,89 @@ namespace NoxUI
     void UIFont::ReleaseDefault()
     {
         s_DefaultFont = nullptr;
+        s_FontCache.clear();
+    }
+
+    void UIFont::RegisterFontPath(std::string name, const std::filesystem::path& path)
+    {
+        if (name.empty() || path.empty())
+            return;
+        s_FontPaths[std::move(name)] = path;
+    }
+
+    void UIFont::RegisterFont(std::string name, const Ref<UIFont>& font)
+    {
+        if (name.empty() || !font)
+            return;
+        s_FontCache[std::move(name)] = font;
+    }
+
+    Ref<UIFont> UIFont::GetFont(std::string_view nameOrPath)
+    {
+        if (nameOrPath.empty() || nameOrPath == "Default" || nameOrPath == "Regular")
+            return GetDefault();
+
+        const std::string key(nameOrPath);
+        if (auto it = s_FontCache.find(key); it != s_FontCache.end())
+            return it->second;
+
+        std::filesystem::path resolved;
+        if (auto pit = s_FontPaths.find(key); pit != s_FontPaths.end())
+            resolved = pit->second;
+        else
+            resolved = std::filesystem::path(key);
+
+        std::error_code ec;
+        if (!resolved.empty() && std::filesystem::exists(resolved, ec))
+        {
+            Ref<UIFont> loaded = CreateRef<UIFont>(resolved);
+            if (loaded && loaded->IsValid())
+            {
+                s_FontCache[key] = loaded;
+                return loaded;
+            }
+        }
+        return GetDefault();
+    }
+
+    std::vector<std::string> UIFont::GetRegisteredFontNames()
+    {
+        std::vector<std::string> out;
+        out.push_back("Regular");
+        for (const auto& [k, _] : s_FontPaths)
+            if (std::find(out.begin(), out.end(), k) == out.end())
+                out.push_back(k);
+        for (const auto& [k, _] : s_FontCache)
+            if (std::find(out.begin(), out.end(), k) == out.end())
+                out.push_back(k);
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+
+    void UIFont::ReleaseAll()
+    {
+        s_DefaultFont = nullptr;
+        s_FontCache.clear();
     }
 
     void UIFont::SetAtlasUploadCallback(AtlasUploadCallback callback)
     {
         s_UploadCallback = std::move(callback);
-        if (s_UploadCallback && s_DefaultFont && s_DefaultFont->IsValid() &&
-            s_DefaultFont->GetAtlasTextureID() == kInvalidTextureID)
+        if (s_UploadCallback)
         {
-            s_DefaultFont->SetAtlasTextureID(s_UploadCallback(
-                s_DefaultFont->GetAtlasWidth(),
-                s_DefaultFont->GetAtlasHeight(),
-                s_DefaultFont->GetAtlasPixelsRGBA8().data()));
+            auto uploadIfNeeded = [&](const Ref<UIFont>& f)
+            {
+                if (f && f->IsValid() && f->GetAtlasTextureID() == kInvalidTextureID)
+                {
+                    f->SetAtlasTextureID(s_UploadCallback(
+                        f->GetAtlasWidth(),
+                        f->GetAtlasHeight(),
+                        f->GetAtlasPixelsRGBA8().data()));
+                }
+            };
+            uploadIfNeeded(s_DefaultFont);
+            for (auto& [_, f] : s_FontCache)
+                uploadIfNeeded(f);
         }
     }
 }

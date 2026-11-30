@@ -216,7 +216,7 @@ float screenPxRange(Texture2D atlas, float2 uv)
 {
     uint w, h;
     atlas.GetDimensions(w, h);
-    const float pxRange = 2.0;
+    const float pxRange = 4.0;
     float2 unitRange = float2(pxRange) / float2(max(w, 1u), max(h, 1u));
     float2 screenTexSize = float2(1.0) / max(fwidth(uv), float2(1e-6));
     return max(0.5 * dot(unitRange, screenTexSize), 1.0);
@@ -312,7 +312,14 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         const float3 msd = atlas.Sample(samp, input.uv).rgb;
         const float sd = median3(msd.r, msd.g, msd.b);
         const float pxRange = screenPxRange(atlas, input.uv);
-        const float opacity = clamp(pxRange * (sd - 0.5) + 0.5, 0.0, 1.0);
+        const float screenPxDist = pxRange * (sd - 0.5);
+        float opacity = clamp(screenPxDist + 0.5, 0.0, 1.0);
+        // Subtle stem-crispness compensation for linear-space blending on dark/light surfaces
+        if (pc.linearColorOutput != 0u)
+        {
+            const float lum = dot(prim.color0.rgb, float3(0.299, 0.587, 0.114));
+            opacity = pow(opacity, lerp(0.85, 1.18, lum));
+        }
         outColor = float4(prim.color0.rgb, prim.color0.a * opacity);
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_GLYPH_BITMAP))
@@ -320,7 +327,13 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         // The glyph rasterized at this size and pen offset, its quad on whole pixels: each pixel reads its own texel's coverage.
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
-        const float coverage = atlas.Sample(samp, input.uv).r;
+        float coverage = atlas.Sample(samp, input.uv).r;
+        // Compensate sRGB-authored FreeType coverage for linear framebuffer blending so stems stay sharp without halo bloat.
+        if (pc.linearColorOutput != 0u)
+        {
+            const float lum = dot(prim.color0.rgb, float3(0.299, 0.587, 0.114));
+            coverage = pow(coverage, lerp(0.82, 1.25, lum));
+        }
         outColor = float4(prim.color0.rgb, prim.color0.a * coverage);
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_CUBIC_BEZIER))

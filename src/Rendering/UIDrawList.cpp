@@ -198,7 +198,8 @@ namespace NoxUI
         // kerning, line height -- stays the distance field's, so measuring and drawing agree). Larger text, and a glyph the cache cannot
         // give this frame, from the distance field.
         UIGlyphCache& glyphCache = UIGlyphCache::Get();
-        const bool useGlyphCache = fontSizePx <= UIGlyphCache::kMaxPixelSize && glyphCache.GetTextureID() != kInvalidTextureID;
+        const bool useGlyphCache = (m_ForceMSDFDepth == 0) && fontSizePx <= UIGlyphCache::kMaxPixelSize &&
+                                   glyphCache.GetTextureID() != kInvalidTextureID;
 
         const UIMSDFData& msdf = *font->GetMSDFData();
         const double spaceAdvance = msdf.SpaceAdvance;

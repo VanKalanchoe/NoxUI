@@ -107,7 +107,9 @@ namespace NoxUI
         if (FT_Set_Char_Size(ftFace, 0, static_cast<FT_F26Dot6>(std::lround(emPixels * 64.0)), 72, 72) != 0)
             return nullptr;
         const FT_UInt glyphIndex = FT_Get_Char_Index(ftFace, codepoint);
-        if (FT_Load_Glyph(ftFace, glyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0 || ftFace->glyph->format != FT_GLYPH_FORMAT_OUTLINE)
+        // Light auto-hinting snaps vertical stems and baselines cleanly to pixel rows while preserving natural horizontal
+        // proportions and unhinted advance metrics (same standard used by Chrome, Figma, DirectWrite & NoesisGUI).
+        if (FT_Load_Glyph(ftFace, glyphIndex, FT_LOAD_TARGET_LIGHT | FT_LOAD_NO_BITMAP) != 0 || ftFace->glyph->format != FT_GLYPH_FORMAT_OUTLINE)
             return nullptr;
         FT_Outline_Translate(&ftFace->glyph->outline, static_cast<FT_Pos>(phase * 64 / kSubpixelPhases), 0);
         if (FT_Render_Glyph(ftFace->glyph, FT_RENDER_MODE_NORMAL) != 0)

@@ -84,6 +84,7 @@ namespace NoxUI::Editor
         Ref<UIElement> BuildDataPanel();
         Ref<UIElement> BuildResourcesPanel();
 
+        void ApplyDataSet(int presetIndex);
         void AttachDocument(const Ref<UIElement>& doc);
         void InitTemplateSampleDataAndAnim(int templateIndex);
         void PushUndoSnapshot();
@@ -93,6 +94,7 @@ namespace NoxUI::Editor
         void RebuildDataPanel();
         void RebuildResourcesPanel();
         void RefreshCodeView();
+        void ValidateCodeLive();
         void AddWidgetToSelected(std::string_view tagName, UIElement* explicitTarget = nullptr, const UIVec2* dropLayoutPos = nullptr);
         void ReparentElement(UIElement* dragged, UIElement* target);
         void SetArtboardSize(float w, float h, const char* label);
@@ -104,6 +106,10 @@ namespace NoxUI::Editor
         Ref<UIElement> m_DocRoot;
         WeakRef<UIElement> m_Selected;
         std::filesystem::path m_CurrentPath = "screen.nui";
+        std::filesystem::file_time_type m_WatchedWriteTime{};
+        bool m_HasWatchedFile = false;
+        float m_HotReloadTimer = 0.0f;
+        int m_CurrentTemplate = 0;
 
         EditorViewMode m_ViewMode = EditorViewMode::Design;
         bool m_LightTheme = false;
@@ -151,6 +157,7 @@ namespace NoxUI::Editor
         Ref<UIOverlayBox> m_DocHost;
         Ref<UIElement> m_StageInteraction;
         Ref<UITextArea> m_CodeEditor;
+        Ref<UILabel> m_CodeValidationLabel;
 
         // Animation Timeline
         Ref<StudioIconButton> m_AnimPlayBtn;

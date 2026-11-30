@@ -197,11 +197,24 @@ namespace NoxUI
             return nullptr;
         }
 
-        // Applies all registered bindings to matching named elements in the subtree using UIRegistry.
+        // Applies both declarative XML {Binding Key} attributes AND imperative registered bindings to the tree.
         void ApplyToTree(UIElement* root) const
         {
             if (!root) return;
             const UIRegistry& reg = UIRegistry::Get();
+            std::function<void(UIElement*)> applyDeclarative = [&](UIElement* node)
+            {
+                if (!node) return;
+                for (const auto& [propName, dataKey] : node->PropertyBindings)
+                {
+                    if (auto it = m_Values.find(dataKey); it != m_Values.end())
+                        reg.SetProperty(*node, propName, it->second);
+                }
+                for (const auto& ch : node->GetChildren())
+                    applyDeclarative(ch.get());
+            };
+            applyDeclarative(root);
+
             for (const UIPropertyBinding& b : m_Bindings)
             {
                 auto it = m_Values.find(b.DataKey);

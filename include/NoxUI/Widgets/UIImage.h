@@ -1,24 +1,43 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <string>
 
 #include "NoxUI/Core/UIElement.h"
 
 namespace NoxUI
 {
-    // Retained textured quad widget displaying a backend texture handle/slot with optional corner rounding & tint.
+    enum class UIImageStretch : uint8_t
+    {
+        Fill = 0,          // Stretch to fill bounds (may change aspect)
+        Uniform,           // Preserve aspect ratio, fit entirely inside bounds (contain)
+        UniformToFill,     // Preserve aspect ratio, fill bounds & crop excess UVs (cover)
+        None               // Draw at native SourceSize centered
+    };
+
+    // Retained bitmap image widget displaying a GPU texture handle or asset path (Src="assets/...")
+    // with WPF/Noesis Stretch modes, UV cropping, rounded corners, and tint.
     class UIImage : public UIElement
     {
     public:
         NOXUI_STATE_HASH(UIImage)
         explicit UIImage(UITextureID textureId = kInvalidTextureID, const UIVec2& desiredSize = { 64.0f, 64.0f });
 
+        void SetSource(const std::string& path);
+        const std::string& GetSource() const { return m_Source; }
+
+        using TextureLoadCallback = std::function<bool(const std::string& path, UITextureID& outId, uint32_t& outW, uint32_t& outH)>;
+        static void SetTextureLoader(TextureLoadCallback loader);
+
         UITextureID TextureId = kInvalidTextureID;
         UIVec2 UVMin{ 0.0f, 0.0f };
         UIVec2 UVMax{ 1.0f, 1.0f };
         UIColor Tint{ 1.0f, 1.0f, 1.0f, 1.0f };
-        UICornerRadius CornerRadius = UICornerRadius::All(4.0f);
+        UICornerRadius CornerRadius = UICornerRadius::All(0.0f);
+        UIImageStretch Stretch = UIImageStretch::Uniform;
         float AspectRatio = 0.0f; // > 0 preserves width / height ratio on auto-sizing and paint
+        UIVec2 SourceSize{ 0.0f, 0.0f };
 
     protected:
         float ComputeHeightForWidth(float width) override;
@@ -26,6 +45,8 @@ namespace NoxUI
         void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
 
     private:
+        std::string m_Source;
         UIVec2 m_Desired{ 64.0f, 64.0f };
+        inline static TextureLoadCallback s_TextureLoader;
     };
 }

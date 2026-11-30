@@ -116,6 +116,9 @@ namespace NoxUI
         // A list painted only to fingerprint what would be drawn (UIElement::HashPaintOutput): text records its glyphs (codepoint,
         // pen, size, colour) without asking the glyph cache, which must not rasterize or place glyphs for a list nobody draws.
         void SetFingerprintOnly(bool enabled) { m_FingerprintOnly = enabled; }
+        // Forces MSDF rendering for subtrees with non-identity scale (keeps zoomed text infinitely crisp).
+        void PushForceMSDF() { ++m_ForceMSDFDepth; }
+        void PopForceMSDF() { if (m_ForceMSDFDepth > 0) --m_ForceMSDFDepth; }
 
         // Incremental paint (UIContext::SetPaintCache): an element whose output is the same as last frame's is copied from the last
         // frame's list instead of painted again. Its primitives were clipped either by the clip it was painted under (`oldOuter`) or by
@@ -189,6 +192,7 @@ namespace NoxUI
         glm::vec2 m_ViewportSize{ 1.0f, 1.0f };
         uint64_t m_Revision = 0;
         bool m_FingerprintOnly = false;
+        int m_ForceMSDFDepth = 0;
         inline static std::atomic<uint64_t> s_RevisionCounter{ 0 };
     };
 }

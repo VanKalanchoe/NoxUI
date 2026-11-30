@@ -167,6 +167,23 @@ namespace NoxUI::UIMarkup
                     if (!ReadQuotedValue(attrVal))
                         return nullptr;
 
+                    // Declarative XAML/Noesis-style data binding: Attr="{Binding DataKey}"
+                    std::string_view sv = attrVal;
+                    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
+                    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back()))) sv.remove_suffix(1);
+                    if (sv.size() > 10 && sv.front() == '{' && sv.back() == '}' &&
+                        sv.substr(1, 7) == "Binding")
+                    {
+                        std::string_view key = sv.substr(8, sv.size() - 9);
+                        while (!key.empty() && std::isspace(static_cast<unsigned char>(key.front()))) key.remove_prefix(1);
+                        while (!key.empty() && std::isspace(static_cast<unsigned char>(key.back()))) key.remove_suffix(1);
+                        if (!key.empty())
+                        {
+                            elem->PropertyBindings.emplace_back(std::string(attrName), std::string(key));
+                            continue;
+                        }
+                    }
+
                     reg.SetProperty(*elem, attrName, attrVal);
                 }
 
@@ -251,6 +268,14 @@ namespace NoxUI::UIMarkup
             {
                 if (!prop.GetString)
                     continue;
+                // Preserve declarative XML {Binding Key} expressions on save.
+                auto bindIt = std::find_if(elem.PropertyBindings.begin(), elem.PropertyBindings.end(),
+                    [&](const auto& kv) { return kv.first == prop.Name; });
+                if (bindIt != elem.PropertyBindings.end())
+                {
+                    outProps.emplace_back(prop.Name, "{Binding " + bindIt->second + "}");
+                    continue;
+                }
                 const std::string val = prop.GetString(elem);
                 const std::string defVal = def ? prop.GetString(*def) : std::string();
                 if (val != defVal)

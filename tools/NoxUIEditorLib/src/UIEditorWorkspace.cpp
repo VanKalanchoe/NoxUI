@@ -898,282 +898,356 @@ namespace NoxUI::Editor
         };
 
         constexpr const char* kTemplates[] = {
-            // 0: Hytale-Style Fantasy Action-RPG HUD
+            // 0: 1:1 Hytale In-Game HUD (Real Zone 1 Emerald Grove world art + authentic top compass + quest tracker + bottom-center vitals & 9-slot pixel-art hotbar)
             R"NUI(
-<Canvas Name="HytaleHUD" Bg="#0B1626" BgBottom="#1D3E4F" ClipChildren="true">
-    <!-- Atmospheric fantasy twilight sky, stars, moon & biome silhouette backdrop -->
-    <Box Name="Star1" Anchor="TopLeft" AnchorOffsets="204, 88, 0, 0" Width="2.5" Height="2.5" Radius="1.25" Bg="#FFFFFFAA" />
-    <Box Name="Star2" Anchor="TopLeft" AnchorOffsets="312, 114, 0, 0" Width="2" Height="2" Radius="1" Bg="#CFE9FF88" />
-    <Box Name="Star3" Anchor="TopLeft" AnchorOffsets="462, 92, 0, 0" Width="2.5" Height="2.5" Radius="1.25" Bg="#FFEBB5AA" />
-    <Box Name="Star4" Anchor="TopLeft" AnchorOffsets="118, 152, 0, 0" Width="2" Height="2" Radius="1" Bg="#FFFFFF77" />
-    <Box Name="Star5" Anchor="TopLeft" AnchorOffsets="506, 146, 0, 0" Width="2" Height="2" Radius="1" Bg="#CFE9FF88" />
-    <Box Name="MoonHalo" Anchor="TopLeft" AnchorOffsets="198, 112, 0, 0" Width="96" Height="96" Radius="48" Bg="#F5D37A16" ShadowColor="#F5C4512C" ShadowBlur="42" />
-    <Box Name="MoonDisc" Anchor="TopLeft" AnchorOffsets="226, 140, 0, 0" Width="40" Height="40" Radius="20" Bg="#FFF6D6D4" BgBottom="#F2C86EC4" ShadowColor="#FFE28A77" ShadowBlur="24" />
-    <Box Name="HorizonGlow" Anchor="BottomWide" Height="195" Bg="#2E5B6644" BgBottom="#081219FF" />
-    <Box Name="RidgeFarLeft" Anchor="BottomLeft" AnchorOffsets="-36, 0, 0, 0" Width="350" Height="156" Radius="95, 130, 0, 0" Bg="#112836EE" BgBottom="#09161FFF" />
-    <Box Name="RidgeFarRight" Anchor="BottomRight" AnchorOffsets="0, 0, -44, 0" Width="390" Height="174" Radius="140, 85, 0, 0" Bg="#0F2430EE" BgBottom="#08141CFF" />
-    <Box Name="RidgeFore" Anchor="BottomWide" Height="82" Radius="52, 52, 0, 0" Bg="#0B1922F5" BgBottom="#060D13FF" />
-    <Box Name="Crosshair" Anchor="Center" Width="8" Height="8" Radius="4" Bg="#FFFFFFCC" BorderColor="#091018D9" BorderThickness="1.5" />
+<Canvas Name="HytaleHUD" Bg="#0E1722" ClipChildren="true">
+    <!-- Full-bleed Hytale Zone 1 Emerald Grove world backdrop -->
+    <Image Name="WorldBackdrop" Src="assets/templates/hytale_world.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+    <Box Name="TopReadability" Anchor="TopWide" Height="96" Bg="#080D1466" BgBottom="#080D1400" />
+    <Box Name="BottomReadability" Anchor="BottomWide" Height="130" Bg="#080D1400" BgBottom="#070B12B8" />
 
-    <!-- Top-Left Active Buffs -->
-    <VStack Name="BuffsBar" Anchor="TopLeft" AnchorOffsets="14, 14, 0, 0" Width="170" Spacing="6">
-        <HStack Padding="8, 5" Spacing="7" Bg="#0D221CE8" BgBottom="#091714F0" BorderColor="#34D399AA" BorderThickness="1" Radius="6" ShadowColor="#00000088" ShadowBlur="10" ShadowOffset="0, 3">
-            <Icon Glyph="Bolt" Size="15" Color="#34D399" VAlign="Center" />
-            <Label Text="Swiftness" FontSize="12" TextColor="#D1FAE5" VAlign="Center" />
-            <Spacer />
-            <Label Text="4:12" FontSize="11" TextColor="#6EE7B7" VAlign="Center" />
-        </HStack>
-        <HStack Padding="8, 5" Spacing="7" Bg="#0B1E2DE8" BgBottom="#081420F0" BorderColor="#38BDF8AA" BorderThickness="1" Radius="6" ShadowColor="#00000088" ShadowBlur="10" ShadowOffset="0, 3">
-            <Icon Glyph="Shield" Size="15" Color="#38BDF8" VAlign="Center" />
-            <Label Text="Arcane Ward" FontSize="12" TextColor="#E0F2FE" VAlign="Center" />
-            <Spacer />
-            <Label Text="1:45" FontSize="11" TextColor="#7DD3FC" VAlign="Center" />
-        </HStack>
-    </VStack>
+    <!-- Minimal crisp center aiming reticle -->
+    <Box Name="ReticleH" Anchor="Center" Width="12" Height="2" Radius="1" Bg="#FFFFFFE0" ShadowColor="#000000CC" ShadowBlur="3" />
+    <Box Name="ReticleV" Anchor="Center" Width="2" Height="12" Radius="1" Bg="#FFFFFFE0" ShadowColor="#000000CC" ShadowBlur="3" />
 
-    <!-- Top-Center Ornate Compass & Zone Banner -->
-    <VStack Name="Header" Anchor="TopCenter" AnchorOffsets="0, 14, 0, 0" Width="300" Padding="12, 7" Spacing="4" Bg="#111926EB" BgBottom="#0B1018F5" BorderColor="#C89D4A" BorderThickness="1.5" Radius="8" ShadowColor="#000000AA" ShadowBlur="18" ShadowOffset="0, 6">
+    <!-- Top-Center Authentic Hytale Compass Ribbon -->
+    <VStack Name="Header" Anchor="TopCenter" AnchorOffsets="0, 12, 0, 0" Width="288" Padding="12, 6" Spacing="3" Bg="#11161FD4" BgBottom="#0B0F17DF" BorderColor="#A88B54A6" BorderThickness="1.2" Radius="4" ShadowColor="#00000099" ShadowBlur="14" ShadowOffset="0, 4">
         <HStack Spacing="10" HAlign="Center">
-            <Label Text="W" FontSize="12" TextColor="#6F829B" VAlign="Center" />
-            <Label Text="NW" FontSize="12" TextColor="#9BAEC4" VAlign="Center" />
-            <HStack Padding="7, 2" Spacing="5" Bg="#C89D4A30" BorderColor="#F2C96B" BorderThickness="1" Radius="4" VAlign="Center">
-                <Icon Glyph="Compass" Size="13" Color="#F5CC6E" VAlign="Center" />
-                <Label Text="N" FontSize="12.5" TextColor="#FFF2C6" ShadowColor="#000000CC" ShadowOffset="0, 1" VAlign="Center" />
+            <Label Text="W" Font="SemiBold" FontSize="13.5" TextColor="#8C9DB2" VAlign="Center" />
+            <Label Text="NW" Font="SemiBold" FontSize="13" TextColor="#B3C2D4" VAlign="Center" />
+            <HStack Padding="7, 2" Spacing="4" Bg="#B8954836" BorderColor="#F2CE72" BorderThickness="1" Radius="3" VAlign="Center">
+                <Label Text="N" Font="Bold" FontSize="14" TextColor="#FFF6D6" ShadowColor="#000000D0" ShadowOffset="0, 1" VAlign="Center" />
             </HStack>
-            <Label Text="NE" FontSize="12" TextColor="#9BAEC4" VAlign="Center" />
-            <Label Text="E" FontSize="12" TextColor="#6F829B" VAlign="Center" />
-            <HStack Padding="5, 2" Spacing="4" Bg="#3D2B10CC" BorderColor="#EAB308AA" BorderThickness="1" Radius="4" VAlign="Center">
-                <Icon Glyph="Quest" Size="11" Color="#FACC15" VAlign="Center" />
-                <Label Text="142m" FontSize="11" TextColor="#FDE68A" VAlign="Center" />
+            <Label Text="NE" Font="SemiBold" FontSize="13" TextColor="#B3C2D4" VAlign="Center" />
+            <Label Text="E" Font="SemiBold" FontSize="13.5" TextColor="#8C9DB2" VAlign="Center" />
+            <HStack Padding="5, 2" Spacing="4" Bg="#3B2B10D0" BorderColor="#E6B84C" BorderThickness="1" Radius="3" VAlign="Center">
+                <Path Data="M 12 3 L 20 12 L 12 21 L 4 12 Z" ViewBox="0, 0, 24, 24" Size="11" Stroke="#FACC15" StrokeWidth="2.4" VAlign="Center" />
+                <Label Text="142m" Font="Bold" FontSize="12" TextColor="#FDE68A" VAlign="Center" />
             </HStack>
         </HStack>
-        <Label Name="Title" Text="EMERALD GROVE  |  ZONE 1" FontSize="11" HAlign="Center" TextColor="#DFBF78" ShadowColor="#000000CC" ShadowOffset="0, 1" />
+        <Label Name="Title" Text="{Binding ScreenTitle}" Font="Fantasy" FontSize="12.5" HAlign="Center" TextColor="#F0D89C" ShadowColor="#000000E6" ShadowOffset="0, 1" />
     </VStack>
 
-    <!-- Top-Right Active Quest Tracker -->
-    <VStack Name="QuestTracker" Anchor="TopRight" AnchorOffsets="0, 14, 14, 0" Width="198" Padding="11, 9" Spacing="6" Bg="#101824E6" BgBottom="#0A0F18F2" BorderColor="#8C6E3A" BorderThickness="1.2" Radius="8" ShadowColor="#00000099" ShadowBlur="16" ShadowOffset="0, 5">
+    <!-- Top-Right Compact Medieval Quest Tracker -->
+    <VStack Name="QuestTracker" Anchor="TopRight" AnchorOffsets="0, 12, 14, 0" Width="198" Padding="11, 8" Spacing="6" Bg="#11161FD8" BgBottom="#0A0E16E6" BorderColor="#9A7E49B8" BorderThickness="1.2" Radius="5" ShadowColor="#000000A6" ShadowBlur="16" ShadowOffset="0, 5">
         <HStack Spacing="6">
-            <Icon Glyph="Quest" Size="13" Color="#F5C451" VAlign="Center" />
-            <Label Text="ACTIVE QUEST" FontSize="10.5" TextColor="#E6BE67" VAlign="Center" />
+            <Label Text="OBJECTIVE" Font="Bold" FontSize="11.5" TextColor="#E6C270" VAlign="Center" />
             <Spacer />
-            <Badge Name="QuestTier" Text="MAIN" Color="#D99B38" TextColor="#FFF4D1" FontSize="9.5" />
+            <Badge Name="LevelBadge" Text="{Binding Level}" Font="Bold" Color="#C9963A" TextColor="#FFF6D9" FontSize="11" />
         </HStack>
-        <Label Text="Whispering Ruins" FontSize="14.5" TextColor="#FAF3E0" ShadowColor="#000000CC" ShadowOffset="0, 1" />
-        <Box Height="1" Bg="#C89D4A48" />
-        <HStack Spacing="6">
-            <Icon Glyph="Check" Size="12" Color="#34D399" VAlign="Center" />
-            <Label Text="Enter Sunken Gate" FontSize="11.5" TextColor="#7F94AB" VAlign="Center" />
+        <Label Text="Whispering Ruins" Font="Fantasy" FontSize="15.5" TextColor="#FFF9EB" ShadowColor="#000000E0" ShadowOffset="0, 1" />
+        <Box Height="1" Bg="#B8954860" />
+        <HStack Spacing="7">
+            <Path Data="M 4 12 L 10 18 L 20 6" ViewBox="0, 0, 24, 24" Size="13" Stroke="#34D399" StrokeWidth="2.8" VAlign="Center" />
+            <Label Text="Cross Sunken Gate" Font="SemiBold" FontSize="12.5" TextColor="#90A4B8" VAlign="Center" />
         </HStack>
-        <HStack Spacing="6">
-            <Icon Glyph="Quest" Size="11" Color="#F5C451" VAlign="Center" />
-            <Label Text="Defeat Trork Chief (0/1)" FontSize="11.5" TextColor="#EBF1F7" VAlign="Center" />
-        </HStack>
-        <HStack Spacing="6">
-            <Icon Glyph="Crystal" Size="12" Color="#38BDF8" VAlign="Center" />
-            <Label Text="Claim Gaia Relic" FontSize="11.5" TextColor="#B3C4D6" VAlign="Center" />
+        <HStack Spacing="7">
+            <Path Data="M 12 4 L 20 12 L 12 20 L 4 12 Z" ViewBox="0, 0, 24, 24" Size="12" Stroke="#F5C451" StrokeWidth="2.4" VAlign="Center" />
+            <Label Text="Defeat Trork Chief" Font="SemiBold" FontSize="12.5" TextColor="#F4F7FA" ShadowColor="#000000CC" ShadowOffset="0, 1" VAlign="Center" />
         </HStack>
     </VStack>
 
-    <!-- Bottom-Left Character Vitals Cluster -->
-    <VStack Name="VitalCard" Anchor="BottomLeft" AnchorOffsets="14, 0, 0, 14" Width="254" Padding="11, 10" Spacing="7" Bg="#111926EB" BgBottom="#0A0F17F5" BorderColor="#A68240" BorderThickness="1.5" Radius="9" ShadowColor="#000000B0" ShadowBlur="20" ShadowOffset="0, 6">
-        <HStack Spacing="8">
-            <Overlay Width="32" Height="32" Bg="#C9963A" BgBottom="#7A4F14" BorderColor="#FFE08A" BorderThickness="1.5" Radius="6" ShadowColor="#F5B94255" ShadowBlur="10">
-                <Label Text="24" FontSize="14.5" HAlign="Center" VAlign="Center" TextColor="#FFFDF5" ShadowColor="#2B1A00CC" ShadowOffset="0, 1" />
-            </Overlay>
-            <VStack Spacing="1" VAlign="Center">
-                <Label Name="HeroName" Text="KAELEN" FontSize="14" TextColor="#FFF6DF" ShadowColor="#000000CC" ShadowOffset="0, 1" />
-                <Label Text="Ranger  |  Orbis" FontSize="11" TextColor="#8BA2BA" />
-            </VStack>
-            <Spacer />
-            <Badge Name="LevelBadge" Text="LVL 24" Color="#D9A043" TextColor="#FFF4D4" FontSize="10" VAlign="Center" />
-        </HStack>
-        <HStack Spacing="7">
-            <Icon Glyph="Heart" Size="16" Color="#F43F5E" VAlign="Center" />
-            <ProgressBar Name="HpBar" Progress="0.84" Height="21" Bg="#1D0E13" BorderColor="#702835" BorderThickness="1" Radius="5" FillColor="#F43F5E" FillBottom="#9F1239" Text="420 / 500 HP" TextColor="#FFFFFF" FontSize="11.5" />
-        </HStack>
-        <HStack Spacing="7">
-            <Icon Glyph="Bolt" Size="15" Color="#34D399" VAlign="Center" />
-            <ProgressBar Name="StaminaBar" Progress="0.72" Height="17" Bg="#0B1C15" BorderColor="#1F593F" BorderThickness="1" Radius="4" FillColor="#34D399" FillBottom="#047857" Text="72 STAMINA" TextColor="#ECFDF5" FontSize="10.5" />
-        </HStack>
-        <HStack Spacing="7">
-            <Icon Glyph="Crystal" Size="15" Color="#38BDF8" VAlign="Center" />
-            <ProgressBar Name="ManaBar" Progress="0.61" Height="17" Bg="#0A1726" BorderColor="#1E5278" BorderThickness="1" Radius="4" FillColor="#38BDF8" FillBottom="#0369A1" Text="185 MANA" TextColor="#F0F9FF" FontSize="10.5" />
-        </HStack>
-    </VStack>
-
-    <!-- Bottom-Right 7-Slot Carved RPG Hotbar & Golden XP Bar -->
-    <VStack Name="HotbarDock" Anchor="BottomRight" AnchorOffsets="0, 0, 14, 14" Padding="10, 8" Spacing="6" Bg="#0F1622EB" BgBottom="#090E16F5" BorderColor="#7D6438" BorderThickness="1.5" Radius="9" ShadowColor="#000000B0" ShadowBlur="20" ShadowOffset="0, 6">
-        <HStack Name="ActionBar" Spacing="6">
-            <Overlay Name="Slot1" Width="52" Height="52" Bg="#282114F0" BgBottom="#17130BF5" BorderColor="#F5C451" BorderThickness="2" Radius="7" ShadowColor="#F5C45177" ShadowBlur="12">
-                <Label Text="1" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#FCE094" />
-                <Icon Glyph="Sword" Size="26" Color="#93C5FD" SecondaryColor="#F5C451" HAlign="Center" VAlign="Center" />
-            </Overlay>
-            <Overlay Name="Slot2" Width="52" Height="52" Bg="#17202EE8" BgBottom="#0E141EF2" BorderColor="#465870" BorderThickness="1.2" Radius="7">
-                <Label Text="2" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#7F95AD" />
-                <Icon Glyph="Bow" Size="26" Color="#D98A3A" SecondaryColor="#FDE68A" HAlign="Center" VAlign="Center" />
-            </Overlay>
-            <Overlay Name="Slot3" Width="52" Height="52" Bg="#17202EE8" BgBottom="#0E141EF2" BorderColor="#465870" BorderThickness="1.2" Radius="7">
-                <Label Text="3" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#7F95AD" />
-                <Icon Glyph="Staff" Size="26" Color="#38BDF8" SecondaryColor="#E0F2FE" HAlign="Center" VAlign="Center" />
-            </Overlay>
-            <Overlay Name="Slot4" Width="52" Height="52" Bg="#17202EE8" BgBottom="#0E141EF2" BorderColor="#465870" BorderThickness="1.2" Radius="7">
-                <Label Text="4" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#7F95AD" />
-                <Icon Glyph="Potion" Size="25" Color="#EF4444" SecondaryColor="#FCA5A5" HAlign="Center" VAlign="Center" />
-                <Label Text="x4" FontSize="10" HAlign="End" VAlign="End" Margin="0, 0, 5, 2" TextColor="#FFF2CC" />
-            </Overlay>
-            <Overlay Name="Slot5" Width="52" Height="52" Bg="#17202EE8" BgBottom="#0E141EF2" BorderColor="#465870" BorderThickness="1.2" Radius="7">
-                <Label Text="5" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#7F95AD" />
-                <Icon Glyph="Torch" Size="25" Color="#F59E0B" SecondaryColor="#FEF08A" HAlign="Center" VAlign="Center" />
-                <Label Text="x16" FontSize="10" HAlign="End" VAlign="End" Margin="0, 0, 5, 2" TextColor="#FFF2CC" />
-            </Overlay>
-            <Overlay Name="Slot6" Width="52" Height="52" Bg="#17202EE8" BgBottom="#0E141EF2" BorderColor="#465870" BorderThickness="1.2" Radius="7">
-                <Label Text="6" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#7F95AD" />
-                <Icon Glyph="Cube" Size="24" Color="#4ADE80" SecondaryColor="#855832" HAlign="Center" VAlign="Center" />
-                <Label Text="x64" FontSize="10" HAlign="End" VAlign="End" Margin="0, 0, 5, 2" TextColor="#FFF2CC" />
-            </Overlay>
-            <Overlay Name="Slot7" Width="52" Height="52" Bg="#17202EE8" BgBottom="#0E141EF2" BorderColor="#465870" BorderThickness="1.2" Radius="7">
-                <Label Text="7" FontSize="10" HAlign="Start" VAlign="Start" Margin="5, 2, 0, 0" TextColor="#7F95AD" />
-                <Icon Glyph="Shield" Size="25" Color="#A78BFA" SecondaryColor="#EDE9FE" HAlign="Center" VAlign="Center" />
-            </Overlay>
-        </HStack>
-        <VStack Spacing="3">
-            <ProgressBar Name="XpBar" Progress="0.68" Height="8" Bg="#141821" BorderColor="#5E4A25" BorderThickness="1" Radius="4" FillColor="#F7CA4C" FillBottom="#B47312" ShowPercent="false" />
-            <HStack>
-                <Label Text="SUNBLADE EQUIPPED" FontSize="10" TextColor="#F5CC6E" />
-                <Spacer />
-                <Label Text="XP 14,280 / 21,000" FontSize="10" TextColor="#B3C2D4" />
+    <!-- Bottom-Center Authentic Hytale Vitals (directly above Hotbar) + 9-Slot Carved Hotbar -->
+    <VStack Name="HotbarCluster" Anchor="BottomCenter" AnchorOffsets="0, 0, 0, 12" Spacing="7">
+        <!-- Health & Stamina Bars Spanning Above the Hotbar -->
+        <HStack Name="VitalCard" Width="542" Spacing="10" HAlign="Center">
+            <HStack Width="Fill" Padding="6, 3" Spacing="7" Bg="#141820DC" BorderColor="#7D643AB0" BorderThickness="1.2" Radius="4" ShadowColor="#000000A0" ShadowBlur="10">
+                <Icon Glyph="Heart" Size="16" Color="#F04458" VAlign="Center" />
+                <ProgressBar Name="HpBar" Progress="{Binding Health}" Height="20" Bg="#1A0C10" BorderColor="#61222C" BorderThickness="1" Radius="3" FillColor="#EA3B4F" FillBottom="#9B1528" Text="{Binding HealthText}" Font="Bold" FontSize="12.5" TextColor="#FFFFFF" ShadowColor="#000000E0" ShadowOffset="0, 1" />
             </HStack>
+            <HStack Width="Fill" Padding="6, 3" Spacing="7" Bg="#141820DC" BorderColor="#7D643AB0" BorderThickness="1.2" Radius="4" ShadowColor="#000000A0" ShadowBlur="10">
+                <Icon Glyph="Bolt" Size="16" Color="#F5B82E" VAlign="Center" />
+                <ProgressBar Name="StaminaBar" Progress="{Binding Stamina}" Height="20" Bg="#19140A" BorderColor="#664B1C" BorderThickness="1" Radius="3" FillColor="#F2B830" FillBottom="#AD6E10" Text="{Binding StaminaText}" Font="Bold" FontSize="12.5" TextColor="#FFFDF5" ShadowColor="#000000E0" ShadowOffset="0, 1" />
+            </HStack>
+        </HStack>
+
+        <!-- 9-Slot Hytale Hotbar with Real Pixel-Art RPG Item Textures & Durability -->
+        <VStack Name="HotbarDock" Padding="7, 6" Spacing="5" Bg="#11161FE0" BgBottom="#0A0E15EB" BorderColor="#78623CA6" BorderThickness="1.5" Radius="6" ShadowColor="#000000CC" ShadowBlur="18" ShadowOffset="0, 5">
+            <HStack Name="ActionBar" Spacing="5">
+                <Overlay Name="Slot1" Width="54" Height="54" Bg="#2C2314EB" BgBottom="#17120AF2" BorderColor="#F6CC5B" BorderThickness="2.2" Radius="4" ShadowColor="#F6CC5B88" ShadowBlur="12">
+                    <Image Src="assets/templates/item_sword.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="1" Font="Bold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#FFE69E" ShadowColor="#000000E0" ShadowOffset="0, 1" />
+                    <Box Height="3" Width="40" HAlign="Center" VAlign="End" Margin="0, 0, 0, 3" Radius="1" Bg="#4ADE80" />
+                </Overlay>
+                <Overlay Name="Slot2" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_bow.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="2" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                    <Box Height="3" Width="32" HAlign="Start" VAlign="End" Margin="6, 0, 0, 3" Radius="1" Bg="#4ADE80" />
+                </Overlay>
+                <Overlay Name="Slot3" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_pickaxe.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="3" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                    <Box Height="3" Width="26" HAlign="Start" VAlign="End" Margin="6, 0, 0, 3" Radius="1" Bg="#FACC15" />
+                </Overlay>
+                <Overlay Name="Slot4" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_staff.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="4" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                </Overlay>
+                <Overlay Name="Slot5" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_shield.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="5" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                </Overlay>
+                <Overlay Name="Slot6" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_potion.png" Width="34" Height="34" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="6" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                    <Label Text="4" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
+                </Overlay>
+                <Overlay Name="Slot7" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_food.png" Width="34" Height="34" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="7" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                    <Label Text="8" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
+                </Overlay>
+                <Overlay Name="Slot8" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/item_torch.png" Width="34" Height="34" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="8" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                    <Label Text="24" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
+                </Overlay>
+                <Overlay Name="Slot9" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                    <Image Src="assets/templates/mc_grass.png" Width="32" Height="32" Stretch="Uniform" HAlign="Center" VAlign="Center" />
+                    <Label Text="9" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
+                    <Label Text="64" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
+                </Overlay>
+            </HStack>
+            <ProgressBar Name="ManaBar" Progress="{Binding Mana}" Height="6" Bg="#0B131E" BorderColor="#2A445E" BorderThickness="1" Radius="3" FillColor="#38BDF8" FillBottom="#0284C7" ShowPercent="false" />
         </VStack>
     </VStack>
 </Canvas>
 )NUI",
-            // 1: Minecraft-Style Overworld Launcher & Login Screen
+            // 1: 1:1 Official Minecraft: Java Edition PC Launcher (Dark sidebar + top Play/Installations/Realms/Skins tabs + Hero Key Art + Protruding 3D Emerald PLAY button)
             R"NUI(
-<Canvas Name="MinecraftLogin" Bg="#3678CC" BgBottom="#8CC8F5" ClipChildren="true">
-    <!-- Blocky Overworld sky, clouds, sun & seamless voxel horizon -->
-    <Box Name="CloudLeft" Anchor="TopLeft" AnchorOffsets="34, 38, 0, 0" Width="136" Height="24" Radius="0" Bg="#FFFFFFE0" ShadowColor="#1B488236" ShadowBlur="8" ShadowOffset="0, 5" />
-    <Box Name="CloudLeftTop" Anchor="TopLeft" AnchorOffsets="58, 22, 0, 0" Width="76" Height="18" Radius="0" Bg="#FFFFFFEE" />
-    <Box Name="CloudRight" Anchor="TopRight" AnchorOffsets="0, 56, 108, 0" Width="118" Height="20" Radius="0" Bg="#FFFFFFD8" ShadowColor="#1B488230" ShadowBlur="8" ShadowOffset="0, 4" />
-    <Box Name="VoxelSun" Anchor="TopRight" AnchorOffsets="0, 24, 34, 0" Width="46" Height="46" Radius="0" Bg="#FFF6B8" BorderColor="#FFE066" BorderThickness="3" ShadowColor="#FFE066BB" ShadowBlur="28" />
-    <Box Name="DistantBiome" Anchor="BottomWide" AnchorOffsets="0, 0, 0, 50" Height="56" Radius="0" Bg="#2C6947" BgBottom="#1D4730" />
-    <Box Name="HillLeft" Anchor="BottomLeft" AnchorOffsets="0, 0, 0, 50" Width="236" Height="86" Radius="0" Bg="#347D44" BgBottom="#215430" />
-    <Box Name="HillLeftStep" Anchor="BottomLeft" AnchorOffsets="30, 0, 0, 128" Width="122" Height="32" Radius="0" Bg="#439649" />
-    <Box Name="HillRight" Anchor="BottomRight" AnchorOffsets="0, 0, 0, 50" Width="260" Height="96" Radius="0" Bg="#2F7342" BgBottom="#1E4B2F" />
-    <Box Name="HillRightStep" Anchor="BottomRight" AnchorOffsets="0, 0, 40, 138" Width="132" Height="34" Radius="0" Bg="#3D8A48" />
-    <VStack Name="GroundStrip" Anchor="BottomWide" Height="52" Spacing="0">
-        <Box Height="14" Radius="0" Bg="#62BD38" BgBottom="#438F24" />
-        <Box Height="38" Radius="0" Bg="#7A502D" BgBottom="#482B16" />
-    </VStack>
-    <Box Name="Vignette" Anchor="FullRect" Bg="#08142414" BgBottom="#0814246E" />
-
-    <!-- Chunky Blocky MINECRAFT Title Emblem & Yellow Splash -->
-    <VStack Name="TitleBanner" Anchor="TopCenter" AnchorOffsets="0, 12, 0, 0" Spacing="5">
-        <HStack Spacing="10" HAlign="Center">
-            <Icon Glyph="Cube" Size="40" Color="#56C438" SecondaryColor="#7C512D" VAlign="Center" />
-            <Label Name="LogoTitle" Text="MINECRAFT" FontSize="35" TextColor="#F8FAFC" ShadowColor="#12161CF2" ShadowOffset="3, 4" VAlign="Center" />
-        </HStack>
-        <HStack Spacing="8" HAlign="Center">
-            <HStack Padding="8, 2" Bg="#21262EEB" BorderColor="#647080" BorderThickness="1.5" Radius="2">
-                <Label Text="NOX LAUNCHER" FontSize="11" TextColor="#D8E0EA" />
-            </HStack>
-            <HStack Padding="8, 2" Bg="#2B230CEB" BorderColor="#F7D51D" BorderThickness="1.5" Radius="2" ShadowColor="#00000099" ShadowBlur="8">
-                <Label Name="SplashText" Text="100% SDF Powered!" FontSize="11.5" TextColor="#FFE93D" ShadowColor="#382B00EE" ShadowOffset="1, 1" />
-            </HStack>
-        </HStack>
-    </VStack>
-
-    <!-- Centered Dark-Stone Beveled Launcher Card -->
-    <VStack Name="LoginCard" Anchor="Center" AnchorOffsets="0, 26, 0, 0" Width="370" Padding="18, 13" Spacing="8" Bg="#1B1F26F5" BgBottom="#12151BF8" BorderColor="#4B5563" BorderThickness="2" Radius="4" ShadowColor="#000000DB" ShadowBlur="28" ShadowOffset="0, 10">
-        <Box Height="3" Radius="1" Bg="#3CC454" />
-        <HStack Spacing="10">
-            <Overlay Width="34" Height="34" Bg="#3D8E27" BgBottom="#265E18" BorderColor="#74E854" BorderThickness="2" Radius="3">
-                <Icon Glyph="Pickaxe" Size="20" Color="#E2E8F0" HAlign="Center" VAlign="Center" />
-            </Overlay>
-            <VStack Spacing="1" VAlign="Center">
-                <Label Name="SignInTitle" Text="SIGN IN TO REALMS" FontSize="15.5" TextColor="#FFFFFF" ShadowColor="#000000AA" ShadowOffset="0, 1" />
-                <Label Text="Microsoft &amp; Mojang Account" FontSize="11.5" TextColor="#99A6B5" />
+<DockPanel Name="MinecraftLauncher" Bg="#1D1E1E" Spacing="0" Padding="0">
+    <!-- Authentic Left Navigation Sidebar (#1D1E1E) -->
+    <VStack Name="LauncherSidebar" Dock="Left" Width="184" Bg="#1D1E1E" BorderColor="#101112" BorderThickness="1" Padding="0, 10, 0, 8" Spacing="2">
+        <!-- Account Profile Header -->
+        <HStack Padding="12, 6" Spacing="9">
+            <Image Src="assets/templates/mc_steve.png" Width="28" Height="28" Stretch="Fill" Radius="2" VAlign="Center" />
+            <VStack Spacing="0" VAlign="Center">
+                <Label Name="AccountName" Text="{Binding AccountName}" Font="Bold" FontSize="13.5" TextColor="#FFFFFF" />
+                <Label Text="Microsoft account" Font="Regular" FontSize="11.5" TextColor="#9BA0A6" />
             </VStack>
-            <Spacer />
-            <Badge Name="EditionBadge" Text="v1.21.4" Color="#3CC454" TextColor="#DBFFE2" FontSize="10.5" VAlign="Center" />
         </HStack>
-        <VStack Spacing="4">
-            <HStack Spacing="5">
-                <Icon Glyph="User" Size="12" Color="#8EA0B5" VAlign="Center" />
-                <Label Text="GAMERTAG OR EMAIL" FontSize="10.5" TextColor="#A9B6C4" VAlign="Center" />
-            </HStack>
-            <TextInput Name="EmailInput" Text="Alex_Builder" Placeholder="Enter gamertag or email..." Bg="#0E1116" BorderColor="#3A434F" Radius="3" TextColor="#F1F5F9" />
-        </VStack>
-        <VStack Spacing="4">
-            <HStack Spacing="5">
-                <Icon Glyph="Lock" Size="12" Color="#8EA0B5" VAlign="Center" />
-                <Label Text="PASSWORD" FontSize="10.5" TextColor="#A9B6C4" VAlign="Center" />
-            </HStack>
-            <TextInput Name="PassInput" Text="************" Placeholder="Enter password..." Bg="#0E1116" BorderColor="#3A434F" Radius="3" TextColor="#F1F5F9" />
-        </VStack>
-        <HStack>
-            <CheckBox Name="RememberBox" Label="Keep me signed in" Checked="true" Accent="#3CC454" TextColor="#D4DDE8" FontSize="13.5" />
-            <Spacer />
-            <Label Text="Forgot password?" FontSize="12" TextColor="#6EE382" VAlign="Center" />
+        <Box Height="1" Bg="#2E3033" Margin="0, 5, 0, 5" />
+
+        <!-- News / Home -->
+        <HStack Padding="14, 7" Spacing="10">
+            <Path Data="M 4 5 H 20 V 19 H 4 Z M 7 9 H 17 M 7 13 H 14" ViewBox="0, 0, 24, 24" Size="18" Stroke="#B8BDC4" StrokeWidth="1.8" VAlign="Center" />
+            <Label Text="News" Font="SemiBold" FontSize="13.5" TextColor="#D0D4DA" VAlign="Center" />
         </HStack>
-        <Button Name="PlayBtn" Text="PLAY  MINECRAFT" Height="39" Bg="#39B54A" BgBottom="#21732D" BorderColor="#74EB84" BorderThickness="2" Radius="3" ShadowColor="#185922B8" ShadowBlur="12" ShadowOffset="0, 4" FontSize="16" TextColor="#FFFFFF" />
-        <HStack Spacing="8">
-            <Button Name="OfflineBtn" Text="Play Offline" Width="Fill" Bg="#282E36" BgBottom="#1E2329" BorderColor="#47515E" Radius="3" FontSize="12.5" TextColor="#D0D8E2" />
-            <Button Name="SwitchBtn" Text="Switch Account" Width="Fill" Bg="#282E36" BgBottom="#1E2329" BorderColor="#47515E" Radius="3" FontSize="12.5" TextColor="#D0D8E2" />
+
+        <!-- ACTIVE: Minecraft: Java Edition (bright green left accent strip) -->
+        <HStack Padding="0, 0, 10, 0" Spacing="0" Bg="#2B2D2F">
+            <Box Width="4" Height="46" Bg="#00A854" />
+            <HStack Padding="10, 7" Spacing="10" Width="Fill">
+                <Image Src="assets/templates/mc_grass.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+                <VStack Spacing="0" VAlign="Center">
+                    <Label Text="MINECRAFT:" Font="Bold" FontSize="10.5" TextColor="#D8DCE0" />
+                    <Label Text="Java Edition" Font="Bold" FontSize="13.5" TextColor="#FFFFFF" />
+                </VStack>
+            </HStack>
+        </HStack>
+
+        <!-- Minecraft for Windows -->
+        <HStack Padding="14, 7" Spacing="10">
+            <Image Src="assets/templates/mc_bedrock.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+            <VStack Spacing="0" VAlign="Center">
+                <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
+                <Label Text="for Windows" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
+            </VStack>
+        </HStack>
+
+        <!-- Minecraft Dungeons -->
+        <HStack Padding="14, 7" Spacing="10">
+            <Image Src="assets/templates/mc_dungeons.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+            <VStack Spacing="0" VAlign="Center">
+                <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
+                <Label Text="Dungeons" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
+            </VStack>
+        </HStack>
+
+        <!-- Minecraft Legends -->
+        <HStack Padding="14, 7" Spacing="10">
+            <Image Src="assets/templates/mc_legends.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+            <VStack Spacing="0" VAlign="Center">
+                <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
+                <Label Text="Legends" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
+            </VStack>
+        </HStack>
+
+        <Spacer />
+        <Box Height="1" Bg="#2E3033" Margin="0, 4, 0, 4" />
+        <HStack Padding="14, 6" Spacing="10">
+            <Path Data="M 12 8 L 15 9 L 16 12 L 15 15 L 12 16 L 9 15 L 8 12 L 9 9 Z M 12 3 V 6 M 12 18 V 21 M 3 12 H 6 M 18 12 H 21 M 6 6 L 8 8 M 16 16 L 18 18 M 18 6 L 16 8 M 8 16 L 6 18" ViewBox="0, 0, 24, 24" Size="18" Stroke="#B8BDC4" StrokeWidth="1.9" VAlign="Center" />
+            <Label Text="Settings" Font="SemiBold" FontSize="13.5" TextColor="#D0D4DA" VAlign="Center" />
         </HStack>
     </VStack>
 
-    <!-- Bottom Realms Telemetry Strip -->
-    <HStack Name="StatusStrip" Anchor="BottomWide" AnchorOffsets="14, 0, 14, 10" Spacing="8">
-        <HStack Padding="10, 4" Spacing="7" Bg="#11151BE6" BorderColor="#3A4554" BorderThickness="1" Radius="3">
-            <Box Width="8" Height="8" Radius="4" Bg="#4ADE80" ShadowColor="#4ADE80CC" ShadowBlur="8" VAlign="Center" />
-            <Label Name="RealmStatus" Text="REALMS ONLINE  |  24ms  |  14,820 Players" FontSize="11.5" TextColor="#B7F7C3" VAlign="Center" />
+    <!-- Main Content Column -->
+    <DockPanel Spacing="0" Padding="0">
+        <!-- Top Game Title + Sub-Tabs Bar (#262626) -->
+        <VStack Name="TopNavBar" Dock="Top" Bg="#262626" BorderColor="#141516" BorderThickness="1" Padding="18, 9, 18, 0" Spacing="5">
+            <Label Text="MINECRAFT: JAVA EDITION" Font="Bold" FontSize="12.5" TextColor="#FFFFFF" />
+            <HStack Spacing="20">
+                <VStack Spacing="5">
+                    <Label Text="Play" Font="Bold" FontSize="14.5" TextColor="#FFFFFF" />
+                    <Box Height="3" Bg="#00A854" />
+                </VStack>
+                <Label Text="Installations" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
+                <Label Text="Realms" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
+                <Label Text="Skins" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
+                <Label Text="Patch Notes" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
+            </HStack>
+        </VStack>
+
+        <!-- Hero Key Art Stage + Authentic Bottom Launch Bar + Protruding Emerald PLAY Button -->
+        <Canvas Name="HeroStage" ClipChildren="true">
+            <Image Name="HeroArt" Src="assets/templates/minecraft_keyart.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+            <Box Name="HeroTopShade" Anchor="TopWide" Height="88" Bg="#00000044" BgBottom="#00000000" />
+            <Box Name="HeroBotShade" Anchor="BottomWide" Height="150" Bg="#00000000" BgBottom="#000000B0" />
+
+            <!-- Iconic Centered Pixel-Block MINECRAFT: JAVA EDITION Logo -->
+            <VStack Name="TitleBanner" Anchor="TopCenter" AnchorOffsets="0, 26, 0, 0" Spacing="4">
+                <Label Name="LogoTitle" Text="MINECRAFT" Font="Pixel" FontSize="38" HAlign="Center" TextColor="#F4F6F9" ShadowColor="#121418F5" ShadowOffset="3, 5" />
+                <HStack HAlign="Center" Padding="10, 3" Bg="#1A1C20E6" BorderColor="#68707A" BorderThickness="1.5" Radius="2" ShadowColor="#000000B0" ShadowBlur="10">
+                    <Label Text="JAVA EDITION" Font="Pixel" FontSize="12" TextColor="#F3F5F8" ShadowColor="#000000D0" ShadowOffset="1, 2" />
+                </HStack>
+            </VStack>
+
+            <!-- Dark Launcher Bottom Bar (#1D1E1E) -->
+            <HStack Name="LaunchBar" Anchor="BottomWide" Height="64" Bg="#1D1E1EF8" BorderColor="#303236" BorderThickness="1" Padding="16, 0" Spacing="10">
+                <HStack Spacing="9" VAlign="Center">
+                    <Image Src="assets/templates/mc_grass.png" Width="28" Height="28" Stretch="Fill" VAlign="Center" />
+                    <VStack Spacing="0" VAlign="Center">
+                        <Label Name="VersionName" Text="{Binding VersionName}" Font="Bold" FontSize="14" TextColor="#FFFFFF" />
+                        <Label Name="VersionNumber" Text="{Binding VersionNumber}" Font="Regular" FontSize="12.5" TextColor="#A9AEB5" />
+                    </VStack>
+                </HStack>
+                <Spacer />
+                <Label Name="FooterPlayer" Text="{Binding AccountName}" Font="SemiBold" FontSize="13.5" TextColor="#C5C9CF" VAlign="Center" />
+            </HStack>
+
+            <!-- Iconic Raised 3D-Beveled Emerald Green PLAY Button (Protruding Above Launch Bar!) -->
+            <VStack Name="PlayBtnFrame" Anchor="BottomCenter" AnchorOffsets="0, 0, 0, 14" Padding="2" Spacing="0" Bg="#090A0B" Radius="2" ShadowColor="#000000CC" ShadowBlur="20" ShadowOffset="0, 6">
+                <Box Height="3" Bg="#3AE86B" />
+                <Button Name="PlayBtn" Text="PLAY" Width="196" Height="48" Font="Pixel" FontSize="22" Bg="#008542" BgBottom="#007339" BorderColor="#008542" BorderThickness="0" Radius="0" TextColor="#FFFFFF" />
+                <Box Height="4" Bg="#004D26" />
+            </VStack>
+        </Canvas>
+    </DockPanel>
+</DockPanel>
+)NUI",
+            // 2: 1:1 Noesis Studio "Ombras" Dark Fantasy Character Select (Proving exact parity with Noesis Studio's showcase!)
+            R"NUI(
+<Canvas Name="OmbrasScreen" Bg="#0C1117" ClipChildren="true">
+    <Image Name="CathedralBackdrop" Src="assets/templates/fantasy_backdrop.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+    <Box Anchor="FullRect" Bg="#090F1748" BgBottom="#070B10A8" />
+
+    <!-- Top Sculpted Title + Divider Line -->
+    <VStack Name="Header" Anchor="TopWide" AnchorOffsets="24, 16, 24, 0" Spacing="8">
+        <HStack>
+            <Label Name="Title" Text="{Binding ScreenTitle}" Font="Fantasy" FontSize="26" TextColor="#C4CCD8" ShadowColor="#000000D0" ShadowOffset="0, 2" VAlign="Center" />
+            <Spacer />
+            <HStack Spacing="8" VAlign="Center">
+                <Label Name="UserHandle" Text="{Binding Username}" Font="SemiBold" FontSize="14.5" TextColor="#98A5B5" VAlign="Center" />
+                <Path Data="M 12 2 L 21 12 L 12 22 L 3 12 Z M 12 6 L 17 12 L 12 18 L 7 12 Z" ViewBox="0, 0, 24, 24" Size="18" Stroke="#98A5B5" StrokeWidth="1.6" VAlign="Center" />
+            </HStack>
         </HStack>
+        <Box Height="1" Bg="#8DA0B844" />
+    </VStack>
+
+    <!-- 4 Atmospheric Vertical Portrait Cards -->
+    <HStack Name="CardGallery" Anchor="Center" AnchorOffsets="0, 8, 0, 0" Spacing="14">
+        <!-- Card 01: Selected with subtle silver-blue Noesis rim glow -->
+        <Overlay Name="Card1" Width="156" Height="286" Bg="#101822" BorderColor="#9AB4D4" BorderThickness="1.5" Radius="3" ShadowColor="#7AA6D64D" ShadowBlur="18" ClipChildren="true">
+            <Image Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5">
+                <Label Text="despair" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#E6EDF7" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Height="1" Bg="#9AB4D466" />
+                <Label Text="01" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#90A4BC" />
+            </VStack>
+        </Overlay>
+        <!-- Card 02 -->
+        <Overlay Name="Card2" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ClipChildren="true">
+            <Image Src="assets/templates/ombras_2.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5">
+                <Label Text="fear" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Height="1" Bg="#64788E44" />
+                <Label Text="02" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+            </VStack>
+        </Overlay>
+        <!-- Card 03 -->
+        <Overlay Name="Card3" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ClipChildren="true">
+            <Image Src="assets/templates/ombras_3.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5">
+                <Label Text="regret" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Height="1" Bg="#64788E44" />
+                <Label Text="03" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+            </VStack>
+        </Overlay>
+        <!-- Card 04 -->
+        <Overlay Name="Card4" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ClipChildren="true">
+            <Image Src="assets/templates/ombras_4.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5">
+                <Label Text="greed" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Height="1" Bg="#64788E44" />
+                <Label Text="04" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+            </VStack>
+        </Overlay>
+    </HStack>
+
+    <!-- Bottom Action Strip -->
+    <HStack Name="FooterBar" Anchor="BottomWide" AnchorOffsets="24, 0, 24, 16">
+        <VStack Spacing="1" VAlign="Center">
+            <Label Name="SelectedClass" Text="{Binding SelectedClass}" Font="Fantasy" FontSize="14.5" TextColor="#DCE5F2" />
+            <Label Text="Order of the Eclipse  |  Sanctum Awaits" Font="Regular" FontSize="12.5" TextColor="#8999AD" />
+        </VStack>
         <Spacer />
-        <HStack Padding="10, 4" Bg="#11151BE6" BorderColor="#3A4554" BorderThickness="1" Radius="3">
-            <Label Text="NoxUI Engine  |  Java &amp; Bedrock" FontSize="11.5" TextColor="#C3CEDB" VAlign="Center" />
-        </HStack>
+        <Button Name="EnterBtn" Text="ENTER SANCTUM" Font="Fantasy" FontSize="14" Height="36" Bg="#1C2736E6" BgBottom="#111924F2" BorderColor="#9AB4D4" BorderThickness="1.2" Radius="3" TextColor="#EDF3FA" ShadowColor="#7AA6D644" ShadowBlur="12" VAlign="Center" />
     </HStack>
 </Canvas>
 )NUI",
-            // 2: Modern AAA Sci-Fi / Tactical Game Settings Menu
+            // 3: Modern AAA Sci-Fi / Tactical Game Settings Menu (with Bold/SemiBold Typography & SVG Paths)
             R"NUI(
 <DockPanel Name="SettingsScreen" Bg="#0A0F18" BgBottom="#121C2D" Padding="14" Spacing="12">
     <HStack Name="Header" Dock="Top" Padding="14, 10" Spacing="10" Bg="#131D2DF0" BgBottom="#0E1622F5" BorderColor="#273B57" BorderThickness="1.2" Radius="8" ShadowColor="#00000099" ShadowBlur="16" ShadowOffset="0, 4">
         <Box Width="4" Height="24" Radius="2" Bg="#22D3EE" ShadowColor="#22D3EE99" ShadowBlur="8" VAlign="Center" />
-        <Label Name="Title" Text="SYSTEM SETTINGS" FontSize="18.5" TextColor="#F4F8FF" ShadowColor="#000000AA" ShadowOffset="0, 1" VAlign="Center" />
-        <Badge Name="VersionBadge" Text="DX12 / VK" Color="#22D3EE" TextColor="#CFFAFE" FontSize="10.5" VAlign="Center" />
+        <Label Name="Title" Text="{Binding ScreenTitle}" Font="Bold" FontSize="18.5" TextColor="#F4F8FF" ShadowColor="#000000AA" ShadowOffset="0, 1" VAlign="Center" />
+        <Badge Name="VersionBadge" Text="{Binding Version}" Font="Bold" Color="#22D3EE" TextColor="#CFFAFE" FontSize="11.5" VAlign="Center" />
         <Spacer />
-        <HStack Padding="8, 4" Spacing="6" Bg="#0B1320" BorderColor="#1D384F" BorderThickness="1" Radius="5" VAlign="Center">
+        <HStack Padding="9, 4" Spacing="6" Bg="#0B1320" BorderColor="#1D384F" BorderThickness="1" Radius="5" VAlign="Center">
             <Box Width="7" Height="7" Radius="3.5" Bg="#34D399" ShadowColor="#34D399CC" ShadowBlur="6" VAlign="Center" />
-            <Label Text="144 FPS  |  6.8ms" FontSize="11.5" TextColor="#6EE7B7" VAlign="Center" />
+            <Label Text="144 FPS  |  6.8ms" Font="SemiBold" FontSize="12.5" TextColor="#6EE7B7" VAlign="Center" />
         </HStack>
-        <Button Name="ApplyBtn" Text="APPLY CHANGES" Bg="#0EA5E9" BgBottom="#0369A1" BorderColor="#67E8F9" BorderThickness="1.2" Radius="5" FontSize="12.5" TextColor="#FFFFFF" ShadowColor="#0EA5E966" ShadowBlur="10" VAlign="Center" />
+        <Button Name="ApplyBtn" Text="APPLY CHANGES" Font="Bold" Bg="#0EA5E9" BgBottom="#0369A1" BorderColor="#67E8F9" BorderThickness="1.2" Radius="5" FontSize="13" TextColor="#FFFFFF" ShadowColor="#0EA5E966" ShadowBlur="10" VAlign="Center" />
     </HStack>
 
-    <VStack Name="CategoryRail" Dock="Left" Width="158" Padding="9" Spacing="6" Bg="#0F1725EB" BgBottom="#0B111DF2" BorderColor="#23344D" BorderThickness="1" Radius="8">
-        <Label Text="CATEGORIES" FontSize="10.5" TextColor="#6B82A0" Margin="4, 2, 0, 2" />
+    <VStack Name="CategoryRail" Dock="Left" Width="162" Padding="9" Spacing="6" Bg="#0F1725EB" BgBottom="#0B111DF2" BorderColor="#23344D" BorderThickness="1" Radius="8">
+        <Label Text="CATEGORIES" Font="Bold" FontSize="11.5" TextColor="#7A92AE" Margin="4, 2, 0, 2" />
         <HStack Padding="10, 8" Spacing="8" Bg="#14334C" BgBottom="#0E2438" BorderColor="#22D3EE" BorderThickness="1.5" Radius="6" ShadowColor="#22D3EE33" ShadowBlur="10">
-            <Icon Glyph="Monitor" Size="15" Color="#22D3EE" VAlign="Center" />
-            <Label Text="GRAPHICS" FontSize="12.5" TextColor="#E0F9FF" VAlign="Center" />
+            <Icon Glyph="Monitor" Size="16" Color="#22D3EE" VAlign="Center" />
+            <Label Text="GRAPHICS" Font="Bold" FontSize="13.5" TextColor="#E6FBFF" VAlign="Center" />
         </HStack>
         <HStack Padding="10, 8" Spacing="8" Bg="#131C2B" BorderColor="#223147" BorderThickness="1" Radius="6">
-            <Icon Glyph="Speaker" Size="15" Color="#88A0BC" VAlign="Center" />
-            <Label Text="AUDIO" FontSize="12.5" TextColor="#A9BCD1" VAlign="Center" />
+            <Icon Glyph="Speaker" Size="16" Color="#88A0BC" VAlign="Center" />
+            <Label Text="AUDIO" Font="SemiBold" FontSize="13.5" TextColor="#B3C5DA" VAlign="Center" />
         </HStack>
         <HStack Padding="10, 8" Spacing="8" Bg="#131C2B" BorderColor="#223147" BorderThickness="1" Radius="6">
-            <Icon Glyph="Gamepad" Size="15" Color="#88A0BC" VAlign="Center" />
-            <Label Text="CONTROLS" FontSize="12.5" TextColor="#A9BCD1" VAlign="Center" />
+            <Icon Glyph="Gamepad" Size="16" Color="#88A0BC" VAlign="Center" />
+            <Label Text="CONTROLS" Font="SemiBold" FontSize="13.5" TextColor="#B3C5DA" VAlign="Center" />
         </HStack>
         <HStack Padding="10, 8" Spacing="8" Bg="#131C2B" BorderColor="#223147" BorderThickness="1" Radius="6">
-            <Icon Glyph="Star" Size="15" Color="#88A0BC" VAlign="Center" />
-            <Label Text="INTERFACE" FontSize="12.5" TextColor="#A9BCD1" VAlign="Center" />
+            <Icon Glyph="Star" Size="16" Color="#88A0BC" VAlign="Center" />
+            <Label Text="INTERFACE" Font="SemiBold" FontSize="13.5" TextColor="#B3C5DA" VAlign="Center" />
         </HStack>
         <Spacer />
         <VStack Padding="9, 8" Spacing="5" Bg="#0B111C" BorderColor="#1D2E42" BorderThickness="1" Radius="6">
             <HStack>
-                <Label Text="VRAM" FontSize="10.5" TextColor="#7A92AE" />
+                <Label Text="VRAM" Font="Bold" FontSize="11.5" TextColor="#8AA0BA" />
                 <Spacer />
-                <Label Text="4.6 / 8 GB" FontSize="10.5" TextColor="#67E8F9" />
+                <Label Text="4.6 / 8 GB" Font="SemiBold" FontSize="11.5" TextColor="#67E8F9" />
             </HStack>
             <ProgressBar Name="VramBar" Progress="0.58" Height="7" Bg="#070C14" BorderColor="#1E344B" BorderThickness="1" Radius="3.5" FillColor="#22D3EE" FillBottom="#0284C7" ShowPercent="false" />
         </VStack>
@@ -1182,152 +1256,42 @@ namespace NoxUI::Editor
     <VStack Name="ControlsGrid" Spacing="10">
         <VStack Padding="14, 10" Spacing="8" Bg="#121B2BEB" BgBottom="#0D1420F2" BorderColor="#23364F" BorderThickness="1" Radius="8" ShadowColor="#00000066" ShadowBlur="12">
             <HStack Spacing="8">
-                <Label Text="DISPLAY &amp; RENDERING" FontSize="11.5" TextColor="#38BDF8" VAlign="Center" />
+                <Label Text="DISPLAY &amp; RENDERING" Font="Bold" FontSize="12.5" TextColor="#38BDF8" VAlign="Center" />
                 <Spacer />
-                <Badge Text="ULTRA PRESET" Color="#A855F7" TextColor="#F3E8FF" FontSize="10" />
+                <Badge Text="ULTRA PRESET" Font="Bold" Color="#A855F7" TextColor="#F3E8FF" FontSize="11" />
             </HStack>
             <Box Height="1" Bg="#23364F88" />
-            <Grid Columns="146, *" Gap="9" AutoFlow="true">
-                <Label Text="Render Scale" FontSize="14" TextColor="#DCE6F2" VAlign="Center" />
-                <ProgressBar Name="QualityBar" Progress="0.85" Height="22" Bg="#090F18" BorderColor="#263C56" BorderThickness="1" Radius="5" FillColor="#38BDF8" FillBottom="#0284C7" Text="100%  |  2560 x 1440" TextColor="#FFFFFF" FontSize="11.5" />
-                <Label Text="Field of View" FontSize="14" TextColor="#DCE6F2" VAlign="Center" />
+            <Grid Columns="150, *" Gap="9" AutoFlow="true">
+                <Label Text="Render Scale" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
+                <ProgressBar Name="QualityBar" Progress="{Binding Quality}" Height="23" Bg="#090F18" BorderColor="#263C56" BorderThickness="1" Radius="5" FillColor="#38BDF8" FillBottom="#0284C7" Text="100%  |  2560 x 1440" Font="Bold" TextColor="#FFFFFF" FontSize="12.5" />
+                <Label Text="Field of View" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
                 <Slider Name="FovSlider" Value="103" Min="70" Max="120" Accent="#22D3EE" Format="{:.0f}" />
-                <Label Text="Master Volume" FontSize="14" TextColor="#DCE6F2" VAlign="Center" />
-                <Slider Name="VolumeSlider" Value="0.78" Accent="#34D399" />
+                <Label Text="Master Volume" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
+                <Slider Name="VolumeSlider" Value="{Binding Volume}" Accent="#34D399" />
             </Grid>
         </VStack>
         <VStack Padding="14, 10" Spacing="8" Bg="#121B2BEB" BgBottom="#0D1420F2" BorderColor="#23364F" BorderThickness="1" Radius="8" ShadowColor="#00000066" ShadowBlur="12">
-            <Label Text="POST-PROCESSING &amp; CALLSIGN" FontSize="11.5" TextColor="#38BDF8" />
+            <Label Text="POST-PROCESSING &amp; CALLSIGN" Font="Bold" FontSize="12.5" TextColor="#38BDF8" />
             <Box Height="1" Bg="#23364F88" />
-            <Grid Columns="146, *" Gap="9" AutoFlow="true">
-                <Label Text="Player Callsign" FontSize="14" TextColor="#DCE6F2" VAlign="Center" />
-                <TextInput Name="PlayerName" Text="Vanguard_07" Placeholder="Enter callsign..." Bg="#090F18" BorderColor="#263C56" Radius="5" TextColor="#F1F5F9" />
-                <Label Text="Volumetric Bloom" FontSize="14" TextColor="#DCE6F2" VAlign="Center" />
-                <ToggleSwitch Name="BloomToggle" Checked="true" OnColor="#22D3EE" Label="High Dynamic Range" TextColor="#C5D5E8" FontSize="13.5" />
-                <Label Text="Low Latency" FontSize="14" TextColor="#DCE6F2" VAlign="Center" />
-                <ToggleSwitch Name="ReflexToggle" Checked="true" OnColor="#34D399" Label="Reflex + Boost" TextColor="#C5D5E8" FontSize="13.5" />
+            <Grid Columns="150, *" Gap="9" AutoFlow="true">
+                <Label Text="Player Callsign" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
+                <TextInput Name="PlayerName" Text="{Binding PlayerName}" Placeholder="Enter callsign..." Bg="#090F18" BorderColor="#263C56" Radius="5" TextColor="#F1F5F9" />
+                <Label Text="Volumetric Bloom" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
+                <ToggleSwitch Name="BloomToggle" Checked="true" OnColor="#22D3EE" Label="High Dynamic Range" Font="SemiBold" TextColor="#D0DEEE" FontSize="14" />
+                <Label Text="Low Latency" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
+                <ToggleSwitch Name="ReflexToggle" Checked="true" OnColor="#34D399" Label="Reflex + Boost" Font="SemiBold" TextColor="#D0DEEE" FontSize="14" />
             </Grid>
         </VStack>
         <HStack Padding="12, 9" Spacing="8" Bg="#101826EB" BgBottom="#0B111DF2" BorderColor="#23364F" BorderThickness="1" Radius="8">
-            <Label Text="QUALITY" FontSize="11" TextColor="#7A92AE" VAlign="Center" Margin="2, 0, 4, 0" />
-            <Button Text="LOW" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="11.5" TextColor="#9CB2C9" />
-            <Button Text="MED" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="11.5" TextColor="#9CB2C9" />
-            <Button Text="HIGH" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="11.5" TextColor="#9CB2C9" />
-            <Button Text="ULTRA" Bg="#143652" BgBottom="#0E253A" BorderColor="#22D3EE" BorderThickness="1.5" Radius="4" FontSize="11.5" TextColor="#67E8F9" ShadowColor="#22D3EE44" ShadowBlur="8" />
+            <Label Text="QUALITY" Font="Bold" FontSize="12" TextColor="#8AA0BA" VAlign="Center" Margin="2, 0, 4, 0" />
+            <Button Text="LOW" Font="SemiBold" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="12.5" TextColor="#A6BBD1" />
+            <Button Text="MED" Font="SemiBold" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="12.5" TextColor="#A6BBD1" />
+            <Button Text="HIGH" Font="SemiBold" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="12.5" TextColor="#A6BBD1" />
+            <Button Text="ULTRA" Font="Bold" Bg="#143652" BgBottom="#0E253A" BorderColor="#22D3EE" BorderThickness="1.5" Radius="4" FontSize="12.5" TextColor="#7CF0FF" ShadowColor="#22D3EE44" ShadowBlur="8" />
             <Spacer />
-            <Button Name="ResetBtn" Text="RESET DEFAULTS" Bg="#1A1520" BorderColor="#543347" Radius="4" FontSize="11.5" TextColor="#FDA4AF" />
+            <Button Name="ResetBtn" Text="RESET DEFAULTS" Font="Bold" Bg="#1A1520" BorderColor="#543347" Radius="4" FontSize="12.5" TextColor="#FDA4AF" />
         </HStack>
     </VStack>
-</DockPanel>
-)NUI",
-            // 3: Dark Fantasy RPG Character & Relic Loadout (Diablo / BG3 inspired)
-            R"NUI(
-<DockPanel Name="CharacterSheet" Bg="#0D0B12" BgBottom="#1A1424" Padding="14" Spacing="12">
-    <HStack Name="HeroBanner" Dock="Top" Padding="14, 10" Spacing="11" Bg="#1B1522F2" BgBottom="#120E18F6" BorderColor="#B88E44" BorderThickness="1.5" Radius="8" ShadowColor="#000000B0" ShadowBlur="18" ShadowOffset="0, 5">
-        <Overlay Width="38" Height="38" Bg="#7A1D2E" BgBottom="#450D17" BorderColor="#EBC066" BorderThickness="1.5" Radius="8" ShadowColor="#EBC06644" ShadowBlur="10">
-            <Icon Glyph="Crown" Size="21" Color="#F8D272" HAlign="Center" VAlign="Center" />
-        </Overlay>
-        <VStack Spacing="1" VAlign="Center">
-            <Label Name="HeroTitle" Text="VALERIA, ASHEN PALADIN" FontSize="17" TextColor="#FFF2D6" ShadowColor="#000000CC" ShadowOffset="0, 1" />
-            <Label Text="Level 42  |  Order of the Eclipse" FontSize="11.5" TextColor="#C9A86A" />
-        </VStack>
-        <Spacer />
-        <HStack Padding="10, 4" Spacing="6" Bg="#241B0EE8" BorderColor="#C89B3C" BorderThickness="1" Radius="14" VAlign="Center">
-            <Icon Glyph="Coin" Size="14" Color="#F5C451" VAlign="Center" />
-            <Label Name="GoldLabel" Text="18,450" FontSize="12.5" TextColor="#FFE08A" VAlign="Center" />
-        </HStack>
-        <Badge Name="GearScoreBadge" Text="GEAR 640" Color="#A855F7" TextColor="#F3E8FF" FontSize="10.5" VAlign="Center" />
-    </HStack>
-
-    <Grid Name="SheetBody" Columns="1*, 1.08*" Rows="*" Gap="12" AutoFlow="true">
-        <VStack Name="StatsCard" GridColumn="0" GridRow="0" Padding="14, 12" Spacing="9" Bg="#15111EEB" BgBottom="#0E0B14F5" BorderColor="#4C3E59" BorderThickness="1.2" Radius="8" ShadowColor="#00000088" ShadowBlur="14">
-            <HStack>
-                <Label Text="PRIMARY ATTRIBUTES" FontSize="11.5" TextColor="#DFBA6A" />
-                <Spacer />
-                <Label Text="4 PTS AVAIL" FontSize="10.5" TextColor="#34D399" />
-            </HStack>
-            <Box Height="1" Bg="#4C3E5977" />
-            <VStack Spacing="8">
-                <HStack Spacing="8">
-                    <Label Text="STR" Width="34" FontSize="12.5" TextColor="#FDA4AF" VAlign="Center" />
-                    <ProgressBar Name="StrBar" Progress="0.88" Height="19" Bg="#1B0F14" BorderColor="#6E2836" BorderThickness="1" Radius="4" FillColor="#F43F5E" FillBottom="#9F1239" Text="88" TextColor="#FFFFFF" FontSize="11" />
-                </HStack>
-                <HStack Spacing="8">
-                    <Label Text="DEX" Width="34" FontSize="12.5" TextColor="#A7F3D0" VAlign="Center" />
-                    <ProgressBar Name="DexBar" Progress="0.64" Height="19" Bg="#0E1B16" BorderColor="#1F5940" BorderThickness="1" Radius="4" FillColor="#34D399" FillBottom="#047857" Text="64" TextColor="#FFFFFF" FontSize="11" />
-                </HStack>
-                <HStack Spacing="8">
-                    <Label Text="INT" Width="34" FontSize="12.5" TextColor="#BAE6FD" VAlign="Center" />
-                    <ProgressBar Name="IntBar" Progress="0.52" Height="19" Bg="#0C1726" BorderColor="#1F4E73" BorderThickness="1" Radius="4" FillColor="#38BDF8" FillBottom="#0369A1" Text="52" TextColor="#FFFFFF" FontSize="11" />
-                </HStack>
-                <HStack Spacing="8">
-                    <Label Text="VIT" Width="34" FontSize="12.5" TextColor="#FDE68A" VAlign="Center" />
-                    <ProgressBar Name="VitBar" Progress="0.94" Height="19" Bg="#1F160B" BorderColor="#754D1A" BorderThickness="1" Radius="4" FillColor="#F59E0B" FillBottom="#B45309" Text="94" TextColor="#FFFFFF" FontSize="11" />
-                </HStack>
-            </VStack>
-            <Box Height="1" Bg="#4C3E5955" Margin="0, 4, 0, 2" />
-            <Label Text="COMBAT RATINGS" FontSize="10.5" TextColor="#9889A8" />
-            <HStack Spacing="8">
-                <VStack Width="Fill" Padding="8, 7" Spacing="2" Bg="#100D17" BorderColor="#3A2F45" BorderThickness="1" Radius="6">
-                    <Label Text="ATTACK" FontSize="10" HAlign="Center" TextColor="#9889A8" />
-                    <Label Text="1,240" FontSize="15.5" HAlign="Center" TextColor="#FCA5A5" />
-                </VStack>
-                <VStack Width="Fill" Padding="8, 7" Spacing="2" Bg="#100D17" BorderColor="#3A2F45" BorderThickness="1" Radius="6">
-                    <Label Text="ARMOR" FontSize="10" HAlign="Center" TextColor="#9889A8" />
-                    <Label Text="890" FontSize="15.5" HAlign="Center" TextColor="#93C5FD" />
-                </VStack>
-                <VStack Width="Fill" Padding="8, 7" Spacing="2" Bg="#100D17" BorderColor="#3A2F45" BorderThickness="1" Radius="6">
-                    <Label Text="CRIT" FontSize="10" HAlign="Center" TextColor="#9889A8" />
-                    <Label Text="38%" FontSize="15.5" HAlign="Center" TextColor="#FCD34D" />
-                </VStack>
-            </HStack>
-            <Spacer />
-            <HStack Padding="9, 6" Spacing="6" Bg="#1D1224" BorderColor="#52356B" BorderThickness="1" Radius="6">
-                <Icon Glyph="Flame" Size="14" Color="#F59E0B" VAlign="Center" />
-                <Label Text="Eclipse Set Bonus (3/3 Active)" FontSize="11.5" TextColor="#E9D5FF" VAlign="Center" />
-            </HStack>
-        </VStack>
-
-        <VStack Name="RelicsCard" GridColumn="1" GridRow="0" Padding="14, 12" Spacing="8" Bg="#15111EEB" BgBottom="#0E0B14F5" BorderColor="#4C3E59" BorderThickness="1.2" Radius="8" ShadowColor="#00000088" ShadowBlur="14">
-            <Label Text="EQUIPPED RELICS" FontSize="11.5" TextColor="#DFBA6A" />
-            <Box Height="1" Bg="#4C3E5977" />
-            <HStack Padding="10, 8" Spacing="10" Bg="#261A0CE8" BgBottom="#1A1208F2" BorderColor="#F59E0B" BorderThickness="1.5" Radius="7" ShadowColor="#F59E0B33" ShadowBlur="10">
-                <Overlay Width="36" Height="36" Bg="#3D290F" BorderColor="#FBBF24" BorderThickness="1" Radius="6" VAlign="Center">
-                    <Icon Glyph="Sword" Size="21" Color="#FDE68A" SecondaryColor="#F59E0B" HAlign="Center" VAlign="Center" />
-                </Overlay>
-                <VStack Spacing="2" VAlign="Center">
-                    <Label Text="Sunforged Greatsword" FontSize="13.5" TextColor="#FEF3C7" />
-                    <Label Text="+285 DMG  |  Radiant Burn" FontSize="11" TextColor="#D6B172" />
-                </VStack>
-                <Spacer />
-                <Badge Text="LEGEND" Color="#F59E0B" TextColor="#FFF4D1" FontSize="9.5" VAlign="Center" />
-            </HStack>
-            <HStack Padding="10, 8" Spacing="10" Bg="#1F132BE8" BgBottom="#150D1EF2" BorderColor="#A855F7" BorderThickness="1.5" Radius="7" ShadowColor="#A855F733" ShadowBlur="10">
-                <Overlay Width="36" Height="36" Bg="#321C47" BorderColor="#C084FC" BorderThickness="1" Radius="6" VAlign="Center">
-                    <Icon Glyph="Shield" Size="21" Color="#D8B4FE" SecondaryColor="#F5D0FE" HAlign="Center" VAlign="Center" />
-                </Overlay>
-                <VStack Spacing="2" VAlign="Center">
-                    <Label Text="Aegis of Dusk" FontSize="13.5" TextColor="#F3E8FF" />
-                    <Label Text="+410 ARM  |  Shadow Ward" FontSize="11" TextColor="#BFA3DB" />
-                </VStack>
-                <Spacer />
-                <Badge Text="EPIC" Color="#A855F7" TextColor="#F5E8FF" FontSize="9.5" VAlign="Center" />
-            </HStack>
-            <HStack Padding="10, 8" Spacing="10" Bg="#0E2030E8" BgBottom="#0A1622F2" BorderColor="#38BDF8" BorderThickness="1.5" Radius="7">
-                <Overlay Width="36" Height="36" Bg="#14324A" BorderColor="#7DD3FC" BorderThickness="1" Radius="6" VAlign="Center">
-                    <Icon Glyph="Ring" Size="21" Color="#F5C451" SecondaryColor="#38BDF8" HAlign="Center" VAlign="Center" />
-                </Overlay>
-                <VStack Spacing="2" VAlign="Center">
-                    <Label Text="Signet of Celerity" FontSize="13.5" TextColor="#E0F2FE" />
-                    <Label Text="+14% Haste  |  +6% Crit" FontSize="11" TextColor="#8EC0DB" />
-                </VStack>
-                <Spacer />
-                <Badge Text="RARE" Color="#38BDF8" TextColor="#E0F7FF" FontSize="9.5" VAlign="Center" />
-            </HStack>
-            <Spacer />
-            <Button Name="EnhanceBtn" Text="ENHANCE RELIC" Height="36" Bg="#C48B2E" BgBottom="#7D5012" BorderColor="#F7D277" BorderThickness="1.5" Radius="5" FontSize="13" TextColor="#FFFDF5" ShadowColor="#C48B2E66" ShadowBlur="10" />
-        </VStack>
-    </Grid>
 </DockPanel>
 )NUI",
             // 4: Blank Canvas
@@ -1362,6 +1326,35 @@ namespace NoxUI::Editor
             {
                 m_AnimPlayBtn->Icon = EditorIcon::Play;
                 m_AnimPlayBtn->Active = false;
+            }
+        }
+
+        // Live Hot-Reload watcher (checks .nui file & watched .nstyle theme every 0.5s with zero idle overhead)
+        m_HotReloadTimer += dt;
+        if (m_HotReloadTimer >= 0.5f)
+        {
+            m_HotReloadTimer = 0.0f;
+            UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
+            if (ctx && ctx->GetTheme())
+                ctx->GetTheme()->PollHotReload();
+            if (m_HasWatchedFile && !m_CurrentPath.empty())
+            {
+                std::error_code ec;
+                if (std::filesystem::exists(m_CurrentPath, ec))
+                {
+                    const auto t = std::filesystem::last_write_time(m_CurrentPath, ec);
+                    if (!ec && t != m_WatchedWriteTime)
+                    {
+                        m_WatchedWriteTime = t;
+                        std::string err;
+                        if (Ref<UIElement> reloaded = UIMarkup::LoadUI(m_CurrentPath, &err))
+                        {
+                            AttachDocument(reloaded);
+                            ApplyDataContext();
+                            SetStatus("Hot-reloaded '" + m_CurrentPath.filename().string() + "'");
+                        }
+                    }
+                }
             }
         }
     }
@@ -1520,10 +1513,10 @@ namespace NoxUI::Editor
         bar->Padding = UIThickness::Symmetric(8.0f, 4.0f);
 
         m_TemplateDrop = MakeUI<UIDropdown>(m_Context,
-            std::vector<std::string>{ "Hytale HUD", "Minecraft Login", "AAA Settings", "RPG Character", "Blank Canvas" }, 0,
+            std::vector<std::string>{ "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas" }, 0,
             [this](int idx) { LoadTemplate(idx); });
         m_TemplateDrop->WidthMode = UISizeMode::Fixed;
-        m_TemplateDrop->FixedSize = { 144.0f, 26.0f };
+        m_TemplateDrop->FixedSize = { 160.0f, 26.0f };
         m_TemplateDrop->VAlign = UIAlignment::Center;
         bar->AddChild(m_TemplateDrop);
 
@@ -1688,11 +1681,63 @@ namespace NoxUI::Editor
         hdr->AddChild(applyBtn);
         pane->AddChild(hdr);
 
+        // Live XML Autocompletion & Snippet Insert Bar (Noesis-style XAML helper)
+        auto acRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        auto acLbl = MakeUI<UILabel>("Snippets:", 13.0f);
+        acLbl->InlineStyle.TextToken = "$TextMuted";
+        acLbl->VAlign = UIAlignment::Center;
+        acRow->AddChild(acLbl);
+        struct Snippet { const char* Label; const char* Code; };
+        static constexpr Snippet kSnippets[] = {
+            { "<Image>",     "\n<Image Src=\"assets/templates/mc_grass.png\" Width=\"48\" Height=\"48\" Stretch=\"Uniform\" />" },
+            { "<Path>",      "\n<Path Data=\"M 12 2 L 21 12 L 12 22 L 3 12 Z\" ViewBox=\"0, 0, 24, 24\" Size=\"24\" Stroke=\"#F5C451\" StrokeWidth=\"2\" />" },
+            { "{Binding}",   " Text=\"{Binding ScreenTitle}\"" },
+            { "Font=\"Bold\""," Font=\"Bold\"" },
+            { "Shadow",      " ShadowColor=\"#000000CC\" ShadowBlur=\"14\" ShadowOffset=\"0, 4\"" }
+        };
+        for (const auto& sn : kSnippets)
+        {
+            auto sb = MakeUI<UIButton>(sn.Label, [this, code = std::string(sn.Code)]()
+            {
+                if (!m_CodeEditor) return;
+                m_CodeEditor->Text += code;
+                ValidateCodeLive();
+                SetStatus("Inserted XML snippet.");
+            });
+            sb->StyleClasses.push_back("compact");
+            sb->VAlign = UIAlignment::Center;
+            acRow->AddChild(sb);
+        }
+        acRow->AddChild(MakeUI<UISpacer>(1.0f));
+        m_CodeValidationLabel = MakeUI<UILabel>("Valid XML", 13.0f);
+        m_CodeValidationLabel->InlineStyle.TextColor = UIColor{ 0.30f, 0.85f, 0.55f, 1.0f };
+        m_CodeValidationLabel->VAlign = UIAlignment::Center;
+        acRow->AddChild(m_CodeValidationLabel);
+        pane->AddChild(acRow);
+
         m_CodeEditor = MakeUI<UITextArea>("", "<DockPanel>...</DockPanel>");
         m_CodeEditor->WidthMode = UISizeMode::Fill;
         m_CodeEditor->HeightMode = UISizeMode::Fill;
+        m_CodeEditor->OnChanged = [this](const std::string&) { ValidateCodeLive(); };
         pane->AddChild(m_CodeEditor);
         return pane;
+    }
+
+    void UIEditorWorkspace::ValidateCodeLive()
+    {
+        if (!m_CodeEditor || !m_CodeValidationLabel) return;
+        std::string err;
+        Ref<UIElement> test = UIMarkup::LoadXmlString(m_CodeEditor->Text, &err);
+        if (test)
+        {
+            m_CodeValidationLabel->Text = "Valid XML";
+            m_CodeValidationLabel->InlineStyle.TextColor = UIColor{ 0.30f, 0.85f, 0.55f, 1.0f };
+        }
+        else
+        {
+            m_CodeValidationLabel->Text = "Error: " + err;
+            m_CodeValidationLabel->InlineStyle.TextColor = UIColor{ 0.96f, 0.42f, 0.46f, 1.0f };
+        }
     }
 
     Ref<UIElement> UIEditorWorkspace::BuildAddElementPanel()
@@ -1780,7 +1825,9 @@ namespace NoxUI::Editor
             { EditorIcon::WidgetCheck,    "CheckBox",     "Check" },
             { EditorIcon::WidgetProgress, "ProgressBar",  "Progress" },
             { EditorIcon::WidgetBadge,    "Badge",        "Badge" },
-            { EditorIcon::Palette,        "Icon",         "Icon" },
+            { EditorIcon::Palette,        "Image",        "Image" },
+            { EditorIcon::Animation,      "Path",         "Path" },
+            { EditorIcon::Resources,      "Icon",         "Icon" },
             { EditorIcon::LayoutCanvas,   "Box",          "Box" }
         });
     }
@@ -1995,9 +2042,23 @@ namespace NoxUI::Editor
         root->HeightMode = UISizeMode::Fill;
         root->Padding = UIThickness::All(8.0f);
 
-        auto info = MakeUI<UILabel>("Design-Time DataContext (live MVVM preview)", 12.5f);
+        auto info = MakeUI<UILabel>("Design-Time Data Sets & {Binding} Preview", 13.5f);
         info->InlineStyle.TextToken = "$TextMuted";
         root->AddChild(info);
+
+        // Noesis-style Design-Time Data Set Switcher (live previews different game states!)
+        auto dsRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        auto addDsBtn = [&](const char* lbl, int idx)
+        {
+            auto b = MakeUI<UIButton>(lbl, [this, idx]() { ApplyDataSet(idx); });
+            b->StyleClasses.push_back("compact");
+            b->WidthMode = UISizeMode::Fill;
+            dsRow->AddChild(b);
+        };
+        addDsBtn("Default State", 0);
+        addDsBtn("Combat / Alt",  1);
+        addDsBtn("Critical / Dev", 2);
+        root->AddChild(dsRow);
 
         auto addRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
         auto keyIn = MakeUI<UITextInput>("", "Key (e.g. Score)");
@@ -2047,6 +2108,74 @@ namespace NoxUI::Editor
         m_ThemeList->WidthMode = UISizeMode::Fill;
         tokSec->AddContent(m_ThemeList);
         stack->AddChild(tokSec);
+
+        // Font Assets browser (click to apply registered SIL OFL fonts to selected element)
+        auto fontSec = MakeUI<UICollapsingHeader>("Font Assets (.ttf)", true);
+        auto fontRow = MakeUI<UIWrapBox>(4.0f, 4.0f);
+        fontRow->WidthMode = UISizeMode::Fill;
+        for (const char* fname : { "Regular", "SemiBold", "Bold", "Fantasy", "Pixel" })
+        {
+            auto fb = MakeUI<UIButton>(fname, [this, fn = std::string(fname)]()
+            {
+                if (Ref<UIElement> sel = m_Selected.Lock())
+                {
+                    PushUndoSnapshot();
+                    sel->FontName = fn;
+                    RebuildInspector();
+                    RefreshCodeView();
+                    SetStatus("Applied font '" + fn + "' to " + (sel->Name.empty() ? "element" : sel->Name));
+                }
+            });
+            fb->StyleClasses.push_back("compact");
+            fb->FontName = fname;
+            fontRow->AddChild(fb);
+        }
+        fontSec->AddContent(fontRow);
+        stack->AddChild(fontSec);
+
+        // Bitmap Image Assets browser (click to insert <Image Src="..." /> onto canvas)
+        auto imgSec = MakeUI<UICollapsingHeader>("Image Assets (click to insert)", false);
+        auto imgCol = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
+        imgCol->WidthMode = UISizeMode::Fill;
+        for (const char* asset : {
+            "assets/templates/hytale_world.jpg",
+            "assets/templates/minecraft_keyart.jpg",
+            "assets/templates/fantasy_backdrop.jpg",
+            "assets/templates/ombras_1.jpg",
+            "assets/templates/mc_grass.png",
+            "assets/templates/mc_steve.png",
+            "assets/templates/item_sword.png",
+            "assets/templates/item_potion.png"
+        })
+        {
+            const std::string label = std::filesystem::path(asset).filename().string();
+            auto ib = MakeUI<UIButton>(label, [this, src = std::string(asset)]()
+            {
+                PushUndoSnapshot();
+                auto img = CreateRef<UIImage>();
+                img->SetSource(src);
+                img->Stretch = UIImageStretch::UniformToFill;
+                img->WidthMode = UISizeMode::Fixed;
+                img->HeightMode = UISizeMode::Fixed;
+                img->FixedSize = { 128.0f, 96.0f };
+                UIElement* target = m_DocRoot.get();
+                if (Ref<UIElement> sel = m_Selected.Lock(); sel && IsContainerTag(UIRegistry::Get().GetTagName(*sel)))
+                    target = sel.get();
+                if (target)
+                {
+                    target->AddChild(img);
+                    SelectElement(img.get());
+                    RebuildHierarchy();
+                    RefreshCodeView();
+                    SetStatus("Inserted Image '" + src + "'");
+                }
+            });
+            ib->StyleClasses.push_back("compact");
+            ib->WidthMode = UISizeMode::Fill;
+            imgCol->AddChild(ib);
+        }
+        imgSec->AddContent(imgCol);
+        stack->AddChild(imgSec);
 
         auto cssSec = MakeUI<UICollapsingHeader>("Stylesheet (.nstyle CSS)", true);
         m_CssEditor = MakeUI<UITextArea>(m_CustomCss, ".my-class { background: #2B2B2E; }");
@@ -2102,8 +2231,91 @@ namespace NoxUI::Editor
             m_AnimTimeLabel->Text = FormatSec(m_Storyboard.CurrentTime) + " / " + FormatSec(m_Storyboard.Duration);
     }
 
+    void UIEditorWorkspace::ApplyDataSet(int presetIndex)
+    {
+        if (m_CurrentTemplate == 0)
+        {
+            if (presetIndex == 0)
+            {
+                m_DataContext.Set("ScreenTitle", "EMERALD GROVE  -  ZONE 1");
+                m_DataContext.Set("Level", "LVL 24");
+                m_DataContext.Set("Health", "0.86");
+                m_DataContext.Set("HealthText", "430 / 500");
+                m_DataContext.Set("Stamina", "0.78");
+                m_DataContext.Set("StaminaText", "78 / 100");
+                m_DataContext.Set("Mana", "0.66");
+            }
+            else if (presetIndex == 1)
+            {
+                m_DataContext.Set("ScreenTitle", "WHISPERING RUINS  -  COMBAT");
+                m_DataContext.Set("Level", "LVL 24");
+                m_DataContext.Set("Health", "0.34");
+                m_DataContext.Set("HealthText", "170 / 500");
+                m_DataContext.Set("Stamina", "0.28");
+                m_DataContext.Set("StaminaText", "28 / 100");
+                m_DataContext.Set("Mana", "0.42");
+            }
+            else
+            {
+                m_DataContext.Set("ScreenTitle", "TRORK CITADEL  -  BOSS");
+                m_DataContext.Set("Level", "LVL 25");
+                m_DataContext.Set("Health", "0.14");
+                m_DataContext.Set("HealthText", "70 / 500");
+                m_DataContext.Set("Stamina", "0.10");
+                m_DataContext.Set("StaminaText", "10 / 100");
+                m_DataContext.Set("Mana", "0.95");
+            }
+        }
+        else if (m_CurrentTemplate == 1)
+        {
+            if (presetIndex == 0)
+            {
+                m_DataContext.Set("AccountName", "Alex_Builder");
+                m_DataContext.Set("VersionName", "Latest release");
+                m_DataContext.Set("VersionNumber", "1.21.4");
+            }
+            else if (presetIndex == 1)
+            {
+                m_DataContext.Set("AccountName", "Steve_Dev");
+                m_DataContext.Set("VersionName", "Latest snapshot");
+                m_DataContext.Set("VersionNumber", "25w08a");
+            }
+            else
+            {
+                m_DataContext.Set("AccountName", "NoxModder");
+                m_DataContext.Set("VersionName", "Fabric Loader");
+                m_DataContext.Set("VersionNumber", "1.21.4-fabric");
+            }
+        }
+        else if (m_CurrentTemplate == 2)
+        {
+            if (presetIndex == 0)
+            {
+                m_DataContext.Set("ScreenTitle", "OMBRAS");
+                m_DataContext.Set("Username", "valeria_07");
+                m_DataContext.Set("SelectedClass", "DESPAIR  -  ASHEN PALADIN");
+            }
+            else if (presetIndex == 1)
+            {
+                m_DataContext.Set("ScreenTitle", "OMBRAS");
+                m_DataContext.Set("Username", "kaelen_rx");
+                m_DataContext.Set("SelectedClass", "FEAR  -  SHADOW RANGER");
+            }
+            else
+            {
+                m_DataContext.Set("ScreenTitle", "OMBRAS");
+                m_DataContext.Set("Username", "nyx_arcana");
+                m_DataContext.Set("SelectedClass", "REGRET  -  SOUL NECROMANCER");
+            }
+        }
+        ApplyDataContext();
+        RebuildDataPanel();
+        SetStatus("Switched Design-Time Data Set.");
+    }
+
     void UIEditorWorkspace::InitTemplateSampleDataAndAnim(int templateIndex)
     {
+        m_CurrentTemplate = templateIndex;
         m_Storyboard = UIStoryboard{};
         m_Storyboard.Name = "HUDIntro";
         m_Storyboard.Duration = 2.0f;
@@ -2112,21 +2324,14 @@ namespace NoxUI::Editor
         m_DataContext = UIDataContext{};
         if (templateIndex == 0)
         {
-            // Hytale HUD bindings & animations
-            m_DataContext.Set("ScreenTitle", "EMERALD GROVE  |  ZONE 1");
-            m_DataContext.Set("HeroName", "KAELEN");
+            // Hytale HUD declarative {Binding ...} data & intro animation
+            m_DataContext.Set("ScreenTitle", "EMERALD GROVE  -  ZONE 1");
             m_DataContext.Set("Level", "LVL 24");
-            m_DataContext.Set("Health", "0.84");
-            m_DataContext.Set("Stamina", "0.72");
-            m_DataContext.Set("Mana", "0.61");
-            m_DataContext.Set("XP", "0.68");
-            m_DataContext.BindProperty("Title",      "Text",     "ScreenTitle");
-            m_DataContext.BindProperty("HeroName",   "Text",     "HeroName");
-            m_DataContext.BindProperty("LevelBadge", "Text",     "Level");
-            m_DataContext.BindProperty("HpBar",      "Progress", "Health");
-            m_DataContext.BindProperty("StaminaBar", "Progress", "Stamina");
-            m_DataContext.BindProperty("ManaBar",    "Progress", "Mana");
-            m_DataContext.BindProperty("XpBar",      "Progress", "XP");
+            m_DataContext.Set("Health", "0.86");
+            m_DataContext.Set("HealthText", "430 / 500");
+            m_DataContext.Set("Stamina", "0.78");
+            m_DataContext.Set("StaminaText", "78 / 100");
+            m_DataContext.Set("Mana", "0.66");
 
             auto& t1 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::TranslateY);
             t1.SetKeyframe(0.0f, -20.0f);
@@ -2134,34 +2339,47 @@ namespace NoxUI::Editor
             auto& t2 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::Opacity);
             t2.SetKeyframe(0.0f, 0.15f);
             t2.SetKeyframe(0.5f, 1.0f, UIEasing::EaseOutCubic);
-            auto& t3 = m_Storyboard.FindOrAddTrack("VitalCard", UIAnimProp::TranslateX);
-            t3.SetKeyframe(0.0f, -36.0f);
-            t3.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutBack);
-            auto& t4 = m_Storyboard.FindOrAddTrack("HotbarDock", UIAnimProp::TranslateY);
-            t4.SetKeyframe(0.0f, 28.0f);
-            t4.SetKeyframe(0.85f, 0.0f, UIEasing::EaseOutBack);
+            auto& t3 = m_Storyboard.FindOrAddTrack("HotbarCluster", UIAnimProp::TranslateY);
+            t3.SetKeyframe(0.0f, 30.0f);
+            t3.SetKeyframe(0.8f, 0.0f, UIEasing::EaseOutBack);
             m_Storyboard.CurrentTime = 1.0f;
         }
         else if (templateIndex == 1)
         {
-            // Minecraft Login bindings & animations
+            // Minecraft Launcher bindings & animations
             m_Storyboard.Name = "LauncherIntro";
-            m_DataContext.Set("Splash", "100% SDF Powered!");
-            m_DataContext.Set("Gamertag", "Alex_Builder");
-            m_DataContext.Set("Edition", "v1.21.4");
-            m_DataContext.BindProperty("SplashText",   "Text", "Splash");
-            m_DataContext.BindProperty("EmailInput",   "Text", "Gamertag");
-            m_DataContext.BindProperty("EditionBadge", "Text", "Edition");
+            m_DataContext.Set("AccountName", "Alex_Builder");
+            m_DataContext.Set("VersionName", "Latest release");
+            m_DataContext.Set("VersionNumber", "1.21.4");
 
             auto& t1 = m_Storyboard.FindOrAddTrack("TitleBanner", UIAnimProp::TranslateY);
             t1.SetKeyframe(0.0f, -24.0f);
             t1.SetKeyframe(0.65f, 0.0f, UIEasing::EaseOutBack);
-            auto& t2 = m_Storyboard.FindOrAddTrack("LoginCard", UIAnimProp::Opacity);
-            t2.SetKeyframe(0.0f, 0.0f);
-            t2.SetKeyframe(0.6f, 1.0f, UIEasing::EaseOutCubic);
+            auto& t2 = m_Storyboard.FindOrAddTrack("PlayBtnFrame", UIAnimProp::TranslateY);
+            t2.SetKeyframe(0.0f, 22.0f);
+            t2.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutBack);
             m_Storyboard.CurrentTime = 1.0f;
         }
         else if (templateIndex == 2)
+        {
+            // Ombras Character Select (Noesis showcase)
+            m_Storyboard.Name = "OmbrasReveal";
+            m_DataContext.Set("ScreenTitle", "OMBRAS");
+            m_DataContext.Set("Username", "valeria_07");
+            m_DataContext.Set("SelectedClass", "DESPAIR  -  ASHEN PALADIN");
+
+            auto& t1 = m_Storyboard.FindOrAddTrack("Card1", UIAnimProp::TranslateY);
+            t1.SetKeyframe(0.0f, 26.0f);
+            t1.SetKeyframe(0.65f, 0.0f, UIEasing::EaseOutCubic);
+            auto& t2 = m_Storyboard.FindOrAddTrack("Card2", UIAnimProp::TranslateY);
+            t2.SetKeyframe(0.0f, 34.0f);
+            t2.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutCubic);
+            auto& t3 = m_Storyboard.FindOrAddTrack("Card3", UIAnimProp::TranslateY);
+            t3.SetKeyframe(0.0f, 42.0f);
+            t3.SetKeyframe(0.85f, 0.0f, UIEasing::EaseOutCubic);
+            m_Storyboard.CurrentTime = 1.0f;
+        }
+        else if (templateIndex == 3)
         {
             // AAA Settings bindings & animations
             m_Storyboard.Name = "SettingsIntro";
@@ -2170,11 +2388,6 @@ namespace NoxUI::Editor
             m_DataContext.Set("Volume", "0.78");
             m_DataContext.Set("Quality", "0.85");
             m_DataContext.Set("Version", "DX12 / VK");
-            m_DataContext.BindProperty("Title",        "Text",     "ScreenTitle");
-            m_DataContext.BindProperty("PlayerName",   "Text",     "PlayerName");
-            m_DataContext.BindProperty("VolumeSlider", "Value",    "Volume");
-            m_DataContext.BindProperty("QualityBar",   "Progress", "Quality");
-            m_DataContext.BindProperty("VersionBadge", "Text",     "Version");
 
             auto& t1 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::TranslateY);
             t1.SetKeyframe(0.0f, -18.0f);
@@ -2188,25 +2401,7 @@ namespace NoxUI::Editor
             t3.SetKeyframe(1.0f, 1.0f, UIEasing::EaseOutCubic);
             m_Storyboard.CurrentTime = 1.0f;
         }
-        else if (templateIndex == 3)
-        {
-            // RPG Character Sheet bindings & animations
-            m_Storyboard.Name = "CharacterIntro";
-            m_DataContext.Set("HeroTitle", "VALERIA, ASHEN PALADIN");
-            m_DataContext.Set("Gold", "18,450");
-            m_DataContext.Set("GearScore", "GEAR 640");
-            m_DataContext.BindProperty("HeroTitle",      "Text", "HeroTitle");
-            m_DataContext.BindProperty("GoldLabel",      "Text", "Gold");
-            m_DataContext.BindProperty("GearScoreBadge", "Text", "GearScore");
-
-            auto& t1 = m_Storyboard.FindOrAddTrack("HeroBanner", UIAnimProp::TranslateY);
-            t1.SetKeyframe(0.0f, -20.0f);
-            t1.SetKeyframe(0.6f, 0.0f, UIEasing::EaseOutBack);
-            auto& t2 = m_Storyboard.FindOrAddTrack("StatsCard", UIAnimProp::TranslateX);
-            t2.SetKeyframe(0.0f, -24.0f);
-            t2.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutCubic);
-            m_Storyboard.CurrentTime = 1.0f;
-        }
+        ApplyDataContext();
         UpdateTimelineTimeLabel();
         RebuildDataPanel();
     }
@@ -2256,6 +2451,7 @@ namespace NoxUI::Editor
             templateIndex = 0;
         if (m_TemplateDrop && m_TemplateDrop->GetSelectedIndex() != templateIndex)
             m_TemplateDrop->SetSelectedIndex(templateIndex, false);
+        m_HasWatchedFile = false;
         m_UndoStack.clear();
         m_RedoStack.clear();
         std::string err;
@@ -2264,7 +2460,7 @@ namespace NoxUI::Editor
         AttachDocument(doc);
         InitTemplateSampleDataAndAnim(templateIndex);
         static constexpr const char* kTemplateNames[] = {
-            "Hytale HUD", "Minecraft Login", "AAA Settings", "RPG Character", "Blank Canvas"
+            "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas"
         };
         SetStatus(std::string("Loaded template: ") + kTemplateNames[templateIndex]);
     }
@@ -2275,10 +2471,17 @@ namespace NoxUI::Editor
         Ref<UIElement> loaded = UIMarkup::LoadUI(path, &err);
         if (!loaded) { SetStatus("Load failed: " + err); return false; }
         m_CurrentPath = path;
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec))
+        {
+            m_WatchedWriteTime = std::filesystem::last_write_time(path, ec);
+            m_HasWatchedFile = !ec;
+        }
         m_UndoStack.clear();
         m_RedoStack.clear();
         AttachDocument(loaded);
-        SetStatus("Loaded '" + path.string() + "'");
+        ApplyDataContext();
+        SetStatus("Loaded '" + path.string() + "' (hot-reload active)");
         return true;
     }
 
@@ -2288,6 +2491,9 @@ namespace NoxUI::Editor
         if (UIMarkup::SaveXmlFile(*m_DocRoot, path))
         {
             m_CurrentPath = path;
+            std::error_code ec;
+            m_WatchedWriteTime = std::filesystem::last_write_time(path, ec);
+            m_HasWatchedFile = !ec;
             SetStatus("Saved '" + path.string() + "'");
             return true;
         }

@@ -255,7 +255,7 @@ namespace NoxUI
 
     void UIElement::HashState(UIStateHasher& h) const
     {
-        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
+        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
           VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
           GridColumnSpan, Dock, AcceptedDropType);
@@ -592,8 +592,11 @@ namespace NoxUI
         const size_t firstPrim = drawList.GetPrimitives().size();
         const size_t firstClip = drawList.GetClipRects().size();
         const bool hasXform = !RenderTransform.IsIdentity();
+        const bool hasScale = (RenderTransform.Scale.x != 1.0f || RenderTransform.Scale.y != 1.0f);
         if (hasXform)
             drawList.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
+        if (hasScale)
+            drawList.PushForceMSDF();
 
         OnPaint(drawList, theme);
 
@@ -611,6 +614,8 @@ namespace NoxUI
 
         PaintAfterChildren(drawList, theme);
 
+        if (hasScale)
+            drawList.PopForceMSDF();
         if (hasXform)
             drawList.PopClipRect();
 
@@ -728,9 +733,12 @@ namespace NoxUI
             }
         };
         const bool hasXform = !RenderTransform.IsIdentity();
+        const bool hasScale = (RenderTransform.Scale.x != 1.0f || RenderTransform.Scale.y != 1.0f);
         const bool hasTransformOrOpacity = (Opacity < 0.9999f || hasXform);
         if (hasXform)
             out.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
+        if (hasScale)
+            out.PushForceMSDF();
 
         size_t first = out.GetPrimitives().size();
         OnPaint(out, *pass.Theme);
@@ -761,6 +769,8 @@ namespace NoxUI
         first = out.GetPrimitives().size();
         PaintAfterChildren(out, *pass.Theme);
         ownClipsOnly(first);
+        if (hasScale)
+            out.PopForceMSDF();
         if (hasXform)
             out.PopClipRect();
         if (out.GetClipStackDepth() != depth)

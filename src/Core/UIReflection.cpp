@@ -13,7 +13,9 @@
 #include "NoxUI/Widgets/UICheckBox.h"
 #include "NoxUI/Widgets/UIDragScalar.h"
 #include "NoxUI/Widgets/UIIcon.h"
+#include "NoxUI/Widgets/UIImage.h"
 #include "NoxUI/Widgets/UILabel.h"
+#include "NoxUI/Widgets/UIPath.h"
 #include "NoxUI/Widgets/UIProgressBar.h"
 #include "NoxUI/Widgets/UIScrollView.h"
 #include "NoxUI/Widgets/UISeparator.h"
@@ -406,6 +408,8 @@ namespace NoxUI
         if (dynamic_cast<const UISeparator*>(&element)) return "Separator";
         if (dynamic_cast<const UIBadge*>(&element)) return "Badge";
         if (dynamic_cast<const UIIcon*>(&element)) return "Icon";
+        if (dynamic_cast<const UIImage*>(&element)) return "Image";
+        if (dynamic_cast<const UIPath*>(&element)) return "Path";
         return "Element";
     }
 
@@ -665,6 +669,9 @@ namespace NoxUI
                   e.InlineStyle.FontSize = fs;
                   return true;
               } },
+            { "Font", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.FontName; },
+              [](UIElement& e, std::string_view v) { e.FontName = std::string(Trim(v)); return true; } },
             { "BorderColor", "Style", UIPropKind::String,
               [](const UIElement& e) {
                   if (!e.InlineStyle.BorderToken.empty()) return e.InlineStyle.BorderToken;
@@ -1012,6 +1019,86 @@ namespace NoxUI
                   ic.UseSecondaryColor = true;
                   return true;
               } }
+        });
+
+        Register<UIImage>("Image", "Element", {
+            { "Src", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIImage&>(e).GetSource(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIImage&>(e).SetSource(std::string(Trim(v))); return true; } },
+            { "Stretch", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  switch (static_cast<const UIImage&>(e).Stretch)
+                  {
+                  case UIImageStretch::Fill:          return std::string("Fill");
+                  case UIImageStretch::Uniform:       return std::string("Uniform");
+                  case UIImageStretch::UniformToFill: return std::string("UniformToFill");
+                  case UIImageStretch::None:          return std::string("None");
+                  }
+                  return std::string("Uniform");
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  auto& img = static_cast<UIImage&>(e);
+                  if (v == "Fill") { img.Stretch = UIImageStretch::Fill; return true; }
+                  if (v == "Uniform" || v == "Contain") { img.Stretch = UIImageStretch::Uniform; return true; }
+                  if (v == "UniformToFill" || v == "Cover") { img.Stretch = UIImageStretch::UniformToFill; return true; }
+                  if (v == "None") { img.Stretch = UIImageStretch::None; return true; }
+                  return false;
+              } },
+            { "Tint", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const UIColor& t = static_cast<const UIImage&>(e).Tint;
+                  if (t.r == 1.0f && t.g == 1.0f && t.b == 1.0f && t.a == 1.0f) return std::string();
+                  return FormatHexColor(t);
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& img = static_cast<UIImage&>(e);
+                  if (Trim(v).empty()) { img.Tint = { 1.0f, 1.0f, 1.0f, 1.0f }; return true; }
+                  return ParseHexColor(v, img.Tint);
+              } },
+            { "AspectRatio", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIImage&>(e).AspectRatio); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIImage&>(e).AspectRatio); } }
+        });
+
+        Register<UIPath>("Path", "Element", {
+            { "Data", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIPath&>(e).GetData(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIPath&>(e).SetData(std::string(v)); return true; } },
+            { "ViewBox", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  const glm::vec4& vb = static_cast<const UIPath&>(e).ViewBox;
+                  return FormatFloat(vb.x) + ", " + FormatFloat(vb.y) + ", " + FormatFloat(vb.z) + ", " + FormatFloat(vb.w);
+              },
+              [](UIElement& e, std::string_view v) {
+                  const auto parts = Split(v, ',');
+                  if (parts.size() != 4) return false;
+                  glm::vec4 vb{};
+                  if (!ParseFloat(parts[0], vb.x) || !ParseFloat(parts[1], vb.y) ||
+                      !ParseFloat(parts[2], vb.z) || !ParseFloat(parts[3], vb.w)) return false;
+                  static_cast<UIPath&>(e).ViewBox = vb;
+                  return true;
+              } },
+            { "Stroke", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& p = static_cast<const UIPath&>(e);
+                  return p.UseCustomStroke ? FormatHexColor(p.StrokeColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& p = static_cast<UIPath&>(e);
+                  if (Trim(v).empty()) { p.UseCustomStroke = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  p.StrokeColor = c;
+                  p.UseCustomStroke = true;
+                  return true;
+              } },
+            { "StrokeWidth", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIPath&>(e).StrokeWidth); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIPath&>(e).StrokeWidth); } },
+            { "Size", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIPath&>(e).Size); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIPath&>(e).Size); } }
         });
     }
 }

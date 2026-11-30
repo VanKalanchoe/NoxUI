@@ -241,15 +241,16 @@ namespace NoxUI
         // Layout asks a wrapped label for its height several times a frame (each parent measures, then arranges) and paint wraps it
         // again: the editor-widgets demo wrapped ~550 times a frame. The last result is kept while text, width, size and font stay.
         WrapCache& cache = m_WrapCache;
-        const UIFont* font = FontAsset ? FontAsset.get() : UIFont::GetDefault().get(); // (the font it is measured with)
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : UIFont::GetDefault());
+        const UIFont* font = resolvedFont.get(); // (the font it is measured with)
         if (!cache.Valid || cache.Width != width || cache.FontSize != fontSize || cache.Font != font || cache.Source != Text)
         {
             cache.Source = Text;
             cache.Width = width;
             cache.FontSize = fontSize;
             cache.Font = font;
-            cache.Text = WrapText(Text, FontAsset, fontSize, width);
-            cache.Height = MeasureText(cache.Text, FontAsset, fontSize).y;
+            cache.Text = WrapText(Text, resolvedFont, fontSize, width);
+            cache.Height = MeasureText(cache.Text, resolvedFont, fontSize).y;
             cache.Valid = true;
         }
         return cache;
@@ -260,17 +261,19 @@ namespace NoxUI
         if (HeightMode == UISizeMode::Fixed)
             return FixedSize.y;
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : GetResolvedStyle().FontSize;
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
         if (WordWrap && width > 1.0f && !Text.empty())
             return GetWrapped(width, fontSize).Height;
-        return MeasureText(Text, FontAsset, fontSize).y;
+        return MeasureText(Text, resolvedFont, fontSize).y;
     }
 
     UIVec2 UILabel::ComputeDesiredSize()
     {
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : GetResolvedStyle().FontSize;
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
         if (WordWrap && WidthMode == UISizeMode::Fill)
-            return { 0.0f, MeasureText(Text.empty() ? " " : Text, FontAsset, fontSize).y };
-        return MeasureText(Text, FontAsset, fontSize);
+            return { 0.0f, MeasureText(Text.empty() ? " " : Text, resolvedFont, fontSize).y };
+        return MeasureText(Text, resolvedFont, fontSize);
     }
 
     void UILabel::OnPaint(UIDrawList& drawList, const UITheme& theme)
@@ -282,6 +285,7 @@ namespace NoxUI
         const UIStyleBox& style = GetResolvedStyle();
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : style.FontSize;
         const UIColor color = UseColorOverride ? ColorOverride : style.TextColor;
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
 
         const UIRect& b = GetBounds();
         std::string_view painted = (WordWrap && b.Width() > 1.0f) ? std::string_view(GetWrapped(b.Width(), fontSize).Text) : std::string_view(Text);
@@ -296,7 +300,7 @@ namespace NoxUI
                 m_ElideWidth = b.Width();
                 m_ElideFontSize = fontSize;
                 m_ElideMode = Elide;
-                m_ElideResult = ElideText(Text, FontAsset, fontSize, b.Width(), Elide);
+                m_ElideResult = ElideText(Text, resolvedFont, fontSize, b.Width(), Elide);
             }
             m_Elided = m_ElideResult.size() != Text.size() || m_ElideResult != Text;
             painted = m_ElideResult;
@@ -306,7 +310,7 @@ namespace NoxUI
         if (HAlign == UIAlignment::Center || HAlign == UIAlignment::End ||
             VAlign == UIAlignment::Center || VAlign == UIAlignment::End)
         {
-            const UIVec2 textSize = MeasureText(painted, FontAsset, fontSize);
+            const UIVec2 textSize = MeasureText(painted, resolvedFont, fontSize);
             if (HAlign == UIAlignment::Center)
                 pos.x = b.Min.x + (b.Width() - textSize.x) * 0.5f;
             else if (HAlign == UIAlignment::End)
@@ -319,8 +323,8 @@ namespace NoxUI
         }
 
         if (style.ShadowColor.a > 0.001f)
-            drawList.AddText(painted, FontAsset, pos + style.ShadowOffset, fontSize, style.ShadowColor);
-        drawList.AddText(painted, FontAsset, pos, fontSize, color);
+            drawList.AddText(painted, resolvedFont, pos + style.ShadowOffset, fontSize, style.ShadowColor);
+        drawList.AddText(painted, resolvedFont, pos, fontSize, color);
     }
 
     void UILabel::HashState(UIStateHasher& h) const

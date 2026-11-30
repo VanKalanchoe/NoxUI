@@ -77,9 +77,10 @@ namespace NoxUI
 
         if (!Label.empty())
         {
-            const UIVec2 textSize = UILabel::MeasureText(Label, nullptr, style.FontSize);
+            const Ref<UIFont> font = !FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{};
+            const UIVec2 textSize = UILabel::MeasureText(Label, font, style.FontSize);
             const float textY = bounds.Min.y + (bounds.Height() - textSize.y) * 0.5f;
-            drawList.AddText(Label, nullptr, { boxMax.x + labelGap, textY }, style.FontSize, style.TextColor);
+            drawList.AddText(Label, font, { boxMax.x + labelGap, textY }, style.FontSize, style.TextColor);
         }
     }
 

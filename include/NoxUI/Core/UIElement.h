@@ -100,6 +100,8 @@ namespace NoxUI
         std::string StyleVariant;
         std::vector<std::string> StyleClasses; // extra CSS/utility classes applied in order (.cls, StyleClass.cls)
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
+        std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
+        std::vector<std::pair<std::string, std::string>> PropertyBindings; // XML {Binding Key} pairs: (PropertyName, DataKey)
         std::string Tooltip;
 
         bool Visible = true;

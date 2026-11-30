@@ -3,6 +3,8 @@
 #include <SDL3/SDL_main.h>
 
 #ifdef NOXUI_HAS_STB
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 #endif
@@ -15,6 +17,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <NRIHPP/NRI.hpp>
@@ -98,6 +101,14 @@ namespace
         NoxUI::UIContext uiContext;
         NoxUI::UIDrawList uiDrawList;
         NoxUI::Ref<NoxUI::Editor::UIEditorWorkspace> workspace;
+
+        struct CachedImageTex
+        {
+            NoxUI::UITextureID id = NoxUI::kInvalidTextureID;
+            uint32_t w = 0;
+            uint32_t h = 0;
+        };
+        std::unordered_map<std::string, CachedImageTex> imageCache;
 
         uint32_t frameNumber = 0;
         std::chrono::steady_clock::time_point lastTime{};
@@ -233,7 +244,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         app->resourceHeap = app->device.createDescriptorHeap({
             .type = NRI_DESCRIPTOR_HEAP_RESOURCE,
             .maxBufferDescriptors = 128,
-            .maxImageDescriptors = 128
+            .maxImageDescriptors = 256
         });
 
         nri::SamplerDesc samp{};
@@ -266,7 +277,42 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         app->uiContext.SetTheme(NoxUI::Editor::CreateStudioTheme(false));
 
         NoxUI::UIFont::SetDefaultFontPath(ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
+        NoxUI::UIFont::RegisterFontPath("Regular",  ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
+        NoxUI::UIFont::RegisterFontPath("SemiBold", ResolveAsset("assets/fonts/OpenSans-SemiBold.ttf"));
+        NoxUI::UIFont::RegisterFontPath("Bold",     ResolveAsset("assets/fonts/OpenSans-Bold.ttf"));
+        NoxUI::UIFont::RegisterFontPath("Fantasy",  ResolveAsset("assets/fonts/Cinzel-Bold.ttf"));
+        NoxUI::UIFont::RegisterFontPath("Pixel",    ResolveAsset("assets/fonts/Silkscreen-Bold.ttf"));
         NoxUI::UIFont::GetDefault();
+
+#ifdef NOXUI_HAS_STB
+        NoxUI::UIImage::SetTextureLoader([appPtr = app.get()](const std::string& path, NoxUI::UITextureID& outId, uint32_t& outW, uint32_t& outH) -> bool
+        {
+            if (auto it = appPtr->imageCache.find(path); it != appPtr->imageCache.end())
+            {
+                outId = it->second.id;
+                outW = it->second.w;
+                outH = it->second.h;
+                return outId != NoxUI::kInvalidTextureID;
+            }
+            const std::filesystem::path resolved = ResolveAsset(path);
+            int w = 0, h = 0, comp = 0;
+            stbi_uc* pixels = stbi_load(resolved.string().c_str(), &w, &h, &comp, 4);
+            if (!pixels || w <= 0 || h <= 0)
+            {
+                if (pixels) stbi_image_free(pixels);
+                appPtr->imageCache[path] = {};
+                return false;
+            }
+            const NoxUI::UITextureID id = NoxUI_ImplNoxRHI_CreateTexture(
+                static_cast<uint32_t>(w), static_cast<uint32_t>(h), pixels, true);
+            stbi_image_free(pixels);
+            appPtr->imageCache[path] = { id, static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
+            outId = id;
+            outW = static_cast<uint32_t>(w);
+            outH = static_cast<uint32_t>(h);
+            return id != NoxUI::kInvalidTextureID;
+        });
+#endif
 
         app->workspace = NoxUI::MakeUI<NoxUI::Editor::UIEditorWorkspace>(&app->uiContext);
         app->workspace->OnThemeChanged = [ctx = &app->uiContext](const NoxUI::Ref<NoxUI::UITheme>& t) { ctx->SetTheme(t); };
@@ -443,6 +489,9 @@ void SDL_AppQuit(void* appstate, SDL_AppResult)
     }
     app->workspace.reset();
     app->uiContext.SetRoot(nullptr);
+    NoxUI::UIImage::SetTextureLoader(nullptr);
+    app->imageCache.clear();
+    NoxUI::UIFont::ReleaseAll();
     NoxUI_ImplSDL3_Shutdown();
     NoxUI_ImplNoxRHI_Shutdown();
     app->samplerHeap.reset();
