@@ -917,7 +917,7 @@ namespace NoxUI
 
             const UIVec2 desired = child->GetDesiredSize();
             UIRect slot = contentRect;
-            if (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill)
+            if (child->WidthMode == UISizeMode::Fixed || (child->HAlign != UIAlignment::Stretch && child->WidthMode != UISizeMode::Fill))
             {
                 const float w = std::min(desired.x, contentRect.Width());
                 if (child->HAlign == UIAlignment::Center)
@@ -926,7 +926,7 @@ namespace NoxUI
                     slot.Min.x = contentRect.Max.x - w;
                 slot.Max.x = slot.Min.x + w;
             }
-            if (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill)
+            if (child->HeightMode == UISizeMode::Fixed || (child->VAlign != UIAlignment::Stretch && child->HeightMode != UISizeMode::Fill))
             {
                 const float cw = std::max(0.0f, slot.Width() - child->Margin.Horizontal());
                 const float h = std::min(child->HeightForWidth(cw) + child->Margin.Vertical(), contentRect.Height());

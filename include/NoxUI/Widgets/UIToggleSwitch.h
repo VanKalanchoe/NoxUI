@@ -21,8 +21,13 @@ namespace NoxUI
 
         void SetChecked(bool checked, bool notify = false);
         bool IsChecked() const { return m_Checked; }
+        void SnapAnimation() { m_AnimT = m_Checked ? 1.0f : 0.0f; }
+
+        void SetLabel(const std::string& label);
+        std::string GetLabel() const;
 
         UIColor OnColor{ 0.24f, 0.56f, 0.96f, 1.0f };
+        bool UseCustomOnColor = false;
         std::function<void(bool)> OnToggled;
 
         bool OnPointerUp(const UIPointerEvent& e) override;

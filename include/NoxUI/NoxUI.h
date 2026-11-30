@@ -48,6 +48,7 @@
 #include "NoxUI/Widgets/UICurveEditor.h"
 #include "NoxUI/Widgets/UIDragScalar.h"
 #include "NoxUI/Widgets/UIDropdown.h"
+#include "NoxUI/Widgets/UIIcon.h"
 #include "NoxUI/Widgets/UIIconButton.h"
 #include "NoxUI/Widgets/UIImage.h"
 #include "NoxUI/Widgets/UIInspector.h"

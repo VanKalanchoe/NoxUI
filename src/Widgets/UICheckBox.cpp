@@ -56,7 +56,7 @@ namespace NoxUI
         const UIVec2 boxMin{ bounds.Min.x, boxY };
         const UIVec2 boxMax{ bounds.Min.x + boxSize, boxY + boxSize };
 
-        const UIColor accent = theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
+        const UIColor accent = UseCustomAccent ? AccentColor : theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
         const bool hovered = HasState(GetState(), UIState::Hovered);
         const UIColor boxFill = Checked ? accent : style.FillColor;
         const UIColor border = Checked ? accent : (hovered ? theme.GetToken("AccentHover", accent) : style.BorderColor);
@@ -86,6 +86,6 @@ namespace NoxUI
     void UICheckBox::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Label, Checked);
+        h(Label, Checked, UseCustomAccent, AccentColor);
     }
 }

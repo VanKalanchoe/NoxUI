@@ -28,11 +28,22 @@ namespace NoxUI
             m_Label->Text = text;
     }
 
+    const std::string& UIBadge::GetText() const
+    {
+        static const std::string kEmpty;
+        return m_Label ? m_Label->Text : kEmpty;
+    }
+
     UIVec2 UIBadge::ComputeDesiredSize()
     {
         const UIStyleBox& style = GetResolvedStyle();
-        if (m_Label && m_Label->FontSizeOverride <= 0.0f)
-            m_Label->FontSizeOverride = std::max(10.0f, style.FontSize * 0.85f);
+        if (m_Label)
+        {
+            if (InlineStyle.FontSize)
+                m_Label->FontSizeOverride = *InlineStyle.FontSize;
+            else if (m_Label->FontSizeOverride <= 0.0f)
+                m_Label->FontSizeOverride = std::max(10.0f, style.FontSize * 0.85f);
+        }
         const UIVec2 labelSize = m_Label ? m_Label->Measure() : UIVec2{ style.FontSize * 1.4f, style.FontSize };
         return {
             std::max(MinSize.x, labelSize.x + Padding.Horizontal()),
@@ -43,7 +54,14 @@ namespace NoxUI
     void UIBadge::ArrangeChildren(const UIRect& contentRect)
     {
         if (m_Label)
+        {
+            if (InlineStyle.TextColor)
+            {
+                m_Label->UseColorOverride = true;
+                m_Label->ColorOverride = *InlineStyle.TextColor;
+            }
             m_Label->Arrange(contentRect);
+        }
     }
 
     void UIBadge::OnPaint(UIDrawList& drawList, const UITheme&)

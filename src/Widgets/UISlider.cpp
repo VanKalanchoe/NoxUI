@@ -249,7 +249,7 @@ namespace NoxUI
         const UIStyleBox& style = GetResolvedStyle();
         const float trackH = std::max(4.0f, style.FontSize * 0.42f);
         const float thumbR = std::max(5.0f, style.FontSize * 0.5f);
-        const UIColor accent = theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
+        const UIColor accent = UseCustomAccent ? AccentColor : theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
         const UIRect& b = GetBounds();
         const float cy = b.Min.y + b.Height() * 0.5f;
 
@@ -372,6 +372,6 @@ namespace NoxUI
     void UISlider::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Value, Min, Max, Step, ShowValue, Format, m_Dragging, m_Editing, m_SelectAll, m_EditText, m_Cursor, m_BlinkTimer, m_LastClickTicks);
+        h(Value, Min, Max, Step, ShowValue, Format, UseCustomAccent, AccentColor, m_Dragging, m_Editing, m_SelectAll, m_EditText, m_Cursor, m_BlinkTimer, m_LastClickTicks);
     }
 }

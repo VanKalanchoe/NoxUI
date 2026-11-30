@@ -42,6 +42,12 @@ namespace NoxUI
         SyncLabel();
     }
 
+    void UIProgressBar::SetShowPercentage(bool show)
+    {
+        ShowPercentage = show;
+        SyncLabel();
+    }
+
     UIVec2 UIProgressBar::ComputeDesiredSize()
     {
         const UIStyleBox& style = GetResolvedStyle();
@@ -55,7 +61,16 @@ namespace NoxUI
     void UIProgressBar::ArrangeChildren(const UIRect& contentRect)
     {
         if (m_Label)
+        {
+            if (InlineStyle.TextColor)
+            {
+                m_Label->UseColorOverride = true;
+                m_Label->ColorOverride = *InlineStyle.TextColor;
+            }
+            if (InlineStyle.FontSize)
+                m_Label->FontSizeOverride = *InlineStyle.FontSize;
             m_Label->Arrange(contentRect);
+        }
     }
 
     void UIProgressBar::OnPaint(UIDrawList& drawList, const UITheme& theme)
@@ -66,19 +81,32 @@ namespace NoxUI
             return;
 
         const UIRect& b = GetBounds();
-        const float inset = 2.0f;
+        const float inset = UseCustomFill ? std::min(2.0f, std::max(1.0f, b.Height() * 0.16f)) : 2.0f;
         const float innerW = std::max(0.0f, b.Width() - inset * 2.0f) * m_Fraction;
         if (innerW <= 0.5f)
             return;
 
         const float r = std::max(0.0f, GetResolvedStyle().CornerRadius.TopLeft - 1.0f);
-        const UIColor barCol = theme.GetToken("Accent", FillColor);
-        drawList.AddRoundedRect(
-            { b.Min.x + inset, b.Min.y + inset },
-            { b.Min.x + inset + innerW, b.Max.y - inset },
-            barCol,
-            glm::vec4(r)
-        );
+        const UIVec2 fMin{ b.Min.x + inset, b.Min.y + inset };
+        const UIVec2 fMax{ b.Min.x + inset + innerW, b.Max.y - inset };
+        if (UseCustomFill && UseGradientFill)
+        {
+            drawList.AddRoundedRectGradient(fMin, fMax, FillColor, FillColorBottom, glm::vec4(r));
+            const float barH = fMax.y - fMin.y;
+            if (barH >= 9.0f && innerW > 6.0f)
+            {
+                drawList.AddRoundedRect(
+                    { fMin.x + 1.5f, fMin.y + 1.0f },
+                    { fMax.x - 1.5f, fMin.y + std::max(2.0f, barH * 0.28f) },
+                    { 1.0f, 1.0f, 1.0f, 0.22f },
+                    glm::vec4(std::max(0.0f, r - 1.0f)));
+            }
+        }
+        else
+        {
+            const UIColor barCol = UseCustomFill ? FillColor : theme.GetToken("Accent", FillColor);
+            drawList.AddRoundedRect(fMin, fMax, barCol, glm::vec4(r));
+        }
     }
 
     void UIProgressBar::SyncLabel()
@@ -104,6 +132,6 @@ namespace NoxUI
     void UIProgressBar::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(ShowPercentage, FillColor, m_Fraction, m_OverlayText, m_Label);
+        h(ShowPercentage, UseCustomFill, UseGradientFill, FillColor, FillColorBottom, m_Fraction, m_OverlayText, m_Label);
     }
 }

@@ -318,6 +318,8 @@ namespace NoxUI
                 pos.y = b.Max.y - textSize.y;
         }
 
+        if (style.ShadowColor.a > 0.001f)
+            drawList.AddText(painted, FontAsset, pos + style.ShadowOffset, fontSize, style.ShadowColor);
         drawList.AddText(painted, FontAsset, pos, fontSize, color);
     }
 

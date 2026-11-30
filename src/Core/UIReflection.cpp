@@ -12,6 +12,7 @@
 #include "NoxUI/Widgets/UIButton.h"
 #include "NoxUI/Widgets/UICheckBox.h"
 #include "NoxUI/Widgets/UIDragScalar.h"
+#include "NoxUI/Widgets/UIIcon.h"
 #include "NoxUI/Widgets/UILabel.h"
 #include "NoxUI/Widgets/UIProgressBar.h"
 #include "NoxUI/Widgets/UIScrollView.h"
@@ -288,6 +289,71 @@ namespace NoxUI
             if (sv == "FullRect") { out = UIAnchorPreset::FullRect; return true; }
             return false;
         }
+
+        std::string AnchorPresetToStr(const UIVec2& mn, const UIVec2& mx)
+        {
+            auto eq = [](float a, float b) { return std::abs(a - b) < 1e-3f; };
+            auto match = [&](float x0, float y0, float x1, float y1) {
+                return eq(mn.x, x0) && eq(mn.y, y0) && eq(mx.x, x1) && eq(mx.y, y1);
+            };
+            if (match(0.0f, 0.0f, 0.0f, 0.0f)) return ""; // default TopLeft
+            if (match(0.5f, 0.0f, 0.5f, 0.0f)) return "TopCenter";
+            if (match(1.0f, 0.0f, 1.0f, 0.0f)) return "TopRight";
+            if (match(0.0f, 0.5f, 0.0f, 0.5f)) return "CenterLeft";
+            if (match(0.5f, 0.5f, 0.5f, 0.5f)) return "Center";
+            if (match(1.0f, 0.5f, 1.0f, 0.5f)) return "CenterRight";
+            if (match(0.0f, 1.0f, 0.0f, 1.0f)) return "BottomLeft";
+            if (match(0.5f, 1.0f, 0.5f, 1.0f)) return "BottomCenter";
+            if (match(1.0f, 1.0f, 1.0f, 1.0f)) return "BottomRight";
+            if (match(0.0f, 0.0f, 1.0f, 0.0f)) return "TopWide";
+            if (match(0.0f, 1.0f, 1.0f, 1.0f)) return "BottomWide";
+            if (match(0.0f, 0.0f, 0.0f, 1.0f)) return "LeftWide";
+            if (match(1.0f, 0.0f, 1.0f, 1.0f)) return "RightWide";
+            if (match(0.0f, 0.0f, 1.0f, 1.0f)) return "FullRect";
+            return "";
+        }
+
+        bool ParseVec2(std::string_view sv, UIVec2& out)
+        {
+            const auto parts = Split(sv, ',');
+            if (parts.size() != 2) return false;
+            return ParseFloat(parts[0], out.x) && ParseFloat(parts[1], out.y);
+        }
+
+        std::string FormatVec2(const UIVec2& v)
+        {
+            return FormatFloat(v.x) + ", " + FormatFloat(v.y);
+        }
+
+        bool ParseCornerRadius(std::string_view sv, UICornerRadius& out)
+        {
+            const auto parts = Split(sv, ',');
+            if (parts.size() == 1)
+            {
+                float r = 0.0f;
+                if (!ParseFloat(parts[0], r)) return false;
+                out = UICornerRadius::All(r);
+                return true;
+            }
+            if (parts.size() == 4)
+            {
+                float tl = 0, tr = 0, br = 0, bl = 0;
+                if (!ParseFloat(parts[0], tl) || !ParseFloat(parts[1], tr) ||
+                    !ParseFloat(parts[2], br) || !ParseFloat(parts[3], bl))
+                    return false;
+                out = { tl, tr, br, bl };
+                return true;
+            }
+            return false;
+        }
+
+        std::string FormatCornerRadius(const UICornerRadius& r)
+        {
+            if (r.TopLeft == r.TopRight && r.TopRight == r.BottomRight && r.BottomRight == r.BottomLeft)
+                return FormatFloat(r.TopLeft);
+            return FormatFloat(r.TopLeft) + ", " + FormatFloat(r.TopRight) + ", " +
+                   FormatFloat(r.BottomRight) + ", " + FormatFloat(r.BottomLeft);
+        }
     }
 
     UIRegistry& UIRegistry::Get()
@@ -339,6 +405,7 @@ namespace NoxUI
         if (dynamic_cast<const UIProgressBar*>(&element)) return "ProgressBar";
         if (dynamic_cast<const UISeparator*>(&element)) return "Separator";
         if (dynamic_cast<const UIBadge*>(&element)) return "Badge";
+        if (dynamic_cast<const UIIcon*>(&element)) return "Icon";
         return "Element";
     }
 
@@ -525,7 +592,7 @@ namespace NoxUI
               [](const UIElement& e) { return std::to_string(e.GridColumnSpan); },
               [](UIElement& e, std::string_view v) { return ParseUInt(v, e.GridColumnSpan); } },
             { "Anchor", "Canvas", UIPropKind::String,
-              [](const UIElement&) { return std::string(); },
+              [](const UIElement& e) { return AnchorPresetToStr(e.AnchorMin, e.AnchorMax); },
               [](UIElement& e, std::string_view v) {
                   UIAnchorPreset p{};
                   if (!StrToAnchorPreset(v, p)) return false;
@@ -535,6 +602,12 @@ namespace NoxUI
             { "AnchorOffsets", "Canvas", UIPropKind::Thickness,
               [](const UIElement& e) { return FormatThickness(e.AnchorOffsets); },
               [](UIElement& e, std::string_view v) { return ParseThickness(v, e.AnchorOffsets); } },
+            { "ClipChildren", "Layout", UIPropKind::Bool,
+              [](const UIElement& e) { return e.ClipChildren ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, e.ClipChildren); } },
+            { "FlexWeight", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return e.FlexWeight != 1.0f ? FormatFloat(e.FlexWeight) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.FlexWeight); } },
             { "Bg", "Style", UIPropKind::String,
               [](const UIElement& e) {
                   if (!e.InlineStyle.FillToken.empty()) return e.InlineStyle.FillToken;
@@ -567,6 +640,29 @@ namespace NoxUI
                   bool b = false;
                   if (!ParseBool(v, b)) return false;
                   e.InlineStyle.UseGradient = b;
+                  return true;
+              } },
+            { "TextColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  if (!e.InlineStyle.TextToken.empty()) return e.InlineStyle.TextToken;
+                  if (e.InlineStyle.TextColor) return FormatHexColor(*e.InlineStyle.TextColor);
+                  return std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v.empty()) { e.InlineStyle.TextToken.clear(); e.InlineStyle.TextColor.reset(); return true; }
+                  UIColor c{};
+                  if (ParseHexColor(v, c)) { e.InlineStyle.TextToken.clear(); e.InlineStyle.TextColor = c; return true; }
+                  e.InlineStyle.TextColor.reset();
+                  e.InlineStyle.TextToken = std::string(v);
+                  return true;
+              } },
+            { "FontSize", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return e.InlineStyle.FontSize ? FormatFloat(*e.InlineStyle.FontSize) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  float fs = 0.0f;
+                  if (!ParseFloat(v, fs)) return false;
+                  e.InlineStyle.FontSize = fs;
                   return true;
               } },
             { "BorderColor", "Style", UIPropKind::String,
@@ -608,12 +704,20 @@ namespace NoxUI
                   e.InlineStyle.ShadowBlur = b;
                   return true;
               } },
-            { "Radius", "Style", UIPropKind::Float,
-              [](const UIElement& e) { return e.InlineStyle.CornerRadius ? FormatFloat(e.InlineStyle.CornerRadius->TopLeft) : std::string(); },
+            { "ShadowOffset", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.InlineStyle.ShadowOffset ? FormatVec2(*e.InlineStyle.ShadowOffset) : std::string(); },
               [](UIElement& e, std::string_view v) {
-                  float r = 0.0f;
-                  if (!ParseFloat(v, r)) return false;
-                  e.InlineStyle.CornerRadius = UICornerRadius::All(r);
+                  UIVec2 off{};
+                  if (!ParseVec2(v, off)) return false;
+                  e.InlineStyle.ShadowOffset = off;
+                  return true;
+              } },
+            { "Radius", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.InlineStyle.CornerRadius ? FormatCornerRadius(*e.InlineStyle.CornerRadius) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  UICornerRadius r{};
+                  if (!ParseCornerRadius(v, r)) return false;
+                  e.InlineStyle.CornerRadius = r;
                   return true;
               } },
             { "TranslateX", "Transform", UIPropKind::Float,
@@ -704,16 +808,49 @@ namespace NoxUI
               [](UIElement& e, std::string_view v) { static_cast<UICheckBox&>(e).Label = std::string(v); return true; } },
             { "Checked", "Value", UIPropKind::Bool,
               [](const UIElement& e) { return static_cast<const UICheckBox&>(e).Checked ? "true" : "false"; },
-              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UICheckBox&>(e).Checked); } }
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UICheckBox&>(e).Checked); } },
+            { "Accent", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& cb = static_cast<const UICheckBox&>(e);
+                  return cb.UseCustomAccent ? FormatHexColor(cb.AccentColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& cb = static_cast<UICheckBox&>(e);
+                  if (Trim(v).empty()) { cb.UseCustomAccent = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  cb.AccentColor = c;
+                  cb.UseCustomAccent = true;
+                  return true;
+              } }
         });
 
         Register<UIToggleSwitch>("ToggleSwitch", "Element", {
+            { "Label", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIToggleSwitch&>(e).GetLabel(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIToggleSwitch&>(e).SetLabel(std::string(v)); return true; } },
             { "Checked", "Value", UIPropKind::Bool,
               [](const UIElement& e) { return static_cast<const UIToggleSwitch&>(e).IsChecked() ? "true" : "false"; },
               [](UIElement& e, std::string_view v) {
                   bool c = false;
                   if (!ParseBool(v, c)) return false;
-                  static_cast<UIToggleSwitch&>(e).SetChecked(c);
+                  auto& ts = static_cast<UIToggleSwitch&>(e);
+                  ts.SetChecked(c);
+                  ts.SnapAnimation();
+                  return true;
+              } },
+            { "OnColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& ts = static_cast<const UIToggleSwitch&>(e);
+                  return ts.UseCustomOnColor ? FormatHexColor(ts.OnColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& ts = static_cast<UIToggleSwitch&>(e);
+                  if (Trim(v).empty()) { ts.UseCustomOnColor = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  ts.OnColor = c;
+                  ts.UseCustomOnColor = true;
                   return true;
               } }
         });
@@ -727,7 +864,27 @@ namespace NoxUI
               [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).Min); } },
             { "Max", "Value", UIPropKind::Float,
               [](const UIElement& e) { return FormatFloat(static_cast<const UISlider&>(e).Max); },
-              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).Max); } }
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).Max); } },
+            { "ShowValue", "Content", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UISlider&>(e).ShowValue ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UISlider&>(e).ShowValue); } },
+            { "Format", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UISlider&>(e).Format; },
+              [](UIElement& e, std::string_view v) { static_cast<UISlider&>(e).Format = std::string(v); return true; } },
+            { "Accent", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& s = static_cast<const UISlider&>(e);
+                  return s.UseCustomAccent ? FormatHexColor(s.AccentColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& s = static_cast<UISlider&>(e);
+                  if (Trim(v).empty()) { s.UseCustomAccent = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  s.AccentColor = c;
+                  s.UseCustomAccent = true;
+                  return true;
+              } }
         });
 
         Register<UIDragScalar>("DragScalar", "Element", {
@@ -762,15 +919,99 @@ namespace NoxUI
               } },
             { "Text", "Content", UIPropKind::String,
               [](const UIElement& e) { return static_cast<const UIProgressBar&>(e).GetOverlayText(); },
-              [](UIElement& e, std::string_view v) { static_cast<UIProgressBar&>(e).SetOverlayText(std::string(v)); return true; } }
+              [](UIElement& e, std::string_view v) { static_cast<UIProgressBar&>(e).SetOverlayText(std::string(v)); return true; } },
+            { "ShowPercent", "Content", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIProgressBar&>(e).ShowPercentage ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) {
+                  bool b = true;
+                  if (!ParseBool(v, b)) return false;
+                  static_cast<UIProgressBar&>(e).SetShowPercentage(b);
+                  return true;
+              } },
+            { "FillColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& pb = static_cast<const UIProgressBar&>(e);
+                  return pb.UseCustomFill ? FormatHexColor(pb.FillColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& pb = static_cast<UIProgressBar&>(e);
+                  if (Trim(v).empty()) { pb.UseCustomFill = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  pb.FillColor = c;
+                  pb.UseCustomFill = true;
+                  return true;
+              } },
+            { "FillBottom", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& pb = static_cast<const UIProgressBar&>(e);
+                  return pb.UseGradientFill ? FormatHexColor(pb.FillColorBottom) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& pb = static_cast<UIProgressBar&>(e);
+                  if (Trim(v).empty()) { pb.UseGradientFill = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  pb.FillColorBottom = c;
+                  pb.UseCustomFill = true;
+                  pb.UseGradientFill = true;
+                  return true;
+              } }
         });
 
         Register<UISeparator>("Separator", "Element");
 
+        RegisterType({ "Box", "Element", []() -> Ref<UIElement> {
+            auto e = CreateRef<UIElement>();
+            e->StyleClass = "Surface";
+            e->DrawBackground = true;
+            return e;
+        }, {} });
+
         RegisterType({ "Badge", "Element", []() -> Ref<UIElement> { return CreateRef<UIBadge>(""); }, {
             { "Text", "Content", UIPropKind::String,
-              [](const UIElement&) { return std::string(); },
-              [](UIElement& e, std::string_view v) { static_cast<UIBadge&>(e).SetText(std::string(v)); return true; } }
+              [](const UIElement& e) { return static_cast<const UIBadge&>(e).GetText(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIBadge&>(e).SetText(std::string(v)); return true; } },
+            { "Color", "Style", UIPropKind::String,
+              [](const UIElement& e) { return FormatHexColor(static_cast<const UIBadge&>(e).BadgeColor); },
+              [](UIElement& e, std::string_view v) { return ParseHexColor(v, static_cast<UIBadge&>(e).BadgeColor); } }
         } });
+
+        Register<UIIcon>("Icon", "Element", {
+            { "Glyph", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIIcon&>(e).Glyph; },
+              [](UIElement& e, std::string_view v) { static_cast<UIIcon&>(e).Glyph = std::string(v); return true; } },
+            { "Size", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIIcon&>(e).Size); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIIcon&>(e).Size); } },
+            { "Color", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& ic = static_cast<const UIIcon&>(e);
+                  return ic.UseCustomColor ? FormatHexColor(ic.Color) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& ic = static_cast<UIIcon&>(e);
+                  if (Trim(v).empty()) { ic.UseCustomColor = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  ic.Color = c;
+                  ic.UseCustomColor = true;
+                  return true;
+              } },
+            { "SecondaryColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& ic = static_cast<const UIIcon&>(e);
+                  return ic.UseSecondaryColor ? FormatHexColor(ic.SecondaryColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& ic = static_cast<UIIcon&>(e);
+                  if (Trim(v).empty()) { ic.UseSecondaryColor = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  ic.SecondaryColor = c;
+                  ic.UseSecondaryColor = true;
+                  return true;
+              } }
+        });
     }
 }

@@ -18,6 +18,7 @@ namespace NoxUI
             const UIColor& badgeColor = { 0.24f, 0.56f, 0.96f, 1.0f });
 
         void SetText(const std::string& text);
+        const std::string& GetText() const;
         UIColor BadgeColor{ 0.24f, 0.56f, 0.96f, 1.0f };
 
     protected:

@@ -15,6 +15,8 @@ namespace NoxUI
 
         std::string Label;
         bool Checked = false;
+        UIColor AccentColor{ 0.259f, 0.529f, 0.961f, 1.0f };
+        bool UseCustomAccent = false;
         std::function<void(bool)> OnChanged;
 
         bool OnPointerUp(const UIPointerEvent& e) override;

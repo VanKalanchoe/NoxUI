@@ -21,8 +21,13 @@ namespace NoxUI
         void SetOverlayText(const std::string& text);
         const std::string& GetOverlayText() const { return m_OverlayText; }
 
+        void SetShowPercentage(bool show);
+
         bool ShowPercentage = true;
         UIColor FillColor{ 0.24f, 0.56f, 0.96f, 1.0f };
+        UIColor FillColorBottom{ 0.16f, 0.42f, 0.85f, 1.0f };
+        bool UseCustomFill = false;
+        bool UseGradientFill = false;
 
     protected:
         UIVec2 ComputeDesiredSize() override;

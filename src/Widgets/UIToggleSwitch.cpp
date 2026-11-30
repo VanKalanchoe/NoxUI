@@ -40,6 +40,35 @@ namespace NoxUI
             OnToggled(m_Checked);
     }
 
+    void UIToggleSwitch::SetLabel(const std::string& label)
+    {
+        if (label.empty())
+        {
+            if (m_Label)
+            {
+                RemoveChild(m_Label);
+                m_Label.reset();
+            }
+            return;
+        }
+        if (!m_Label)
+        {
+            m_Label = Ref<UILabel>(new UILabel(label));
+            m_Label->HitTestMode = UIHitTestMode::None;
+            m_Label->VAlign = UIAlignment::Center;
+            AddChild(m_Label);
+        }
+        else
+        {
+            m_Label->Text = label;
+        }
+    }
+
+    std::string UIToggleSwitch::GetLabel() const
+    {
+        return m_Label ? m_Label->Text : std::string{};
+    }
+
     bool UIToggleSwitch::OnPointerUp(const UIPointerEvent& e)
     {
         if (e.Button == 1 && IsEnabled() && GetBounds().Contains(e.Position))
@@ -79,6 +108,13 @@ namespace NoxUI
     {
         if (!m_Label)
             return;
+        if (InlineStyle.TextColor)
+        {
+            m_Label->UseColorOverride = true;
+            m_Label->ColorOverride = *InlineStyle.TextColor;
+        }
+        if (InlineStyle.FontSize)
+            m_Label->FontSizeOverride = *InlineStyle.FontSize;
         const UIStyleBox& style = GetResolvedStyle();
         const float trackH = std::max(16.0f, style.FontSize * 1.4f);
         const float trackW = trackH * 1.9f;
@@ -100,7 +136,7 @@ namespace NoxUI
         const UIVec2 tMax{ tMin.x + trackW, tMin.y + trackH };
 
         const UIColor offBg = theme.GetToken("Surface2", { 0.184f, 0.194f, 0.227f, 1.0f });
-        const UIColor onBg = theme.GetToken("Accent", OnColor);
+        const UIColor onBg = UseCustomOnColor ? OnColor : theme.GetToken("Accent", OnColor);
         const UIColor trackBg{
             offBg.r + (onBg.r - offBg.r) * m_AnimT,
             offBg.g + (onBg.g - offBg.g) * m_AnimT,
@@ -130,6 +166,6 @@ namespace NoxUI
     void UIToggleSwitch::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(OnColor, m_Checked, m_AnimT, m_Label);
+        h(UseCustomOnColor, OnColor, m_Checked, m_AnimT, m_Label);
     }
 }

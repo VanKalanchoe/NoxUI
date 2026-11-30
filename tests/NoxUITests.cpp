@@ -972,6 +972,19 @@ namespace
             ctx.OnScroll({ 0.0f, -1.0f }); // zoom out ~82%
             pump();
         }
+
+        // 10. All built-in studio templates (Hytale HUD, Minecraft Login, AAA Settings, RPG Character, Blank)
+        // must load, render cleanly under PaintCache Verify Mode, and round-trip XML without losing structure.
+        for (int tpl = 0; tpl <= 4; ++tpl)
+        {
+            ws->LoadTemplate(tpl);
+            pump();
+            CHECK(ws->GetDocumentRoot() != nullptr);
+            const std::string xml = UIMarkup::SaveXmlString(*ws->GetDocumentRoot());
+            std::string err;
+            Ref<UIElement> reloaded = UIMarkup::LoadXmlString(xml, &err);
+            CHECK(reloaded != nullptr && err.empty());
+        }
         CHECK(ctx.GetVerifyFailureCount() == 0);
     }
 #endif

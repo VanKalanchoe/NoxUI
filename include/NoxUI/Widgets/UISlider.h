@@ -21,6 +21,8 @@ namespace NoxUI
         float Step = 0.0f;
         bool ShowValue = true;
         std::string Format = "{:.2f}";
+        UIColor AccentColor{ 0.259f, 0.529f, 0.961f, 1.0f };
+        bool UseCustomAccent = false;
         std::function<void(float)> OnChanged;
 
         bool OnPointerDown(const UIPointerEvent& e) override;

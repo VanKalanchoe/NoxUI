@@ -107,7 +107,7 @@ namespace NoxUI::Editor
 
         EditorViewMode m_ViewMode = EditorViewMode::Design;
         bool m_LightTheme = false;
-        UIVec2 m_ArtboardSize{ 720.0f, 460.0f };
+        UIVec2 m_ArtboardSize{ 748.0f, 492.0f };
         UIVec2 m_StagePan{ 0.0f, 0.0f };
         float m_StageZoom = 1.0f;
 
@@ -132,6 +132,7 @@ namespace NoxUI::Editor
         Ref<UIElement> m_ResourcesPanel;
 
         // Toolbar / Chrome controls
+        Ref<UIDropdown> m_TemplateDrop;
         Ref<UITextInput> m_PathInput;
         Ref<UIButton> m_PlayBtn;
         Ref<UILabel> m_ZoomLabel;
