@@ -24,12 +24,13 @@ namespace NoxUI
     void UISlider::UpdateFromPointerX(float x)
     {
         const UIStyleBox& style = GetResolvedStyle();
-        const float thumbR = std::max(5.0f, style.FontSize * 0.5f);
+        const float thumbR = ThumbSize.x > 0.0f ? (ThumbSize.x * 0.5f) : std::max(5.0f, style.FontSize * 0.5f);
         float valueW = 0.0f;
         if (ShowValue)
         {
+            const Ref<UIFont> font = !FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{};
             const std::string text = std::vformat(Format, std::make_format_args(Value));
-            valueW = UILabel::MeasureText(text, nullptr, style.FontSize).x + thumbR + 8.0f;
+            valueW = UILabel::MeasureText(text, font, style.FontSize).x + thumbR + 8.0f;
         }
         const UIRect& b = GetBounds();
         const float trackLeft = b.Min.x + thumbR;
@@ -247,9 +248,12 @@ namespace NoxUI
     void UISlider::OnPaint(UIDrawList& drawList, const UITheme& theme)
     {
         const UIStyleBox& style = GetResolvedStyle();
-        const float trackH = std::max(4.0f, style.FontSize * 0.42f);
-        const float thumbR = std::max(5.0f, style.FontSize * 0.5f);
+        const float trackH = TrackHeight > 0.0f ? TrackHeight : std::max(4.0f, style.FontSize * 0.42f);
+        const float thumbHalfW = ThumbSize.x > 0.0f ? (ThumbSize.x * 0.5f) : std::max(5.0f, style.FontSize * 0.5f);
+        const float thumbHalfH = ThumbSize.y > 0.0f ? (ThumbSize.y * 0.5f) : thumbHalfW;
+        const float thumbR = thumbHalfW;
         const UIColor accent = UseCustomAccent ? AccentColor : theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
+        const Ref<UIFont> font = !FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{};
         const UIRect& b = GetBounds();
         const float cy = b.Min.y + b.Height() * 0.5f;
 
@@ -258,7 +262,7 @@ namespace NoxUI
             const UIColor inputBg = theme.GetToken("InputBg", style.FillColor);
             const glm::vec4 cornerVec = { style.CornerRadius.TopLeft, style.CornerRadius.TopRight, style.CornerRadius.BottomRight, style.CornerRadius.BottomLeft };
             drawList.AddRoundedRect(b.Min, b.Max, inputBg, cornerVec, 1.0f, accent);
-            const UIVec2 textSize = UILabel::MeasureText(m_EditText, nullptr, style.FontSize);
+            const UIVec2 textSize = UILabel::MeasureText(m_EditText, font, style.FontSize);
             const float textX = b.Min.x + std::max(4.0f, (b.Width() - textSize.x) * 0.5f);
             const float textY = cy - textSize.y * 0.5f;
             if (m_SelectAll && !m_EditText.empty())
@@ -270,11 +274,11 @@ namespace NoxUI
                     glm::vec4(2.0f)
                 );
             }
-            drawList.AddText(m_EditText, nullptr, { textX, textY }, style.FontSize, style.TextColor);
+            drawList.AddText(m_EditText, font, { textX, textY }, style.FontSize, style.TextColor);
             if (std::fmod(m_BlinkTimer, 1.0f) < 0.55f)
             {
                 const std::string beforeCursor = m_EditText.substr(0, std::min(m_Cursor, m_EditText.size()));
-                const float cx = textX + UILabel::MeasureText(beforeCursor, nullptr, style.FontSize).x;
+                const float cx = textX + UILabel::MeasureText(beforeCursor, font, style.FontSize).x;
                 drawList.AddRoundedRect({ cx, b.Min.y + 3.0f }, { cx + 1.5f, b.Max.y - 3.0f }, accent, glm::vec4(0.0f));
             }
             return;
@@ -283,7 +287,7 @@ namespace NoxUI
         const std::string text = m_Editing
             ? m_EditText
             : (ShowValue ? std::vformat(Format, std::make_format_args(Value)) : std::string{});
-        const UIVec2 textSize = ShowValue ? UILabel::MeasureText(text, nullptr, style.FontSize) : UIVec2{};
+        const UIVec2 textSize = ShowValue ? UILabel::MeasureText(text, font, style.FontSize) : UIVec2{};
         const float valueBoxW = ShowValue ? std::max(style.FontSize * 4.0f, textSize.x + 8.0f) : 0.0f;
         const float valueW = ShowValue ? (valueBoxW + thumbR + 8.0f) : 0.0f;
 
@@ -293,13 +297,14 @@ namespace NoxUI
         const float range = (Max - Min);
         const float t = std::abs(range) > 1e-6f ? std::clamp((Value - Min) / range, 0.0f, 1.0f) : 0.0f;
         const float thumbX = trackLeft + t * (trackRight - trackLeft);
+        const float trackCorner = (ThumbRadius >= 0.0f) ? std::min(ThumbRadius, trackH * 0.5f) : (trackH * 0.5f);
 
         // Track background
         drawList.AddRoundedRect(
             { trackLeft, cy - trackH * 0.5f },
             { trackRight, cy + trackH * 0.5f },
-            style.FillColor,
-            glm::vec4(trackH * 0.5f),
+            UseCustomTrack ? TrackColor : style.FillColor,
+            glm::vec4(trackCorner),
             1.0f,
             style.BorderColor
         );
@@ -311,21 +316,28 @@ namespace NoxUI
                 { trackLeft, cy - trackH * 0.5f },
                 { thumbX, cy + trackH * 0.5f },
                 accent,
-                glm::vec4(trackH * 0.5f)
+                glm::vec4(trackCorner)
             );
         }
 
-        // Thumb
-        const UIColor thumbColor = HasState(GetState(), UIState::Hovered) || m_Dragging
-            ? UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }
-            : theme.GetToken("Text", { 0.918f, 0.929f, 0.953f, 1.0f });
+        // Thumb (supports round default OR sharp custom tactical blade/square thumb!)
+        const UIColor thumbColor = UseCustomThumb
+            ? ThumbColor
+            : (HasState(GetState(), UIState::Hovered) || m_Dragging
+                ? UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }
+                : theme.GetToken("Text", { 0.918f, 0.929f, 0.953f, 1.0f }));
+        const float cornerR = ThumbRadius >= 0.0f ? ThumbRadius : std::min(thumbHalfW, thumbHalfH);
+        const float thumbBorderW = (ThumbSize.x > 0.0f || ThumbRadius >= 0.0f) ? 1.0f : 1.5f;
+        const UIColor thumbBorderCol = (ThumbSize.x > 0.0f || ThumbRadius >= 0.0f)
+            ? (HasState(GetState(), UIState::Hovered) || m_Dragging ? accent : UIColor{ 0.08f, 0.09f, 0.11f, 0.9f })
+            : accent;
         drawList.AddRoundedRect(
-            { thumbX - thumbR, cy - thumbR },
-            { thumbX + thumbR, cy + thumbR },
+            { thumbX - thumbHalfW, cy - thumbHalfH },
+            { thumbX + thumbHalfW, cy + thumbHalfH },
             thumbColor,
-            glm::vec4(thumbR),
-            1.5f,
-            accent
+            glm::vec4(cornerR),
+            thumbBorderW,
+            thumbBorderCol
         );
 
         if (ShowValue)
@@ -354,17 +366,17 @@ namespace NoxUI
                         glm::vec4(2.0f)
                     );
                 }
-                drawList.AddText(text, nullptr, { textX, textY }, style.FontSize, style.TextColor);
+                drawList.AddText(text, font, { textX, textY }, style.FontSize, style.TextColor);
                 if (std::fmod(m_BlinkTimer, 1.0f) < 0.55f)
                 {
                     const std::string beforeCursor = text.substr(0, std::min(m_Cursor, text.size()));
-                    const float cx = textX + UILabel::MeasureText(beforeCursor, nullptr, style.FontSize).x;
+                    const float cx = textX + UILabel::MeasureText(beforeCursor, font, style.FontSize).x;
                     drawList.AddRoundedRect({ cx, b.Min.y + 3.0f }, { cx + 1.5f, b.Max.y - 3.0f }, accent, glm::vec4(0.0f));
                 }
             }
             else
             {
-                drawList.AddText(text, nullptr, { boxLeft, textY }, style.FontSize, style.TextColor);
+                drawList.AddText(text, font, { boxLeft, textY }, style.FontSize, style.TextColor);
             }
         }
     }
@@ -372,6 +384,8 @@ namespace NoxUI
     void UISlider::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Value, Min, Max, Step, ShowValue, Format, UseCustomAccent, AccentColor, m_Dragging, m_Editing, m_SelectAll, m_EditText, m_Cursor, m_BlinkTimer, m_LastClickTicks);
+        h(Value, Min, Max, Step, ShowValue, Format, UseCustomAccent, AccentColor, UseCustomTrack, TrackColor,
+          UseCustomThumb, ThumbColor, TrackHeight, ThumbSize, ThumbRadius, m_Dragging, m_Editing, m_SelectAll,
+          m_EditText, m_Cursor, m_BlinkTimer, m_LastClickTicks);
     }
 }

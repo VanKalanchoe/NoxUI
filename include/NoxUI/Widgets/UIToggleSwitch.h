@@ -28,6 +28,12 @@ namespace NoxUI
 
         UIColor OnColor{ 0.24f, 0.56f, 0.96f, 1.0f };
         bool UseCustomOnColor = false;
+        UIColor OffColor{ 0.14f, 0.15f, 0.18f, 1.0f };
+        bool UseCustomOffColor = false;
+        UIColor KnobColor{ 0.96f, 0.97f, 1.0f, 1.0f };
+        bool UseCustomKnobColor = false;
+        float TrackRadius = -1.0f; // < 0: classic pill; >= 0: custom sharp/chamfered radius for track & knob
+        bool ShowStateText = false; // renders crisp ON / OFF indicator inside custom track
         std::function<void(bool)> OnToggled;
 
         bool OnPointerUp(const UIPointerEvent& e) override;

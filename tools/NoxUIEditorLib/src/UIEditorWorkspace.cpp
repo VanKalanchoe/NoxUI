@@ -898,17 +898,17 @@ namespace NoxUI::Editor
         };
 
         constexpr const char* kTemplates[] = {
-            // 0: 1:1 Hytale In-Game HUD (Real Zone 1 Emerald Grove world art + authentic top compass + quest tracker + bottom-center vitals & 9-slot pixel-art hotbar)
+            // 0: 1:1 Hytale In-Game HUD (Real Zone 1 Emerald Grove world art + authentic top compass + quest tracker + interactive 9-slot pixel-art hotbar)
             R"NUI(
 <Canvas Name="HytaleHUD" Bg="#0E1722" ClipChildren="true">
     <!-- Full-bleed Hytale Zone 1 Emerald Grove world backdrop -->
     <Image Name="WorldBackdrop" Src="assets/templates/hytale_world.jpg" Anchor="FullRect" Stretch="UniformToFill" />
     <Box Name="TopReadability" Anchor="TopWide" Height="96" Bg="#080D1466" BgBottom="#080D1400" />
-    <Box Name="BottomReadability" Anchor="BottomWide" Height="130" Bg="#080D1400" BgBottom="#070B12B8" />
+    <Box Name="BottomReadability" Anchor="BottomWide" Height="142" Bg="#080D1400" BgBottom="#070B12C2" />
 
-    <!-- Minimal crisp center aiming reticle -->
-    <Box Name="ReticleH" Anchor="Center" Width="12" Height="2" Radius="1" Bg="#FFFFFFE0" ShadowColor="#000000CC" ShadowBlur="3" />
-    <Box Name="ReticleV" Anchor="Center" Width="2" Height="12" Radius="1" Bg="#FFFFFFE0" ShadowColor="#000000CC" ShadowBlur="3" />
+    <!-- Minimal crisp center aiming reticle (centered shadow!) -->
+    <Box Name="ReticleH" Anchor="Center" Width="12" Height="2" Radius="1" Bg="#FFFFFFE0" ShadowColor="#000000CC" ShadowBlur="3" ShadowOffset="0, 0" />
+    <Box Name="ReticleV" Anchor="Center" Width="2" Height="12" Radius="1" Bg="#FFFFFFE0" ShadowColor="#000000CC" ShadowBlur="3" ShadowOffset="0, 0" />
 
     <!-- Top-Center Authentic Hytale Compass Ribbon -->
     <VStack Name="Header" Anchor="TopCenter" AnchorOffsets="0, 12, 0, 0" Width="288" Padding="12, 6" Spacing="3" Bg="#11161FD4" BgBottom="#0B0F17DF" BorderColor="#A88B54A6" BorderThickness="1.2" Radius="4" ShadowColor="#00000099" ShadowBlur="14" ShadowOffset="0, 4">
@@ -947,62 +947,63 @@ namespace NoxUI::Editor
         </HStack>
     </VStack>
 
-    <!-- Bottom-Center Authentic Hytale Vitals (directly above Hotbar) + 9-Slot Carved Hotbar -->
-    <VStack Name="HotbarCluster" Anchor="BottomCenter" AnchorOffsets="0, 0, 0, 12" Spacing="7">
+    <!-- Bottom-Center Authentic Hytale Vitals (directly above Hotbar) + Interactive 9-Slot Carved Hotbar -->
+    <VStack Name="HotbarCluster" Anchor="BottomCenter" AnchorOffsets="0, 0, 0, 12" Spacing="6">
+        <Label Name="ActiveItemLabel" Text="{Binding ActiveItem}" Font="Fantasy" FontSize="13.5" HAlign="Center" TextColor="#FCE8B2" ShadowColor="#000000EE" ShadowOffset="0, 1" />
         <!-- Health & Stamina Bars Spanning Above the Hotbar -->
         <HStack Name="VitalCard" Width="542" Spacing="10" HAlign="Center">
-            <HStack Width="Fill" Padding="6, 3" Spacing="7" Bg="#141820DC" BorderColor="#7D643AB0" BorderThickness="1.2" Radius="4" ShadowColor="#000000A0" ShadowBlur="10">
+            <HStack Width="Fill" Padding="6, 3" Spacing="7" Bg="#141820DC" BorderColor="#7D643AB0" BorderThickness="1.2" Radius="4" ShadowColor="#000000A0" ShadowBlur="10" ShadowOffset="0, 3">
                 <Icon Glyph="Heart" Size="16" Color="#F04458" VAlign="Center" />
                 <ProgressBar Name="HpBar" Progress="{Binding Health}" Height="20" Bg="#1A0C10" BorderColor="#61222C" BorderThickness="1" Radius="3" FillColor="#EA3B4F" FillBottom="#9B1528" Text="{Binding HealthText}" Font="Bold" FontSize="12.5" TextColor="#FFFFFF" ShadowColor="#000000E0" ShadowOffset="0, 1" />
             </HStack>
-            <HStack Width="Fill" Padding="6, 3" Spacing="7" Bg="#141820DC" BorderColor="#7D643AB0" BorderThickness="1.2" Radius="4" ShadowColor="#000000A0" ShadowBlur="10">
+            <HStack Width="Fill" Padding="6, 3" Spacing="7" Bg="#141820DC" BorderColor="#7D643AB0" BorderThickness="1.2" Radius="4" ShadowColor="#000000A0" ShadowBlur="10" ShadowOffset="0, 3">
                 <Icon Glyph="Bolt" Size="16" Color="#F5B82E" VAlign="Center" />
                 <ProgressBar Name="StaminaBar" Progress="{Binding Stamina}" Height="20" Bg="#19140A" BorderColor="#664B1C" BorderThickness="1" Radius="3" FillColor="#F2B830" FillBottom="#AD6E10" Text="{Binding StaminaText}" Font="Bold" FontSize="12.5" TextColor="#FFFDF5" ShadowColor="#000000E0" ShadowOffset="0, 1" />
             </HStack>
         </HStack>
 
-        <!-- 9-Slot Hytale Hotbar with Real Pixel-Art RPG Item Textures & Durability -->
+        <!-- 9-Slot Hytale Hotbar (Click slots or press 1-9 in Play / Fullscreen mode!) -->
         <VStack Name="HotbarDock" Padding="7, 6" Spacing="5" Bg="#11161FE0" BgBottom="#0A0E15EB" BorderColor="#78623CA6" BorderThickness="1.5" Radius="6" ShadowColor="#000000CC" ShadowBlur="18" ShadowOffset="0, 5">
             <HStack Name="ActionBar" Spacing="5">
-                <Overlay Name="Slot1" Width="54" Height="54" Bg="#2C2314EB" BgBottom="#17120AF2" BorderColor="#F6CC5B" BorderThickness="2.2" Radius="4" ShadowColor="#F6CC5B88" ShadowBlur="12">
+                <Overlay Name="Slot1" Interactive="true" HoverScale="1.06" HoverBorderColor="#F6CC5B" Width="54" Height="54" Bg="#2C2314EB" BgBottom="#17120AF2" BorderColor="#F6CC5B" BorderThickness="2.2" Radius="4" ShadowColor="#F6CC5B80" ShadowBlur="12" ShadowOffset="0, 0">
                     <Image Src="assets/templates/item_sword.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="1" Font="Bold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#FFE69E" ShadowColor="#000000E0" ShadowOffset="0, 1" />
                     <Box Height="3" Width="40" HAlign="Center" VAlign="End" Margin="0, 0, 0, 3" Radius="1" Bg="#4ADE80" />
                 </Overlay>
-                <Overlay Name="Slot2" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot2" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_bow.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="2" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                     <Box Height="3" Width="32" HAlign="Start" VAlign="End" Margin="6, 0, 0, 3" Radius="1" Bg="#4ADE80" />
                 </Overlay>
-                <Overlay Name="Slot3" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot3" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_pickaxe.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="3" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                     <Box Height="3" Width="26" HAlign="Start" VAlign="End" Margin="6, 0, 0, 3" Radius="1" Bg="#FACC15" />
                 </Overlay>
-                <Overlay Name="Slot4" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot4" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_staff.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="4" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                 </Overlay>
-                <Overlay Name="Slot5" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot5" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_shield.png" Width="36" Height="36" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="5" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                 </Overlay>
-                <Overlay Name="Slot6" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot6" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_potion.png" Width="34" Height="34" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="6" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                     <Label Text="4" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
                 </Overlay>
-                <Overlay Name="Slot7" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot7" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_food.png" Width="34" Height="34" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="7" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                     <Label Text="8" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
                 </Overlay>
-                <Overlay Name="Slot8" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot8" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/item_torch.png" Width="34" Height="34" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="8" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                     <Label Text="24" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
                 </Overlay>
-                <Overlay Name="Slot9" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
+                <Overlay Name="Slot9" Interactive="true" HoverScale="1.06" HoverBorderColor="#D8B666" Width="54" Height="54" Bg="#161C26DF" BgBottom="#0E121AE8" BorderColor="#4E5B6E" BorderThickness="1.3" Radius="4">
                     <Image Src="assets/templates/mc_grass.png" Width="32" Height="32" Stretch="Uniform" HAlign="Center" VAlign="Center" />
                     <Label Text="9" Font="SemiBold" FontSize="11" HAlign="Start" VAlign="Start" Margin="4, 1, 0, 0" TextColor="#99AABF" />
                     <Label Text="64" Font="Bold" FontSize="12" HAlign="End" VAlign="End" Margin="0, 0, 4, 2" TextColor="#FFFFFF" ShadowColor="#000000F0" ShadowOffset="1, 1" />
@@ -1013,11 +1014,11 @@ namespace NoxUI::Editor
     </VStack>
 </Canvas>
 )NUI",
-            // 1: 1:1 Official Minecraft: Java Edition PC Launcher (Dark sidebar + top Play/Installations/Realms/Skins tabs + Hero Key Art + Protruding 3D Emerald PLAY button)
+            // 1: 1:1 Official Minecraft: Java Edition PC Launcher (Interactive sidebar edition switching + live Hero Key Art swap + animated PLAY launch progress!)
             R"NUI(
 <DockPanel Name="MinecraftLauncher" Bg="#1D1E1E" Spacing="0" Padding="0">
     <!-- Authentic Left Navigation Sidebar (#1D1E1E) -->
-    <VStack Name="LauncherSidebar" Dock="Left" Width="184" Bg="#1D1E1E" BorderColor="#101112" BorderThickness="1" Padding="0, 10, 0, 8" Spacing="2">
+    <VStack Name="LauncherSidebar" Dock="Left" Width="188" Bg="#1D1E1E" BorderColor="#101112" BorderThickness="1" Padding="0, 10, 0, 8" Spacing="2">
         <!-- Account Profile Header -->
         <HStack Padding="12, 6" Spacing="9">
             <Image Src="assets/templates/mc_steve.png" Width="28" Height="28" Stretch="Fill" Radius="2" VAlign="Center" />
@@ -1029,14 +1030,17 @@ namespace NoxUI::Editor
         <Box Height="1" Bg="#2E3033" Margin="0, 5, 0, 5" />
 
         <!-- News / Home -->
-        <HStack Padding="14, 7" Spacing="10">
-            <Path Data="M 4 5 H 20 V 19 H 4 Z M 7 9 H 17 M 7 13 H 14" ViewBox="0, 0, 24, 24" Size="18" Stroke="#B8BDC4" StrokeWidth="1.8" VAlign="Center" />
-            <Label Text="News" Font="SemiBold" FontSize="13.5" TextColor="#D0D4DA" VAlign="Center" />
+        <HStack Name="NavNews" Interactive="true" HoverBg="#26282B" Padding="0, 0, 10, 0" Spacing="0" Bg="#1D1E1E">
+            <Box Name="NavNewsBar" Width="4" Height="38" Bg="#00000000" />
+            <HStack Padding="10, 7" Spacing="10" Width="Fill">
+                <Path Data="M 4 5 H 20 V 19 H 4 Z M 7 9 H 17 M 7 13 H 14" ViewBox="0, 0, 24, 24" Size="18" Stroke="#B8BDC4" StrokeWidth="1.8" VAlign="Center" />
+                <Label Text="News" Font="SemiBold" FontSize="13.5" TextColor="#D0D4DA" VAlign="Center" />
+            </HStack>
         </HStack>
 
-        <!-- ACTIVE: Minecraft: Java Edition (bright green left accent strip) -->
-        <HStack Padding="0, 0, 10, 0" Spacing="0" Bg="#2B2D2F">
-            <Box Width="4" Height="46" Bg="#00A854" />
+        <!-- ACTIVE: Minecraft: Java Edition -->
+        <HStack Name="NavJava" Interactive="true" HoverBg="#313336" Padding="0, 0, 10, 0" Spacing="0" Bg="#2B2D2F">
+            <Box Name="NavJavaBar" Width="4" Height="46" Bg="#00A854" />
             <HStack Padding="10, 7" Spacing="10" Width="Fill">
                 <Image Src="assets/templates/mc_grass.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
                 <VStack Spacing="0" VAlign="Center">
@@ -1047,35 +1051,44 @@ namespace NoxUI::Editor
         </HStack>
 
         <!-- Minecraft for Windows -->
-        <HStack Padding="14, 7" Spacing="10">
-            <Image Src="assets/templates/mc_bedrock.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
-            <VStack Spacing="0" VAlign="Center">
-                <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
-                <Label Text="for Windows" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
-            </VStack>
+        <HStack Name="NavWindows" Interactive="true" HoverBg="#26282B" Padding="0, 0, 10, 0" Spacing="0" Bg="#1D1E1E">
+            <Box Name="NavWindowsBar" Width="4" Height="46" Bg="#00000000" />
+            <HStack Padding="10, 7" Spacing="10" Width="Fill">
+                <Image Src="assets/templates/mc_bedrock.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+                <VStack Spacing="0" VAlign="Center">
+                    <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
+                    <Label Text="for Windows" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
+                </VStack>
+            </HStack>
         </HStack>
 
         <!-- Minecraft Dungeons -->
-        <HStack Padding="14, 7" Spacing="10">
-            <Image Src="assets/templates/mc_dungeons.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
-            <VStack Spacing="0" VAlign="Center">
-                <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
-                <Label Text="Dungeons" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
-            </VStack>
+        <HStack Name="NavDungeons" Interactive="true" HoverBg="#26282B" Padding="0, 0, 10, 0" Spacing="0" Bg="#1D1E1E">
+            <Box Name="NavDungeonsBar" Width="4" Height="46" Bg="#00000000" />
+            <HStack Padding="10, 7" Spacing="10" Width="Fill">
+                <Image Src="assets/templates/mc_dungeons.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+                <VStack Spacing="0" VAlign="Center">
+                    <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
+                    <Label Text="Dungeons" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
+                </VStack>
+            </HStack>
         </HStack>
 
         <!-- Minecraft Legends -->
-        <HStack Padding="14, 7" Spacing="10">
-            <Image Src="assets/templates/mc_legends.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
-            <VStack Spacing="0" VAlign="Center">
-                <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
-                <Label Text="Legends" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
-            </VStack>
+        <HStack Name="NavLegends" Interactive="true" HoverBg="#26282B" Padding="0, 0, 10, 0" Spacing="0" Bg="#1D1E1E">
+            <Box Name="NavLegendsBar" Width="4" Height="46" Bg="#00000000" />
+            <HStack Padding="10, 7" Spacing="10" Width="Fill">
+                <Image Src="assets/templates/mc_legends.png" Width="24" Height="24" Stretch="Fill" VAlign="Center" />
+                <VStack Spacing="0" VAlign="Center">
+                    <Label Text="MINECRAFT" Font="SemiBold" FontSize="10.5" TextColor="#9DA2A8" />
+                    <Label Text="Legends" Font="SemiBold" FontSize="13" TextColor="#C5C9CF" />
+                </VStack>
+            </HStack>
         </HStack>
 
         <Spacer />
         <Box Height="1" Bg="#2E3033" Margin="0, 4, 0, 4" />
-        <HStack Padding="14, 6" Spacing="10">
+        <HStack Name="NavSettings" Interactive="true" HoverBg="#26282B" Padding="14, 6" Spacing="10" Bg="#1D1E1E">
             <Path Data="M 12 8 L 15 9 L 16 12 L 15 15 L 12 16 L 9 15 L 8 12 L 9 9 Z M 12 3 V 6 M 12 18 V 21 M 3 12 H 6 M 18 12 H 21 M 6 6 L 8 8 M 16 16 L 18 18 M 18 6 L 16 8 M 8 16 L 6 18" ViewBox="0, 0, 24, 24" Size="18" Stroke="#B8BDC4" StrokeWidth="1.9" VAlign="Center" />
             <Label Text="Settings" Font="SemiBold" FontSize="13.5" TextColor="#D0D4DA" VAlign="Center" />
         </HStack>
@@ -1083,39 +1096,54 @@ namespace NoxUI::Editor
 
     <!-- Main Content Column -->
     <DockPanel Spacing="0" Padding="0">
-        <!-- Top Game Title + Sub-Tabs Bar (#262626) -->
+        <!-- Top Game Title + Interactive Sub-Tabs Bar (#262626) -->
         <VStack Name="TopNavBar" Dock="Top" Bg="#262626" BorderColor="#141516" BorderThickness="1" Padding="18, 9, 18, 0" Spacing="5">
-            <Label Text="MINECRAFT: JAVA EDITION" Font="Bold" FontSize="12.5" TextColor="#FFFFFF" />
+            <Label Name="TopGameTitle" Text="MINECRAFT: JAVA EDITION" Font="Bold" FontSize="12.5" TextColor="#FFFFFF" />
             <HStack Spacing="20">
-                <VStack Spacing="5">
-                    <Label Text="Play" Font="Bold" FontSize="14.5" TextColor="#FFFFFF" />
-                    <Box Height="3" Bg="#00A854" />
+                <VStack Name="TabPlay" Interactive="true" Spacing="5">
+                    <Label Name="TabPlayLbl" Text="Play" Font="Bold" FontSize="14.5" TextColor="#FFFFFF" />
+                    <Box Name="TabPlayLine" Height="3" Bg="#00A854" />
                 </VStack>
-                <Label Text="Installations" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
-                <Label Text="Realms" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
-                <Label Text="Skins" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
-                <Label Text="Patch Notes" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" VAlign="Start" />
+                <VStack Name="TabInst" Interactive="true" Spacing="5">
+                    <Label Name="TabInstLbl" Text="Installations" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" />
+                    <Box Name="TabInstLine" Height="3" Bg="#00000000" />
+                </VStack>
+                <VStack Name="TabRealms" Interactive="true" Spacing="5">
+                    <Label Name="TabRealmsLbl" Text="Realms" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" />
+                    <Box Name="TabRealmsLine" Height="3" Bg="#00000000" />
+                </VStack>
+                <VStack Name="TabSkins" Interactive="true" Spacing="5">
+                    <Label Name="TabSkinsLbl" Text="Skins" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" />
+                    <Box Name="TabSkinsLine" Height="3" Bg="#00000000" />
+                </VStack>
+                <VStack Name="TabNotes" Interactive="true" Spacing="5">
+                    <Label Name="TabNotesLbl" Text="Patch Notes" Font="SemiBold" FontSize="14.5" TextColor="#B3B7BD" />
+                    <Box Name="TabNotesLine" Height="3" Bg="#00000000" />
+                </VStack>
             </HStack>
         </VStack>
 
-        <!-- Hero Key Art Stage + Authentic Bottom Launch Bar + Protruding Emerald PLAY Button -->
+        <!-- Hero Key Art Stage + Live Launch Progress + Bottom Launch Bar + Protruding Emerald PLAY Button -->
         <Canvas Name="HeroStage" ClipChildren="true">
             <Image Name="HeroArt" Src="assets/templates/minecraft_keyart.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box Name="HeroTopShade" Anchor="TopWide" Height="88" Bg="#00000044" BgBottom="#00000000" />
             <Box Name="HeroBotShade" Anchor="BottomWide" Height="150" Bg="#00000000" BgBottom="#000000B0" />
 
-            <!-- Iconic Centered Pixel-Block MINECRAFT: JAVA EDITION Logo -->
+            <!-- Iconic Centered Pixel-Block MINECRAFT Logo -->
             <VStack Name="TitleBanner" Anchor="TopCenter" AnchorOffsets="0, 26, 0, 0" Spacing="4">
                 <Label Name="LogoTitle" Text="MINECRAFT" Font="Pixel" FontSize="38" HAlign="Center" TextColor="#F4F6F9" ShadowColor="#121418F5" ShadowOffset="3, 5" />
-                <HStack HAlign="Center" Padding="10, 3" Bg="#1A1C20E6" BorderColor="#68707A" BorderThickness="1.5" Radius="2" ShadowColor="#000000B0" ShadowBlur="10">
-                    <Label Text="JAVA EDITION" Font="Pixel" FontSize="12" TextColor="#F3F5F8" ShadowColor="#000000D0" ShadowOffset="1, 2" />
+                <HStack HAlign="Center" Padding="10, 3" Bg="#1A1C20E6" BorderColor="#68707A" BorderThickness="1.5" Radius="2" ShadowColor="#000000B0" ShadowBlur="10" ShadowOffset="0, 2">
+                    <Label Name="LogoSub" Text="JAVA EDITION" Font="Pixel" FontSize="12" TextColor="#F3F5F8" ShadowColor="#000000D0" ShadowOffset="1, 2" />
                 </HStack>
             </VStack>
 
+            <!-- Live Launch Progress Bar (appears along LaunchBar top edge when PLAY is pressed) -->
+            <ProgressBar Name="LaunchProgress" Anchor="BottomWide" AnchorOffsets="0, 0, 0, 64" Height="5" Progress="0.0" Visibility="Collapsed" Bg="#111315" BorderThickness="0" Radius="0" FillColor="#00C462" FillBottom="#008542" ShowPercent="false" />
+
             <!-- Dark Launcher Bottom Bar (#1D1E1E) -->
             <HStack Name="LaunchBar" Anchor="BottomWide" Height="64" Bg="#1D1E1EF8" BorderColor="#303236" BorderThickness="1" Padding="16, 0" Spacing="10">
-                <HStack Spacing="9" VAlign="Center">
-                    <Image Src="assets/templates/mc_grass.png" Width="28" Height="28" Stretch="Fill" VAlign="Center" />
+                <HStack Name="VersionSelector" Interactive="true" HoverBg="#292B2E" Padding="8, 6" Radius="3" Spacing="9" VAlign="Center" Bg="#1D1E1E">
+                    <Image Name="VersionIcon" Src="assets/templates/mc_grass.png" Width="28" Height="28" Stretch="Fill" VAlign="Center" />
                     <VStack Spacing="0" VAlign="Center">
                         <Label Name="VersionName" Text="{Binding VersionName}" Font="Bold" FontSize="14" TextColor="#FFFFFF" />
                         <Label Name="VersionNumber" Text="{Binding VersionNumber}" Font="Regular" FontSize="12.5" TextColor="#A9AEB5" />
@@ -1128,18 +1156,18 @@ namespace NoxUI::Editor
             <!-- Iconic Raised 3D-Beveled Emerald Green PLAY Button (Protruding Above Launch Bar!) -->
             <VStack Name="PlayBtnFrame" Anchor="BottomCenter" AnchorOffsets="0, 0, 0, 14" Padding="2" Spacing="0" Bg="#090A0B" Radius="2" ShadowColor="#000000CC" ShadowBlur="20" ShadowOffset="0, 6">
                 <Box Height="3" Bg="#3AE86B" />
-                <Button Name="PlayBtn" Text="PLAY" Width="196" Height="48" Font="Pixel" FontSize="22" Bg="#008542" BgBottom="#007339" BorderColor="#008542" BorderThickness="0" Radius="0" TextColor="#FFFFFF" />
+                <Button Name="PlayBtn" Text="PLAY" Width="196" Height="48" Font="Pixel" FontSize="22" Bg="#008542" BgBottom="#007339" HoverBg="#009E4E" PressBg="#006633" BorderColor="#008542" BorderThickness="0" Radius="0" TextColor="#FFFFFF" />
                 <Box Height="4" Bg="#004D26" />
             </VStack>
         </Canvas>
     </DockPanel>
 </DockPanel>
 )NUI",
-            // 2: 1:1 Noesis Studio "Ombras" Dark Fantasy Character Select (Proving exact parity with Noesis Studio's showcase!)
+            // 2: 1:1 Noesis Studio "Ombras" Dark Fantasy Character Select (Interactive card selection + smooth hover zoom + atmospheric background crossfade!)
             R"NUI(
 <Canvas Name="OmbrasScreen" Bg="#0C1117" ClipChildren="true">
     <Image Name="CathedralBackdrop" Src="assets/templates/fantasy_backdrop.jpg" Anchor="FullRect" Stretch="UniformToFill" />
-    <Box Anchor="FullRect" Bg="#090F1748" BgBottom="#070B10A8" />
+    <Box Name="BackdropTint" Anchor="FullRect" Bg="#090F1748" BgBottom="#070B10A8" />
 
     <!-- Top Sculpted Title + Divider Line -->
     <VStack Name="Header" Anchor="TopWide" AnchorOffsets="24, 16, 24, 0" Spacing="8">
@@ -1154,46 +1182,42 @@ namespace NoxUI::Editor
         <Box Height="1" Bg="#8DA0B844" />
     </VStack>
 
-    <!-- 4 Atmospheric Vertical Portrait Cards -->
+    <!-- 4 Interactive Atmospheric Vertical Portrait Cards (Click any card in Start / Fullscreen!) -->
     <HStack Name="CardGallery" Anchor="Center" AnchorOffsets="0, 8, 0, 0" Spacing="14">
-        <!-- Card 01: Selected with subtle silver-blue Noesis rim glow -->
-        <Overlay Name="Card1" Width="156" Height="286" Bg="#101822" BorderColor="#9AB4D4" BorderThickness="1.5" Radius="3" ShadowColor="#7AA6D64D" ShadowBlur="18" ClipChildren="true">
+        <Overlay Name="Card1" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#9AB4D4" BorderThickness="1.8" Radius="3" ShadowColor="#7AA6D658" ShadowBlur="18" ShadowOffset="0, 0" ClipChildren="true">
             <Image Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Text="despair" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#E6EDF7" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Height="1" Bg="#9AB4D466" />
-                <Label Text="01" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#90A4BC" />
+                <Label Name="Card1Title" Text="despair" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#EDF3FC" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Name="Card1Div" Height="1" Bg="#9AB4D488" />
+                <Label Name="Card1Num" Text="01" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#9EB4CE" />
             </VStack>
         </Overlay>
-        <!-- Card 02 -->
-        <Overlay Name="Card2" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ClipChildren="true">
+        <Overlay Name="Card2" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
             <Image Src="assets/templates/ombras_2.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Text="fear" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Height="1" Bg="#64788E44" />
-                <Label Text="02" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+                <Label Name="Card2Title" Text="fear" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Name="Card2Div" Height="1" Bg="#64788E44" />
+                <Label Name="Card2Num" Text="02" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
             </VStack>
         </Overlay>
-        <!-- Card 03 -->
-        <Overlay Name="Card3" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ClipChildren="true">
+        <Overlay Name="Card3" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
             <Image Src="assets/templates/ombras_3.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Text="regret" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Height="1" Bg="#64788E44" />
-                <Label Text="03" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+                <Label Name="Card3Title" Text="regret" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Name="Card3Div" Height="1" Bg="#64788E44" />
+                <Label Name="Card3Num" Text="03" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
             </VStack>
         </Overlay>
-        <!-- Card 04 -->
-        <Overlay Name="Card4" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ClipChildren="true">
+        <Overlay Name="Card4" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
             <Image Src="assets/templates/ombras_4.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Text="greed" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Height="1" Bg="#64788E44" />
-                <Label Text="04" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+                <Label Name="Card4Title" Text="greed" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
+                <Box Name="Card4Div" Height="1" Bg="#64788E44" />
+                <Label Name="Card4Num" Text="04" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
             </VStack>
         </Overlay>
     </HStack>
@@ -1202,94 +1226,196 @@ namespace NoxUI::Editor
     <HStack Name="FooterBar" Anchor="BottomWide" AnchorOffsets="24, 0, 24, 16">
         <VStack Spacing="1" VAlign="Center">
             <Label Name="SelectedClass" Text="{Binding SelectedClass}" Font="Fantasy" FontSize="14.5" TextColor="#DCE5F2" />
-            <Label Text="Order of the Eclipse  |  Sanctum Awaits" Font="Regular" FontSize="12.5" TextColor="#8999AD" />
+            <Label Name="SelectedLore" Text="{Binding SelectedLore}" Font="Regular" FontSize="12.5" TextColor="#8999AD" />
         </VStack>
         <Spacer />
-        <Button Name="EnterBtn" Text="ENTER SANCTUM" Font="Fantasy" FontSize="14" Height="36" Bg="#1C2736E6" BgBottom="#111924F2" BorderColor="#9AB4D4" BorderThickness="1.2" Radius="3" TextColor="#EDF3FA" ShadowColor="#7AA6D644" ShadowBlur="12" VAlign="Center" />
+        <Button Name="EnterBtn" Text="ENTER SANCTUM" Font="Fantasy" FontSize="14" Height="36" Bg="#1C2736E6" BgBottom="#111924F2" HoverBg="#283A52F0" PressBg="#121A26F5" BorderColor="#9AB4D4" HoverBorderColor="#DCEBFC" BorderThickness="1.2" Radius="3" TextColor="#EDF3FA" ShadowColor="#7AA6D644" ShadowBlur="12" ShadowOffset="0, 0" VAlign="Center" />
     </HStack>
 </Canvas>
 )NUI",
-            // 3: Modern AAA Sci-Fi / Tactical Game Settings Menu (with Bold/SemiBold Typography & SVG Paths)
+            // 3: Modern Editorial AAA Game Settings (Matte Obsidian + Single Tactical Coral Accent + Custom Architectural Square ON/OFF Toggles & Vertical Blade Sliders + Live Multi-Page Navigation!)
             R"NUI(
-<DockPanel Name="SettingsScreen" Bg="#0A0F18" BgBottom="#121C2D" Padding="14" Spacing="12">
-    <HStack Name="Header" Dock="Top" Padding="14, 10" Spacing="10" Bg="#131D2DF0" BgBottom="#0E1622F5" BorderColor="#273B57" BorderThickness="1.2" Radius="8" ShadowColor="#00000099" ShadowBlur="16" ShadowOffset="0, 4">
-        <Box Width="4" Height="24" Radius="2" Bg="#22D3EE" ShadowColor="#22D3EE99" ShadowBlur="8" VAlign="Center" />
-        <Label Name="Title" Text="{Binding ScreenTitle}" Font="Bold" FontSize="18.5" TextColor="#F4F8FF" ShadowColor="#000000AA" ShadowOffset="0, 1" VAlign="Center" />
-        <Badge Name="VersionBadge" Text="{Binding Version}" Font="Bold" Color="#22D3EE" TextColor="#CFFAFE" FontSize="11.5" VAlign="Center" />
+<DockPanel Name="SettingsScreen" Bg="#0D0F13" BgBottom="#101319" Padding="0" Spacing="0">
+    <!-- Clean Architectural Top Header (Zero Off-Center Glows) -->
+    <HStack Name="Header" Dock="Top" Height="52" Padding="18, 0" Spacing="12" Bg="#13161C" BorderColor="#222732" BorderThickness="1">
+        <Box Width="3" Height="22" Radius="1" Bg="#FF4655" VAlign="Center" />
+        <Label Name="Title" Text="{Binding ScreenTitle}" Font="Bold" FontSize="16.5" TextColor="#F4F6FA" VAlign="Center" />
+        <Badge Name="VersionBadge" Text="{Binding Version}" Font="Bold" Color="#222733" TextColor="#9EA7B8" FontSize="11" VAlign="Center" />
         <Spacer />
-        <HStack Padding="9, 4" Spacing="6" Bg="#0B1320" BorderColor="#1D384F" BorderThickness="1" Radius="5" VAlign="Center">
-            <Box Width="7" Height="7" Radius="3.5" Bg="#34D399" ShadowColor="#34D399CC" ShadowBlur="6" VAlign="Center" />
-            <Label Text="144 FPS  |  6.8ms" Font="SemiBold" FontSize="12.5" TextColor="#6EE7B7" VAlign="Center" />
+        <HStack Padding="10, 5" Spacing="7" Bg="#0E1015" BorderColor="#252A36" BorderThickness="1" Radius="2" VAlign="Center">
+            <Box Width="6" Height="6" Radius="3" Bg="#22C55E" VAlign="Center" />
+            <Label Name="PerfReadout" Text="144 FPS  |  6.8 MS" Font="SemiBold" FontSize="12" TextColor="#C7CFDC" VAlign="Center" />
         </HStack>
-        <Button Name="ApplyBtn" Text="APPLY CHANGES" Font="Bold" Bg="#0EA5E9" BgBottom="#0369A1" BorderColor="#67E8F9" BorderThickness="1.2" Radius="5" FontSize="13" TextColor="#FFFFFF" ShadowColor="#0EA5E966" ShadowBlur="10" VAlign="Center" />
+        <Button Name="ApplyBtn" Text="APPLY CHANGES" Font="Bold" Height="30" Bg="#FF4655" HoverBg="#FF5C6A" PressBg="#D93241" BorderColor="#FF4655" BorderThickness="0" Radius="2" FontSize="12" TextColor="#FFFFFF" VAlign="Center" />
     </HStack>
 
-    <VStack Name="CategoryRail" Dock="Left" Width="162" Padding="9" Spacing="6" Bg="#0F1725EB" BgBottom="#0B111DF2" BorderColor="#23344D" BorderThickness="1" Radius="8">
-        <Label Text="CATEGORIES" Font="Bold" FontSize="11.5" TextColor="#7A92AE" Margin="4, 2, 0, 2" />
-        <HStack Padding="10, 8" Spacing="8" Bg="#14334C" BgBottom="#0E2438" BorderColor="#22D3EE" BorderThickness="1.5" Radius="6" ShadowColor="#22D3EE33" ShadowBlur="10">
-            <Icon Glyph="Monitor" Size="16" Color="#22D3EE" VAlign="Center" />
-            <Label Text="GRAPHICS" Font="Bold" FontSize="13.5" TextColor="#E6FBFF" VAlign="Center" />
-        </HStack>
-        <HStack Padding="10, 8" Spacing="8" Bg="#131C2B" BorderColor="#223147" BorderThickness="1" Radius="6">
-            <Icon Glyph="Speaker" Size="16" Color="#88A0BC" VAlign="Center" />
-            <Label Text="AUDIO" Font="SemiBold" FontSize="13.5" TextColor="#B3C5DA" VAlign="Center" />
-        </HStack>
-        <HStack Padding="10, 8" Spacing="8" Bg="#131C2B" BorderColor="#223147" BorderThickness="1" Radius="6">
-            <Icon Glyph="Gamepad" Size="16" Color="#88A0BC" VAlign="Center" />
-            <Label Text="CONTROLS" Font="SemiBold" FontSize="13.5" TextColor="#B3C5DA" VAlign="Center" />
-        </HStack>
-        <HStack Padding="10, 8" Spacing="8" Bg="#131C2B" BorderColor="#223147" BorderThickness="1" Radius="6">
-            <Icon Glyph="Star" Size="16" Color="#88A0BC" VAlign="Center" />
-            <Label Text="INTERFACE" Font="SemiBold" FontSize="13.5" TextColor="#B3C5DA" VAlign="Center" />
-        </HStack>
-        <Spacer />
-        <VStack Padding="9, 8" Spacing="5" Bg="#0B111C" BorderColor="#1D2E42" BorderThickness="1" Radius="6">
-            <HStack>
-                <Label Text="VRAM" Font="Bold" FontSize="11.5" TextColor="#8AA0BA" />
-                <Spacer />
-                <Label Text="4.6 / 8 GB" Font="SemiBold" FontSize="11.5" TextColor="#67E8F9" />
+    <!-- Matte Left Category Navigation Rail (Interactive Live Page Switching!) -->
+    <VStack Name="CategoryRail" Dock="Left" Width="176" Padding="0, 12, 0, 12" Spacing="2" Bg="#11141A" BorderColor="#202530" BorderThickness="1">
+        <Label Text="CONFIGURATION" Font="Bold" FontSize="11" TextColor="#677080" Margin="16, 2, 0, 8" />
+
+        <HStack Name="NavVideo" Interactive="true" HoverBg="#1B2029" Height="38" Padding="0, 0, 12, 0" Spacing="0" Bg="#191E27">
+            <Box Name="NavVideoBar" Width="3" Height="38" Bg="#FF4655" />
+            <HStack Padding="13, 0" Spacing="10" Width="Fill">
+                <Icon Name="NavVideoIcon" Glyph="Monitor" Size="15" Color="#FF4655" VAlign="Center" />
+                <Label Name="NavVideoLbl" Text="VIDEO" Font="Bold" FontSize="13" TextColor="#F6F7FA" VAlign="Center" />
             </HStack>
-            <ProgressBar Name="VramBar" Progress="0.58" Height="7" Bg="#070C14" BorderColor="#1E344B" BorderThickness="1" Radius="3.5" FillColor="#22D3EE" FillBottom="#0284C7" ShowPercent="false" />
+        </HStack>
+
+        <HStack Name="NavAudio" Interactive="true" HoverBg="#1B2029" Height="38" Padding="0, 0, 12, 0" Spacing="0" Bg="#11141A">
+            <Box Name="NavAudioBar" Width="3" Height="38" Bg="#00000000" />
+            <HStack Padding="13, 0" Spacing="10" Width="Fill">
+                <Icon Name="NavAudioIcon" Glyph="Speaker" Size="15" Color="#7D8696" VAlign="Center" />
+                <Label Name="NavAudioLbl" Text="AUDIO" Font="SemiBold" FontSize="13" TextColor="#9AA3B3" VAlign="Center" />
+            </HStack>
+        </HStack>
+
+        <HStack Name="NavControls" Interactive="true" HoverBg="#1B2029" Height="38" Padding="0, 0, 12, 0" Spacing="0" Bg="#11141A">
+            <Box Name="NavControlsBar" Width="3" Height="38" Bg="#00000000" />
+            <HStack Padding="13, 0" Spacing="10" Width="Fill">
+                <Icon Name="NavControlsIcon" Glyph="Gamepad" Size="15" Color="#7D8696" VAlign="Center" />
+                <Label Name="NavControlsLbl" Text="CONTROLS" Font="SemiBold" FontSize="13" TextColor="#9AA3B3" VAlign="Center" />
+            </HStack>
+        </HStack>
+
+        <HStack Name="NavInterface" Interactive="true" HoverBg="#1B2029" Height="38" Padding="0, 0, 12, 0" Spacing="0" Bg="#11141A">
+            <Box Name="NavInterfaceBar" Width="3" Height="38" Bg="#00000000" />
+            <HStack Padding="13, 0" Spacing="10" Width="Fill">
+                <Icon Name="NavInterfaceIcon" Glyph="Star" Size="15" Color="#7D8696" VAlign="Center" />
+                <Label Name="NavInterfaceLbl" Text="INTERFACE" Font="SemiBold" FontSize="13" TextColor="#9AA3B3" VAlign="Center" />
+            </HStack>
+        </HStack>
+
+        <Spacer />
+
+        <!-- Clean GPU Memory Meter -->
+        <VStack Margin="12, 0, 12, 0" Padding="10, 8" Spacing="6" Bg="#0C0E12" BorderColor="#222733" BorderThickness="1" Radius="2">
+            <HStack>
+                <Label Text="VRAM" Font="Bold" FontSize="11" TextColor="#7A8394" />
+                <Spacer />
+                <Label Name="VramText" Text="4.6 / 8.0 GB" Font="SemiBold" FontSize="11.5" TextColor="#E6E9EF" />
+            </HStack>
+            <ProgressBar Name="VramBar" Progress="0.58" Height="5" Bg="#1C2029" BorderColor="#262C38" BorderThickness="1" Radius="1" FillColor="#FF4655" FillBottom="#D93241" ShowPercent="false" />
         </VStack>
     </VStack>
 
-    <VStack Name="ControlsGrid" Spacing="10">
-        <VStack Padding="14, 10" Spacing="8" Bg="#121B2BEB" BgBottom="#0D1420F2" BorderColor="#23364F" BorderThickness="1" Radius="8" ShadowColor="#00000066" ShadowBlur="12">
-            <HStack Spacing="8">
-                <Label Text="DISPLAY &amp; RENDERING" Font="Bold" FontSize="12.5" TextColor="#38BDF8" VAlign="Center" />
-                <Spacer />
-                <Badge Text="ULTRA PRESET" Font="Bold" Color="#A855F7" TextColor="#F3E8FF" FontSize="11" />
-            </HStack>
-            <Box Height="1" Bg="#23364F88" />
-            <Grid Columns="150, *" Gap="9" AutoFlow="true">
-                <Label Text="Render Scale" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
-                <ProgressBar Name="QualityBar" Progress="{Binding Quality}" Height="23" Bg="#090F18" BorderColor="#263C56" BorderThickness="1" Radius="5" FillColor="#38BDF8" FillBottom="#0284C7" Text="100%  |  2560 x 1440" Font="Bold" TextColor="#FFFFFF" FontSize="12.5" />
-                <Label Text="Field of View" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
-                <Slider Name="FovSlider" Value="103" Min="70" Max="120" Accent="#22D3EE" Format="{:.0f}" />
-                <Label Text="Master Volume" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
-                <Slider Name="VolumeSlider" Value="{Binding Volume}" Accent="#34D399" />
-            </Grid>
+    <!-- Main Settings Content Area -->
+    <VStack Name="ControlsGrid" Padding="16, 13" Spacing="10">
+        <!-- PAGE 0: VIDEO (Default Visible) -->
+        <VStack Name="PageVideo" Spacing="10" Width="Fill" Height="Fill">
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <HStack Spacing="8">
+                    <Label Text="DISPLAY &amp; RENDERING" Font="Bold" FontSize="11.5" TextColor="#FF4655" VAlign="Center" />
+                    <Spacer />
+                    <Label Name="ActivePresetLabel" Text="PRESET  //  ULTRA" Font="Bold" FontSize="11.5" TextColor="#9DA6B6" VAlign="Center" />
+                </HStack>
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="9" AutoFlow="true">
+                    <Label Text="Render Scale" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ProgressBar Name="QualityBar" Progress="{Binding Quality}" Height="22" Bg="#0E1117" BorderColor="#282F3D" BorderThickness="1" Radius="2" FillColor="#FF4655" FillBottom="#D93241" Text="100%  |  2560 x 1440" Font="Bold" TextColor="#FFFFFF" FontSize="12" />
+                    <Label Text="Field of View" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="FovSlider" Value="103" Min="70" Max="120" Accent="#FF4655" TrackColor="#1E232E" ThumbColor="#F6F7FA" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.0f} deg" Font="SemiBold" TextColor="#E6E9EF" />
+                    <Label Text="Sharpness" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="SharpSlider" Value="0.65" Min="0" Max="1" Accent="#F6F7FA" TrackColor="#1E232E" ThumbColor="#FF4655" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}" Font="SemiBold" TextColor="#E6E9EF" />
+                </Grid>
+            </VStack>
+
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="GRAPHICS PIPELINE" Font="Bold" FontSize="11.5" TextColor="#8E97A8" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="9" AutoFlow="true">
+                    <Label Text="Volumetric Bloom" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="BloomToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="High Dynamic Range" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                    <Label Text="Low Latency" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="ReflexToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="NVIDIA Reflex + Boost" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                    <Label Text="Ray Traced GI" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="RtToggle" Checked="false" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="Hardware RT Reflections" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                </Grid>
+            </VStack>
         </VStack>
-        <VStack Padding="14, 10" Spacing="8" Bg="#121B2BEB" BgBottom="#0D1420F2" BorderColor="#23364F" BorderThickness="1" Radius="8" ShadowColor="#00000066" ShadowBlur="12">
-            <Label Text="POST-PROCESSING &amp; CALLSIGN" Font="Bold" FontSize="12.5" TextColor="#38BDF8" />
-            <Box Height="1" Bg="#23364F88" />
-            <Grid Columns="150, *" Gap="9" AutoFlow="true">
-                <Label Text="Player Callsign" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
-                <TextInput Name="PlayerName" Text="{Binding PlayerName}" Placeholder="Enter callsign..." Bg="#090F18" BorderColor="#263C56" Radius="5" TextColor="#F1F5F9" />
-                <Label Text="Volumetric Bloom" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
-                <ToggleSwitch Name="BloomToggle" Checked="true" OnColor="#22D3EE" Label="High Dynamic Range" Font="SemiBold" TextColor="#D0DEEE" FontSize="14" />
-                <Label Text="Low Latency" Font="SemiBold" FontSize="14.5" TextColor="#E2ECF7" VAlign="Center" />
-                <ToggleSwitch Name="ReflexToggle" Checked="true" OnColor="#34D399" Label="Reflex + Boost" Font="SemiBold" TextColor="#D0DEEE" FontSize="14" />
-            </Grid>
+
+        <!-- PAGE 1: AUDIO -->
+        <VStack Name="PageAudio" Visibility="Collapsed" Spacing="10" Width="Fill" Height="Fill">
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="AUDIO MIXER" Font="Bold" FontSize="11.5" TextColor="#FF4655" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="10" AutoFlow="true">
+                    <Label Text="Master Volume" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="VolumeSlider" Value="{Binding Volume}" Accent="#FF4655" TrackColor="#1E232E" ThumbColor="#F6F7FA" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}" Font="SemiBold" TextColor="#E6E9EF" />
+                    <Label Text="Sound Effects" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="SfxSlider" Value="0.85" Accent="#F6F7FA" TrackColor="#1E232E" ThumbColor="#FF4655" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}" Font="SemiBold" TextColor="#E6E9EF" />
+                    <Label Text="Music Level" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="MusicSlider" Value="0.52" Accent="#F6F7FA" TrackColor="#1E232E" ThumbColor="#FF4655" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}" Font="SemiBold" TextColor="#E6E9EF" />
+                </Grid>
+            </VStack>
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="SPATIAL &amp; COMMUNICATIONS" Font="Bold" FontSize="11.5" TextColor="#8E97A8" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="9" AutoFlow="true">
+                    <Label Text="Spatial Audio" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="SpatialToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="3D HRTF Headphones" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                    <Label Text="Voice Input" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="PttToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="Push-to-Talk [V]" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                </Grid>
+            </VStack>
         </VStack>
-        <HStack Padding="12, 9" Spacing="8" Bg="#101826EB" BgBottom="#0B111DF2" BorderColor="#23364F" BorderThickness="1" Radius="8">
-            <Label Text="QUALITY" Font="Bold" FontSize="12" TextColor="#8AA0BA" VAlign="Center" Margin="2, 0, 4, 0" />
-            <Button Text="LOW" Font="SemiBold" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="12.5" TextColor="#A6BBD1" />
-            <Button Text="MED" Font="SemiBold" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="12.5" TextColor="#A6BBD1" />
-            <Button Text="HIGH" Font="SemiBold" Bg="#141E2E" BorderColor="#24354D" Radius="4" FontSize="12.5" TextColor="#A6BBD1" />
-            <Button Text="ULTRA" Font="Bold" Bg="#143652" BgBottom="#0E253A" BorderColor="#22D3EE" BorderThickness="1.5" Radius="4" FontSize="12.5" TextColor="#7CF0FF" ShadowColor="#22D3EE44" ShadowBlur="8" />
+
+        <!-- PAGE 2: CONTROLS -->
+        <VStack Name="PageControls" Visibility="Collapsed" Spacing="10" Width="Fill" Height="Fill">
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="AIM &amp; SENSITIVITY" Font="Bold" FontSize="11.5" TextColor="#FF4655" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="10" AutoFlow="true">
+                    <Label Text="Mouse Sensitivity" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="SensSlider" Value="0.48" Min="0.1" Max="2.0" Accent="#FF4655" TrackColor="#1E232E" ThumbColor="#F6F7FA" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}" Font="SemiBold" TextColor="#E6E9EF" />
+                    <Label Text="ADS Multiplier" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="AdsSlider" Value="0.80" Min="0.2" Max="1.5" Accent="#F6F7FA" TrackColor="#1E232E" ThumbColor="#FF4655" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}x" Font="SemiBold" TextColor="#E6E9EF" />
+                </Grid>
+            </VStack>
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="INPUT HARDWARE" Font="Bold" FontSize="11.5" TextColor="#8E97A8" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="9" AutoFlow="true">
+                    <Label Text="Raw Input Buffer" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="RawInputToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="Direct 8000 Hz Polling" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                    <Label Text="Invert Y Axis" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="InvertYToggle" Checked="false" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="Flight Pitch Controls" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                </Grid>
+            </VStack>
+        </VStack>
+
+        <!-- PAGE 3: INTERFACE -->
+        <VStack Name="PageInterface" Visibility="Collapsed" Spacing="10" Width="Fill" Height="Fill">
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="OPERATOR IDENTITY &amp; HUD" Font="Bold" FontSize="11.5" TextColor="#FF4655" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="10" AutoFlow="true">
+                    <Label Text="Player Callsign" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <TextInput Name="PlayerName" Text="{Binding PlayerName}" Placeholder="Enter callsign..." Bg="#0E1117" BorderColor="#282F3D" Radius="2" TextColor="#F4F6FA" />
+                    <Label Text="HUD Scale" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <Slider Name="HudScaleSlider" Value="1.00" Min="0.75" Max="1.25" Accent="#FF4655" TrackColor="#1E232E" ThumbColor="#F6F7FA" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="{:.2f}x" Font="SemiBold" TextColor="#E6E9EF" />
+                </Grid>
+            </VStack>
+            <VStack Padding="14, 11" Spacing="8" Bg="#151820" BorderColor="#242936" BorderThickness="1" Radius="2">
+                <Label Text="PRIVACY &amp; TELEMETRY" Font="Bold" FontSize="11.5" TextColor="#8E97A8" />
+                <Box Height="1" Bg="#232834" />
+                <Grid Columns="152, *" Gap="9" AutoFlow="true">
+                    <Label Text="Perf Overlay" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="FpsToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="FPS &amp; Frame Time Graph" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                    <Label Text="Streamer Mode" Font="SemiBold" FontSize="13.5" TextColor="#E4E8F0" VAlign="Center" />
+                    <ToggleSwitch Name="StreamerToggle" Checked="false" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#F6F7FA" TrackRadius="2" ShowStateText="true" Label="Mask Lobby Callsigns" Font="SemiBold" TextColor="#C7CFDC" FontSize="13" />
+                </Grid>
+            </VStack>
+        </VStack>
+
+        <!-- Bottom Sharp Segmented Quality Preset Bar + Reset Action -->
+        <HStack Padding="12, 8" Spacing="6" Bg="#13161D" BorderColor="#242936" BorderThickness="1" Radius="2">
+            <Label Text="QUALITY" Font="Bold" FontSize="11" TextColor="#7A8394" VAlign="Center" Margin="2, 0, 6, 0" />
+            <Button Name="PresetLow"   Text="LOW"    Font="SemiBold" Height="28" Bg="#1A1E26" HoverBg="#252B36" PressBg="#14171E" BorderColor="#2A303D" BorderThickness="1" Radius="2" FontSize="12" TextColor="#98A2B3" />
+            <Button Name="PresetMed"   Text="MEDIUM" Font="SemiBold" Height="28" Bg="#1A1E26" HoverBg="#252B36" PressBg="#14171E" BorderColor="#2A303D" BorderThickness="1" Radius="2" FontSize="12" TextColor="#98A2B3" />
+            <Button Name="PresetHigh"  Text="HIGH"   Font="SemiBold" Height="28" Bg="#1A1E26" HoverBg="#252B36" PressBg="#14171E" BorderColor="#2A303D" BorderThickness="1" Radius="2" FontSize="12" TextColor="#98A2B3" />
+            <Button Name="PresetUltra" Text="ULTRA"  Font="Bold"     Height="28" Bg="#F6F7FA" HoverBg="#FFFFFF" PressBg="#DCE0E8" BorderColor="#F6F7FA" BorderThickness="1" Radius="2" FontSize="12" TextColor="#0E1013" />
             <Spacer />
-            <Button Name="ResetBtn" Text="RESET DEFAULTS" Font="Bold" Bg="#1A1520" BorderColor="#543347" Radius="4" FontSize="12.5" TextColor="#FDA4AF" />
+            <Button Name="ResetBtn" Text="RESET DEFAULTS" Font="Bold" Height="28" Bg="#181C24" HoverBg="#232936" PressBg="#12151C" BorderColor="#313847" HoverBorderColor="#596378" BorderThickness="1" Radius="2" FontSize="11.5" TextColor="#C6CEDB" />
         </HStack>
     </VStack>
 </DockPanel>
@@ -1326,6 +1452,97 @@ namespace NoxUI::Editor
             {
                 m_AnimPlayBtn->Icon = EditorIcon::Play;
                 m_AnimPlayBtn->Active = false;
+            }
+        }
+
+        // Smooth Ombras atmospheric background mood crossfade
+        if (m_OmbrasMoodAnimating && m_DocRoot)
+        {
+            const float alpha = 1.0f - std::exp(-dt * 8.0f);
+            auto lerpCol = [&](UIColor& cur, const UIColor& tgt) -> bool
+            {
+                cur += (tgt - cur) * alpha;
+                const float d = std::abs(cur.r - tgt.r) + std::abs(cur.g - tgt.g) +
+                                std::abs(cur.b - tgt.b) + std::abs(cur.a - tgt.a);
+                if (d < 0.004f) { cur = tgt; return true; }
+                return false;
+            };
+            const bool doneTop = lerpCol(m_OmbrasTintCurTop, m_OmbrasTintTargetTop);
+            const bool doneBot = lerpCol(m_OmbrasTintCurBot, m_OmbrasTintTargetBot);
+            const bool doneBg  = lerpCol(m_OmbrasBgTintCur,  m_OmbrasBgTintTarget);
+            if (UIElement* tintBox = UIDataContext::FindByName(m_DocRoot.get(), "BackdropTint"))
+            {
+                tintBox->InlineStyle.FillColor = m_OmbrasTintCurTop;
+                tintBox->InlineStyle.FillColorBottom = m_OmbrasTintCurBot;
+                tintBox->InlineStyle.UseGradient = true;
+            }
+            if (auto* bgImg = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "CathedralBackdrop")))
+                bgImg->Tint = m_OmbrasBgTintCur;
+            if (doneTop && doneBot && doneBg)
+                m_OmbrasMoodAnimating = false;
+        }
+
+        // Smooth Hytale vitals bar animation (HP / Stamina / Mana)
+        if (m_VitalsAnimating && m_DocRoot)
+        {
+            const float alpha = 1.0f - std::exp(-dt * 10.0f);
+            auto stepVal = [&](float& cur, float tgt) -> bool
+            {
+                cur += (tgt - cur) * alpha;
+                if (std::abs(cur - tgt) < 0.002f) { cur = tgt; return true; }
+                return false;
+            };
+            const bool d1 = stepVal(m_HpCur, m_HpTarget);
+            const bool d2 = stepVal(m_StamCur, m_StamTarget);
+            const bool d3 = stepVal(m_ManaCur, m_ManaTarget);
+            if (auto* hp = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "HpBar")))
+            {
+                hp->SetFraction(m_HpCur);
+                hp->SetOverlayText(std::to_string(static_cast<int>(std::round(m_HpCur * 500.0f))) + " / 500");
+            }
+            if (auto* st = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "StaminaBar")))
+            {
+                st->SetFraction(m_StamCur);
+                st->SetOverlayText(std::to_string(static_cast<int>(std::round(m_StamCur * 100.0f))) + " / 100");
+            }
+            if (auto* mn = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "ManaBar")))
+                mn->SetFraction(m_ManaCur);
+            if (d1 && d2 && d3)
+                m_VitalsAnimating = false;
+        }
+
+        // Live Minecraft Launcher PLAY progress animation
+        if (m_LaunchAnimActive && m_DocRoot)
+        {
+            m_LaunchProgress = std::min(1.0f, m_LaunchProgress + dt * 0.48f);
+            if (auto* lp = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "LaunchProgress")))
+            {
+                lp->Visibility = UIVisibility::Visible;
+                lp->SetFraction(m_LaunchProgress);
+            }
+            if (auto* btn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "PlayBtn")))
+            {
+                const int pct = static_cast<int>(std::round(m_LaunchProgress * 100.0f));
+                btn->SetText(m_LaunchProgress < 1.0f ? (std::to_string(pct) + "%") : "PLAY");
+            }
+            if (m_LaunchProgress >= 1.0f)
+            {
+                m_LaunchAnimActive = false;
+                if (auto* lp = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "LaunchProgress")))
+                    lp->Visibility = UIVisibility::Collapsed;
+                ShowPreviewToast("Minecraft launched successfully!", { 0.0f, 0.72f, 0.38f, 1.0f });
+            }
+        }
+
+        // Live preview toast countdown
+        if (m_PreviewToastTimer > 0.0f)
+        {
+            m_PreviewToastTimer = std::max(0.0f, m_PreviewToastTimer - dt);
+            if (m_PreviewToastBox)
+            {
+                m_PreviewToastBox->Opacity = m_PreviewToastTimer < 0.35f ? (m_PreviewToastTimer / 0.35f) : 1.0f;
+                if (m_PreviewToastTimer <= 0.0f)
+                    m_PreviewToastBox->Visible = false;
             }
         }
 
@@ -1389,9 +1606,10 @@ namespace NoxUI::Editor
 
     void UIEditorWorkspace::BuildChrome()
     {
-        auto rootDock = MakeUI<UIDockPanel>(true, 0.0f);
-        rootDock->WidthMode = UISizeMode::Fill;
-        rootDock->HeightMode = UISizeMode::Fill;
+        m_RootDock = MakeUI<UIDockPanel>(true, 0.0f);
+        m_RootDock->WidthMode = UISizeMode::Fill;
+        m_RootDock->HeightMode = UISizeMode::Fill;
+        auto& rootDock = m_RootDock;
 
         // =====================================================================
         // 1. Sleek 42px Left Activity Rail (ALL HitTestMode::Self clickable!)
@@ -1496,6 +1714,138 @@ namespace NoxUI::Editor
 
         rootDock->AddChild(m_DockSpace);
         AddChild(rootDock);
+
+        // =====================================================================
+        // 4. Fullscreen Live Preview Overlay (F5 to toggle, Esc to exit)
+        //    Slim 34px non-occluding top preview strip + 100% full-bleed stage below!
+        // =====================================================================
+        m_FullscreenOverlay = MakeUI<UIDockPanel>(true, 0.0f);
+        m_FullscreenOverlay->Name = "FullscreenPreviewOverlay";
+        m_FullscreenOverlay->WidthMode = UISizeMode::Fill;
+        m_FullscreenOverlay->HeightMode = UISizeMode::Fill;
+        m_FullscreenOverlay->DrawBackground = true;
+        m_FullscreenOverlay->InlineStyle.FillColor = UIColor{ 0.05f, 0.06f, 0.08f, 1.0f };
+        m_FullscreenOverlay->Visible = false;
+
+        auto fsBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
+        fsBar->Name = "FullscreenHudBar";
+        fsBar->Dock = UIDock::Top;
+        fsBar->HeightMode = UISizeMode::Fixed;
+        fsBar->FixedSize = { 0.0f, 34.0f };
+        fsBar->Padding = UIThickness::Symmetric(12.0f, 4.0f);
+        fsBar->DrawBackground = true;
+        fsBar->InlineStyle.FillColor = UIColor{ 0.055f, 0.063f, 0.080f, 1.0f };
+        fsBar->InlineStyle.BorderColor = UIColor{ 0.145f, 0.165f, 0.212f, 1.0f };
+        fsBar->InlineStyle.BorderThickness = 1.0f;
+
+        auto liveDot = MakeUI<UIElement>();
+        liveDot->WidthMode = UISizeMode::Fixed;
+        liveDot->HeightMode = UISizeMode::Fixed;
+        liveDot->FixedSize = { 7.0f, 7.0f };
+        liveDot->VAlign = UIAlignment::Center;
+        liveDot->DrawBackground = true;
+        liveDot->InlineStyle.FillColor = UIColor{ 0.133f, 0.773f, 0.369f, 1.0f };
+        liveDot->InlineStyle.CornerRadius = UICornerRadius::All(3.5f);
+        fsBar->AddChild(liveDot);
+
+        auto liveLbl = MakeUI<UILabel>("LIVE PREVIEW", 11.5f);
+        liveLbl->FontName = "Bold";
+        liveLbl->VAlign = UIAlignment::Center;
+        liveLbl->InlineStyle.TextColor = UIColor{ 0.86f, 0.89f, 0.94f, 1.0f };
+        fsBar->AddChild(liveLbl);
+
+        m_FullscreenTemplateDrop = MakeUI<UIDropdown>(m_Context,
+            std::vector<std::string>{ "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas" }, 0,
+            [this](int idx)
+            {
+                LoadTemplate(idx);
+                if (m_FullscreenPreview)
+                    ReplayIntroAnimation();
+            });
+        m_FullscreenTemplateDrop->WidthMode = UISizeMode::Fixed;
+        m_FullscreenTemplateDrop->FixedSize = { 164.0f, 24.0f };
+        m_FullscreenTemplateDrop->VAlign = UIAlignment::Center;
+        fsBar->AddChild(m_FullscreenTemplateDrop);
+
+        auto hintLbl = MakeUI<UILabel>("F11: OS Fullscreen  |  Click elements to interact", 12.0f);
+        hintLbl->VAlign = UIAlignment::Center;
+        hintLbl->Margin = { 6.0f, 0.0f, 0.0f, 0.0f };
+        hintLbl->InlineStyle.TextColor = UIColor{ 0.50f, 0.55f, 0.63f, 1.0f };
+        fsBar->AddChild(hintLbl);
+
+        fsBar->AddChild(MakeUI<UISpacer>(1.0f));
+
+        auto replayBtn = MakeUI<UIButton>("Replay Anim", [this]() { ReplayIntroAnimation(); });
+        replayBtn->Name = "BtnFullscreenReplay";
+        replayBtn->StyleClasses.push_back("compact");
+        replayBtn->InlineStyle.FillColor = UIColor{ 0.115f, 0.135f, 0.180f, 1.0f };
+        replayBtn->HoverFillColor = UIColor{ 0.175f, 0.205f, 0.270f, 1.0f };
+        replayBtn->InlineStyle.BorderColor = UIColor{ 0.22f, 0.26f, 0.34f, 1.0f };
+        replayBtn->InlineStyle.BorderThickness = 1.0f;
+        replayBtn->InlineStyle.CornerRadius = UICornerRadius::All(2.0f);
+        replayBtn->InlineStyle.TextColor = UIColor{ 0.92f, 0.94f, 0.97f, 1.0f };
+        replayBtn->VAlign = UIAlignment::Center;
+        fsBar->AddChild(replayBtn);
+
+        auto exitBtn = MakeUI<UIButton>("Exit [Esc]", [this]() { SetFullscreenPreview(false); });
+        exitBtn->Name = "BtnFullscreenExit";
+        exitBtn->StyleClasses.push_back("compact");
+        exitBtn->InlineStyle.FillColor = UIColor{ 0.94f, 0.26f, 0.33f, 1.0f };
+        exitBtn->HoverFillColor = UIColor{ 1.0f, 0.35f, 0.41f, 1.0f };
+        exitBtn->PressFillColor = UIColor{ 0.80f, 0.19f, 0.25f, 1.0f };
+        exitBtn->InlineStyle.BorderThickness = 0.0f;
+        exitBtn->InlineStyle.CornerRadius = UICornerRadius::All(2.0f);
+        exitBtn->InlineStyle.TextColor = UIColor{ 1.0f, 1.0f, 1.0f, 1.0f };
+        exitBtn->VAlign = UIAlignment::Center;
+        fsBar->AddChild(exitBtn);
+
+        m_FullscreenOverlay->AddChild(fsBar);
+
+        m_FullscreenHost = MakeUI<UIOverlayBox>();
+        m_FullscreenHost->Name = "FullscreenDocHost";
+        m_FullscreenHost->WidthMode = UISizeMode::Fill;
+        m_FullscreenHost->HeightMode = UISizeMode::Fill;
+        m_FullscreenOverlay->AddChild(m_FullscreenHost);
+
+        AddChild(m_FullscreenOverlay);
+
+        // =====================================================================
+        // 5. Sleek Live Action Toast Pill (visible in both Play & Fullscreen!)
+        // =====================================================================
+        auto toast = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
+        toast->Name = "PreviewToast";
+        toast->HAlign = UIAlignment::End;
+        toast->VAlign = UIAlignment::End;
+        toast->Margin = { 0.0f, 0.0f, 18.0f, 36.0f };
+        toast->Padding = UIThickness::Symmetric(12.0f, 8.0f);
+        toast->DrawBackground = true;
+        toast->HitTestMode = UIHitTestMode::None;
+        toast->InlineStyle.FillColor = UIColor{ 0.08f, 0.095f, 0.125f, 0.94f };
+        toast->InlineStyle.BorderColor = UIColor{ 0.24f, 0.28f, 0.36f, 0.95f };
+        toast->InlineStyle.BorderThickness = 1.0f;
+        toast->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+        toast->InlineStyle.ShadowColor = UIColor{ 0.0f, 0.0f, 0.0f, 0.55f };
+        toast->InlineStyle.ShadowBlur = 14.0f;
+        toast->InlineStyle.ShadowOffset = { 0.0f, 4.0f };
+        toast->Visible = false;
+
+        m_PreviewToastAccent = MakeUI<UIElement>();
+        m_PreviewToastAccent->WidthMode = UISizeMode::Fixed;
+        m_PreviewToastAccent->HeightMode = UISizeMode::Fixed;
+        m_PreviewToastAccent->FixedSize = { 3.0f, 16.0f };
+        m_PreviewToastAccent->VAlign = UIAlignment::Center;
+        m_PreviewToastAccent->DrawBackground = true;
+        m_PreviewToastAccent->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 1.0f };
+        toast->AddChild(m_PreviewToastAccent);
+
+        m_PreviewToastLabel = MakeUI<UILabel>("", 13.0f);
+        m_PreviewToastLabel->FontName = "SemiBold";
+        m_PreviewToastLabel->VAlign = UIAlignment::Center;
+        m_PreviewToastLabel->InlineStyle.TextColor = UIColor{ 0.95f, 0.96f, 0.98f, 1.0f };
+        toast->AddChild(m_PreviewToastLabel);
+
+        m_PreviewToastBox = toast;
+        AddChild(m_PreviewToastBox);
     }
 
     Ref<UIElement> UIEditorWorkspace::BuildViewportPanel()
@@ -1540,8 +1890,21 @@ namespace NoxUI::Editor
         });
         m_PlayBtn->Name = "BtnPlayMode";
         m_PlayBtn->StyleClasses.push_back("compact");
+        m_PlayBtn->Tooltip = "Play / Stop interactive preview in viewport";
         m_PlayBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_PlayBtn);
+
+        m_FullscreenBtn = MakeUI<UIButton>("Fullscreen", [this]()
+        {
+            SetFullscreenPreview(!m_FullscreenPreview);
+        });
+        m_FullscreenBtn->Name = "BtnFullscreen";
+        m_FullscreenBtn->StyleClasses.push_back("compact");
+        m_FullscreenBtn->Tooltip = "Fullscreen Live Preview (F5 to toggle, Esc to exit)";
+        m_FullscreenBtn->VAlign = UIAlignment::Center;
+        bar->AddChild(m_FullscreenBtn);
+
+        addFlatBtn("BtnReplayAnim", EditorIcon::SkipStart, "Replay Intro Animation", [this]() { ReplayIntroAnimation(); });
 
         bar->AddChild(MakeUI<UISpacer>(1.0f));
 
@@ -2316,10 +2679,22 @@ namespace NoxUI::Editor
     void UIEditorWorkspace::InitTemplateSampleDataAndAnim(int templateIndex)
     {
         m_CurrentTemplate = templateIndex;
+        m_LaunchAnimActive = false;
+        m_LaunchProgress = 0.0f;
+        m_OmbrasMoodAnimating = false;
+        m_VitalsAnimating = false;
+        m_ActiveHotbarSlot = 0;
+        m_ActiveOmbrasCard = 0;
+        m_ActiveMcEdition = 1;
+        m_ActiveMcSubTab = 0;
+        m_ActiveMcVersion = 0;
+        m_ActiveSettingsPage = 0;
+        m_ActiveSettingsPreset = 3;
+
         m_Storyboard = UIStoryboard{};
         m_Storyboard.Name = "HUDIntro";
-        m_Storyboard.Duration = 2.0f;
-        m_Storyboard.Loop = true;
+        m_Storyboard.Duration = 1.4f;
+        m_Storyboard.Loop = false;
 
         m_DataContext = UIDataContext{};
         if (templateIndex == 0)
@@ -2327,21 +2702,28 @@ namespace NoxUI::Editor
             // Hytale HUD declarative {Binding ...} data & intro animation
             m_DataContext.Set("ScreenTitle", "EMERALD GROVE  -  ZONE 1");
             m_DataContext.Set("Level", "LVL 24");
+            m_DataContext.Set("ActiveItem", "Sunblade  (1 / 9)");
             m_DataContext.Set("Health", "0.86");
             m_DataContext.Set("HealthText", "430 / 500");
             m_DataContext.Set("Stamina", "0.78");
             m_DataContext.Set("StaminaText", "78 / 100");
             m_DataContext.Set("Mana", "0.66");
+            m_HpCur = m_HpTarget = 0.86f;
+            m_StamCur = m_StamTarget = 0.78f;
+            m_ManaCur = m_ManaTarget = 0.66f;
 
             auto& t1 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::TranslateY);
-            t1.SetKeyframe(0.0f, -20.0f);
-            t1.SetKeyframe(0.6f, 0.0f, UIEasing::EaseOutBack);
+            t1.SetKeyframe(0.0f, -24.0f);
+            t1.SetKeyframe(0.55f, 0.0f, UIEasing::EaseOutBack);
             auto& t2 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::Opacity);
-            t2.SetKeyframe(0.0f, 0.15f);
-            t2.SetKeyframe(0.5f, 1.0f, UIEasing::EaseOutCubic);
-            auto& t3 = m_Storyboard.FindOrAddTrack("HotbarCluster", UIAnimProp::TranslateY);
-            t3.SetKeyframe(0.0f, 30.0f);
-            t3.SetKeyframe(0.8f, 0.0f, UIEasing::EaseOutBack);
+            t2.SetKeyframe(0.0f, 0.10f);
+            t2.SetKeyframe(0.45f, 1.0f, UIEasing::EaseOutCubic);
+            auto& t3 = m_Storyboard.FindOrAddTrack("QuestTracker", UIAnimProp::TranslateX);
+            t3.SetKeyframe(0.0f, 34.0f);
+            t3.SetKeyframe(0.65f, 0.0f, UIEasing::EaseOutCubic);
+            auto& t4 = m_Storyboard.FindOrAddTrack("HotbarCluster", UIAnimProp::TranslateY);
+            t4.SetKeyframe(0.0f, 36.0f);
+            t4.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutBack);
             m_Storyboard.CurrentTime = 1.0f;
         }
         else if (templateIndex == 1)
@@ -2353,57 +2735,106 @@ namespace NoxUI::Editor
             m_DataContext.Set("VersionNumber", "1.21.4");
 
             auto& t1 = m_Storyboard.FindOrAddTrack("TitleBanner", UIAnimProp::TranslateY);
-            t1.SetKeyframe(0.0f, -24.0f);
-            t1.SetKeyframe(0.65f, 0.0f, UIEasing::EaseOutBack);
-            auto& t2 = m_Storyboard.FindOrAddTrack("PlayBtnFrame", UIAnimProp::TranslateY);
-            t2.SetKeyframe(0.0f, 22.0f);
-            t2.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutBack);
+            t1.SetKeyframe(0.0f, -28.0f);
+            t1.SetKeyframe(0.60f, 0.0f, UIEasing::EaseOutBack);
+            auto& t2 = m_Storyboard.FindOrAddTrack("TitleBanner", UIAnimProp::Opacity);
+            t2.SetKeyframe(0.0f, 0.0f);
+            t2.SetKeyframe(0.45f, 1.0f, UIEasing::EaseOutCubic);
+            auto& t3 = m_Storyboard.FindOrAddTrack("PlayBtnFrame", UIAnimProp::TranslateY);
+            t3.SetKeyframe(0.0f, 26.0f);
+            t3.SetKeyframe(0.72f, 0.0f, UIEasing::EaseOutBack);
             m_Storyboard.CurrentTime = 1.0f;
         }
         else if (templateIndex == 2)
         {
-            // Ombras Character Select (Noesis showcase)
+            // Ombras Character Select (Noesis showcase staggered reveal!)
             m_Storyboard.Name = "OmbrasReveal";
             m_DataContext.Set("ScreenTitle", "OMBRAS");
             m_DataContext.Set("Username", "valeria_07");
             m_DataContext.Set("SelectedClass", "DESPAIR  -  ASHEN PALADIN");
+            m_DataContext.Set("SelectedLore", "Oathbound guardian of the drowned cathedral  |  Click cards to switch");
+            m_OmbrasTintCurTop = m_OmbrasTintTargetTop = { 0.035f, 0.059f, 0.090f, 0.28f };
+            m_OmbrasTintCurBot = m_OmbrasTintTargetBot = { 0.027f, 0.043f, 0.063f, 0.66f };
+            m_OmbrasBgTintCur  = m_OmbrasBgTintTarget  = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-            auto& t1 = m_Storyboard.FindOrAddTrack("Card1", UIAnimProp::TranslateY);
-            t1.SetKeyframe(0.0f, 26.0f);
-            t1.SetKeyframe(0.65f, 0.0f, UIEasing::EaseOutCubic);
-            auto& t2 = m_Storyboard.FindOrAddTrack("Card2", UIAnimProp::TranslateY);
-            t2.SetKeyframe(0.0f, 34.0f);
-            t2.SetKeyframe(0.75f, 0.0f, UIEasing::EaseOutCubic);
-            auto& t3 = m_Storyboard.FindOrAddTrack("Card3", UIAnimProp::TranslateY);
-            t3.SetKeyframe(0.0f, 42.0f);
-            t3.SetKeyframe(0.85f, 0.0f, UIEasing::EaseOutCubic);
+            auto& th = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::Opacity);
+            th.SetKeyframe(0.0f, 0.0f);
+            th.SetKeyframe(0.45f, 1.0f, UIEasing::EaseOutCubic);
+            const char* cardNames[4] = { "Card1", "Card2", "Card3", "Card4" };
+            for (int i = 0; i < 4; ++i)
+            {
+                const float startT = 0.06f * static_cast<float>(i);
+                const float endT = 0.55f + 0.11f * static_cast<float>(i);
+                auto& ty = m_Storyboard.FindOrAddTrack(cardNames[i], UIAnimProp::TranslateY);
+                ty.SetKeyframe(0.0f, 34.0f + 8.0f * static_cast<float>(i));
+                ty.SetKeyframe(startT, 34.0f + 8.0f * static_cast<float>(i));
+                ty.SetKeyframe(endT, 0.0f, UIEasing::EaseOutCubic);
+                auto& op = m_Storyboard.FindOrAddTrack(cardNames[i], UIAnimProp::Opacity);
+                op.SetKeyframe(0.0f, 0.0f);
+                op.SetKeyframe(startT, 0.0f);
+                op.SetKeyframe(endT, 1.0f, UIEasing::EaseOutCubic);
+            }
+            auto& tf = m_Storyboard.FindOrAddTrack("FooterBar", UIAnimProp::Opacity);
+            tf.SetKeyframe(0.0f, 0.0f);
+            tf.SetKeyframe(0.45f, 0.0f);
+            tf.SetKeyframe(0.90f, 1.0f, UIEasing::EaseOutCubic);
             m_Storyboard.CurrentTime = 1.0f;
         }
         else if (templateIndex == 3)
         {
-            // AAA Settings bindings & animations
+            // AAA Settings bindings & crisp staggered entrance
             m_Storyboard.Name = "SettingsIntro";
-            m_DataContext.Set("ScreenTitle", "SYSTEM SETTINGS");
+            m_DataContext.Set("ScreenTitle", "SETTINGS");
             m_DataContext.Set("PlayerName", "Vanguard_07");
             m_DataContext.Set("Volume", "0.78");
-            m_DataContext.Set("Quality", "0.85");
+            m_DataContext.Set("Quality", "1.00");
             m_DataContext.Set("Version", "DX12 / VK");
 
             auto& t1 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::TranslateY);
             t1.SetKeyframe(0.0f, -18.0f);
-            t1.SetKeyframe(0.6f, 0.0f, UIEasing::EaseOutBack);
+            t1.SetKeyframe(0.45f, 0.0f, UIEasing::EaseOutCubic);
             auto& t2 = m_Storyboard.FindOrAddTrack("Header", UIAnimProp::Opacity);
             t2.SetKeyframe(0.0f, 0.15f);
-            t2.SetKeyframe(0.5f, 1.0f, UIEasing::EaseOutCubic);
-            auto& t3 = m_Storyboard.FindOrAddTrack("ControlsGrid", UIAnimProp::Opacity);
-            t3.SetKeyframe(0.0f, 0.0f);
-            t3.SetKeyframe(0.3f, 0.0f);
-            t3.SetKeyframe(1.0f, 1.0f, UIEasing::EaseOutCubic);
+            t2.SetKeyframe(0.40f, 1.0f, UIEasing::EaseOutCubic);
+            auto& t3 = m_Storyboard.FindOrAddTrack("CategoryRail", UIAnimProp::TranslateX);
+            t3.SetKeyframe(0.0f, -24.0f);
+            t3.SetKeyframe(0.55f, 0.0f, UIEasing::EaseOutCubic);
+            auto& t4 = m_Storyboard.FindOrAddTrack("ControlsGrid", UIAnimProp::Opacity);
+            t4.SetKeyframe(0.0f, 0.0f);
+            t4.SetKeyframe(0.18f, 0.0f);
+            t4.SetKeyframe(0.75f, 1.0f, UIEasing::EaseOutCubic);
             m_Storyboard.CurrentTime = 1.0f;
         }
         ApplyDataContext();
         UpdateTimelineTimeLabel();
         RebuildDataPanel();
+    }
+
+    void UIEditorWorkspace::ReplayIntroAnimation()
+    {
+        if (!m_DocRoot || m_Storyboard.Tracks.empty()) return;
+        m_Storyboard.Loop = false;
+        m_Storyboard.CurrentTime = 0.0f;
+        EvaluateStoryboardAt(0.0f);
+        m_Storyboard.Play();
+        if (m_AnimPlayBtn) { m_AnimPlayBtn->Icon = EditorIcon::Pause; m_AnimPlayBtn->Active = true; }
+        if (m_AnimLoopBtn) { m_AnimLoopBtn->Active = false; }
+    }
+
+    void UIEditorWorkspace::ShowPreviewToast(const std::string& msg, const UIColor& accent)
+    {
+        if (m_PreviewToastLabel) m_PreviewToastLabel->Text = msg;
+        if (m_PreviewToastAccent) m_PreviewToastAccent->InlineStyle.FillColor = accent;
+        if (m_PreviewToastBox)
+        {
+            m_PreviewToastBox->Visible = true;
+            m_PreviewToastBox->Opacity = 1.0f;
+            m_PreviewToastBox->Margin = m_FullscreenPreview
+                ? UIThickness{ 0.0f, 0.0f, 18.0f, 18.0f }
+                : UIThickness{ 0.0f, 0.0f, 18.0f, 36.0f };
+        }
+        m_PreviewToastTimer = 2.4f;
+        SetStatus(msg);
     }
 
     void UIEditorWorkspace::SetViewMode(EditorViewMode mode)
@@ -2419,7 +2850,68 @@ namespace NoxUI::Editor
             m_StageInteraction->Visible = !isPlay;
         if (mode == EditorViewMode::Code)
             FocusDockPanel("XML Code");
-        SetStatus(isPlay ? "Play mode: interact directly with your UI." : "Design mode: click to select, drag handles to resize.");
+        if (isPlay)
+        {
+            ReplayIntroAnimation();
+            SetStatus("Play mode: click cards, tabs, buttons & controls — press F5 for Fullscreen.");
+        }
+        else
+        {
+            m_Storyboard.Pause();
+            if (m_AnimPlayBtn) { m_AnimPlayBtn->Icon = EditorIcon::Play; m_AnimPlayBtn->Active = false; }
+            if (!m_Storyboard.Tracks.empty())
+                EvaluateStoryboardAt(std::min(1.0f, m_Storyboard.Duration));
+            SetStatus("Design mode: click to select, drag handles to resize.");
+        }
+    }
+
+    void UIEditorWorkspace::SetFullscreenPreview(bool enabled)
+    {
+        if (enabled == m_FullscreenPreview)
+            return;
+        m_FullscreenPreview = enabled;
+        if (m_FullscreenBtn)
+            m_FullscreenBtn->StyleVariant = enabled ? "primary" : "";
+
+        if (enabled)
+        {
+            m_PreFullscreenViewMode = m_ViewMode;
+            m_ViewMode = EditorViewMode::Play;
+            if (m_PlayBtn) { m_PlayBtn->SetText("Stop"); m_PlayBtn->StyleVariant = "primary"; }
+            if (m_StageInteraction) m_StageInteraction->Visible = false;
+
+            if (m_DocHost) m_DocHost->ClearChildren();
+            if (m_FullscreenHost)
+            {
+                m_FullscreenHost->ClearChildren();
+                if (m_DocRoot)
+                    m_FullscreenHost->AddChild(m_DocRoot);
+            }
+            if (m_RootDock) m_RootDock->Visible = false;
+            if (m_FullscreenOverlay) m_FullscreenOverlay->Visible = true;
+            if (UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent())
+                ctx->SetFocus(this);
+            ReplayIntroAnimation();
+            SetStatus("Fullscreen Live Preview active (Esc to exit, F11 for OS fullscreen).");
+        }
+        else
+        {
+            m_Storyboard.Pause();
+            if (m_AnimPlayBtn) { m_AnimPlayBtn->Icon = EditorIcon::Play; m_AnimPlayBtn->Active = false; }
+            if (!m_Storyboard.Tracks.empty())
+                EvaluateStoryboardAt(std::min(1.0f, m_Storyboard.Duration));
+
+            if (m_FullscreenHost) m_FullscreenHost->ClearChildren();
+            if (m_FullscreenOverlay) m_FullscreenOverlay->Visible = false;
+            if (m_RootDock) m_RootDock->Visible = true;
+            if (m_DocHost)
+            {
+                m_DocHost->ClearChildren();
+                if (m_DocRoot)
+                    m_DocHost->AddChild(m_DocRoot);
+            }
+            SetViewMode(m_PreFullscreenViewMode == EditorViewMode::Play ? EditorViewMode::Design : m_PreFullscreenViewMode);
+        }
     }
 
     void UIEditorWorkspace::RefreshCodeView()
@@ -2436,13 +2928,474 @@ namespace NoxUI::Editor
             m_DocRoot->WidthMode = UISizeMode::Fill;
             m_DocRoot->HeightMode = UISizeMode::Fill;
         }
-        m_DocHost->ClearChildren();
+        if (m_DocHost) m_DocHost->ClearChildren();
+        if (m_FullscreenHost) m_FullscreenHost->ClearChildren();
         if (m_DocRoot)
-            m_DocHost->AddChild(m_DocRoot);
+        {
+            if (m_FullscreenPreview && m_FullscreenHost)
+                m_FullscreenHost->AddChild(m_DocRoot);
+            else if (m_DocHost)
+                m_DocHost->AddChild(m_DocRoot);
+        }
         if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get()))
             ov->SetDocRoot(m_DocRoot.get());
+        BindTemplateInteractions();
         SelectElement(m_DocRoot.get());
         RefreshCodeView();
+    }
+
+    void UIEditorWorkspace::SelectHytaleSlot(int slotIndex, bool triggerAction)
+    {
+        if (!m_DocRoot || slotIndex < 0 || slotIndex >= 9) return;
+        m_ActiveHotbarSlot = slotIndex;
+        static constexpr const char* kSlotNames[9] = {
+            "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Slot8", "Slot9"
+        };
+        static constexpr const char* kItemTitles[9] = {
+            "Sunblade  (1 / 9)",
+            "Hunter's Longbow  (2 / 9)",
+            "Cobalt Pickaxe  (3 / 9)",
+            "Arcane Staff  (4 / 9)",
+            "Oak Tower Shield  (5 / 9)",
+            "Crimson Elixir  (6 / 9)",
+            "Roasted Venison  (7 / 9)",
+            "Dungeon Torch  (8 / 9)",
+            "Emerald Turf Block  (9 / 9)"
+        };
+        for (int i = 0; i < 9; ++i)
+        {
+            if (UIElement* slot = UIDataContext::FindByName(m_DocRoot.get(), kSlotNames[i]))
+            {
+                const bool active = (i == slotIndex);
+                slot->InlineStyle.FillColor       = active ? UIColor{ 0.173f, 0.137f, 0.078f, 0.92f } : UIColor{ 0.086f, 0.110f, 0.149f, 0.87f };
+                slot->InlineStyle.FillColorBottom = active ? UIColor{ 0.090f, 0.071f, 0.039f, 0.95f } : UIColor{ 0.055f, 0.071f, 0.102f, 0.91f };
+                slot->InlineStyle.UseGradient     = true;
+                slot->InlineStyle.BorderColor     = active ? UIColor{ 0.965f, 0.800f, 0.357f, 1.0f } : UIColor{ 0.306f, 0.357f, 0.431f, 1.0f };
+                slot->InlineStyle.BorderThickness = active ? 2.2f : 1.3f;
+                slot->InlineStyle.ShadowColor     = active ? UIColor{ 0.965f, 0.800f, 0.357f, 0.50f } : UIColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+                slot->InlineStyle.ShadowBlur      = active ? 12.0f : 0.0f;
+                slot->InlineStyle.ShadowOffset    = { 0.0f, 0.0f };
+            }
+        }
+        m_DataContext.Set("ActiveItem", kItemTitles[slotIndex]);
+        if (auto* lbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "ActiveItemLabel")))
+            lbl->Text = kItemTitles[slotIndex];
+
+        if (triggerAction)
+        {
+            if (slotIndex == 5) // Health Potion -> heal HP!
+            {
+                m_HpTarget = std::min(1.0f, m_HpTarget + 0.14f);
+                m_VitalsAnimating = true;
+                ShowPreviewToast("Used Crimson Elixir (+70 HP)", { 0.92f, 0.24f, 0.31f, 1.0f });
+            }
+            else if (slotIndex == 6) // Food -> restore Stamina!
+            {
+                m_StamTarget = std::min(1.0f, m_StamTarget + 0.20f);
+                m_VitalsAnimating = true;
+                ShowPreviewToast("Ate Roasted Venison (+20 Stamina)", { 0.95f, 0.72f, 0.19f, 1.0f });
+            }
+            else if (slotIndex == 3) // Arcane Staff -> cast spell (uses Mana, slight boost if empty)
+            {
+                m_ManaTarget = (m_ManaTarget > 0.18f) ? (m_ManaTarget - 0.16f) : 0.92f;
+                m_VitalsAnimating = true;
+                ShowPreviewToast("Cast Arcane Bolt (-16% Mana)", { 0.22f, 0.74f, 0.97f, 1.0f });
+            }
+            else if (slotIndex == 0 || slotIndex == 1) // Sword / Bow -> swing/draw
+            {
+                m_StamTarget = (m_StamTarget > 0.15f) ? (m_StamTarget - 0.10f) : 0.85f;
+                m_VitalsAnimating = true;
+            }
+        }
+    }
+
+    void UIEditorWorkspace::SelectMinecraftEdition(int editionIndex)
+    {
+        if (!m_DocRoot || editionIndex < 0 || editionIndex >= 5) return;
+        m_ActiveMcEdition = editionIndex;
+        static constexpr const char* kNavIds[5] = { "NavNews", "NavJava", "NavWindows", "NavDungeons", "NavLegends" };
+        static constexpr const char* kBarIds[5] = { "NavNewsBar", "NavJavaBar", "NavWindowsBar", "NavDungeonsBar", "NavLegendsBar" };
+        struct EditionInfo
+        {
+            const char* TopTitle;
+            const char* LogoSub;
+            const char* HeroSrc;
+            const char* IconSrc;
+            const char* VerName;
+            const char* VerNum;
+            const char* PlayLabel;
+        };
+        static constexpr EditionInfo kEditions[5] = {
+            { "MINECRAFT NEWS & UPDATES", "SPRING DROP",    "assets/templates/hytale_world.jpg",     "assets/templates/mc_grass.png",    "Community Feed",  "March 2026",     "READ" },
+            { "MINECRAFT: JAVA EDITION",  "JAVA EDITION",   "assets/templates/minecraft_keyart.jpg", "assets/templates/mc_grass.png",    "Latest release",  "1.21.4",         "PLAY" },
+            { "MINECRAFT FOR WINDOWS",    "BEDROCK EDITION","assets/templates/hytale_world.jpg",     "assets/templates/mc_bedrock.png",  "Bedrock Release", "1.21.60",        "PLAY" },
+            { "MINECRAFT DUNGEONS",       "DUNGEONS",       "assets/templates/fantasy_backdrop.jpg", "assets/templates/mc_dungeons.png", "Ultimate Edition","1.17.0.0",       "PLAY" },
+            { "MINECRAFT LEGENDS",        "LEGENDS",        "assets/templates/minecraft_keyart.jpg", "assets/templates/mc_legends.png",  "Deluxe Edition",  "1.18.2546",      "PLAY" }
+        };
+
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool active = (i == editionIndex);
+            if (UIElement* row = UIDataContext::FindByName(m_DocRoot.get(), kNavIds[i]))
+            {
+                row->InlineStyle.FillColor = active ? UIColor{ 0.169f, 0.176f, 0.184f, 1.0f } : UIColor{ 0.114f, 0.118f, 0.118f, 1.0f };
+                row->HoverFillColor        = active ? UIColor{ 0.192f, 0.200f, 0.212f, 1.0f } : UIColor{ 0.149f, 0.157f, 0.169f, 1.0f };
+            }
+            if (UIElement* bar = UIDataContext::FindByName(m_DocRoot.get(), kBarIds[i]))
+                bar->InlineStyle.FillColor = active ? UIColor{ 0.0f, 0.659f, 0.329f, 1.0f } : UIColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+        }
+
+        const EditionInfo& ed = kEditions[editionIndex];
+        if (auto* hero = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "HeroArt")))
+            hero->SetSource(ed.HeroSrc);
+        if (auto* vIcon = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "VersionIcon")))
+            vIcon->SetSource(ed.IconSrc);
+        if (auto* topLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "TopGameTitle")))
+            topLbl->Text = ed.TopTitle;
+        if (auto* subLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "LogoSub")))
+            subLbl->Text = ed.LogoSub;
+        if (auto* playBtn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "PlayBtn")))
+            if (!m_LaunchAnimActive) playBtn->SetText(ed.PlayLabel);
+        m_DataContext.Set("VersionName", ed.VerName);
+        m_DataContext.Set("VersionNumber", ed.VerNum);
+        ApplyDataContext();
+        ShowPreviewToast(std::string("Switched to ") + ed.TopTitle, { 0.0f, 0.66f, 0.33f, 1.0f });
+    }
+
+    void UIEditorWorkspace::SelectMinecraftSubTab(int tabIndex)
+    {
+        if (!m_DocRoot || tabIndex < 0 || tabIndex >= 5) return;
+        m_ActiveMcSubTab = tabIndex;
+        static constexpr const char* kLblIds[5]  = { "TabPlayLbl", "TabInstLbl", "TabRealmsLbl", "TabSkinsLbl", "TabNotesLbl" };
+        static constexpr const char* kLineIds[5] = { "TabPlayLine", "TabInstLine", "TabRealmsLine", "TabSkinsLine", "TabNotesLine" };
+        for (int i = 0; i < 5; ++i)
+        {
+            const bool active = (i == tabIndex);
+            if (auto* lbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), kLblIds[i])))
+            {
+                lbl->FontName = active ? "Bold" : "SemiBold";
+                lbl->InlineStyle.TextColor = active ? UIColor{ 1.0f, 1.0f, 1.0f, 1.0f } : UIColor{ 0.702f, 0.718f, 0.741f, 1.0f };
+            }
+            if (UIElement* line = UIDataContext::FindByName(m_DocRoot.get(), kLineIds[i]))
+                line->InlineStyle.FillColor = active ? UIColor{ 0.0f, 0.659f, 0.329f, 1.0f } : UIColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+        }
+    }
+
+    void UIEditorWorkspace::SelectOmbrasCard(int cardIndex, bool animateMood)
+    {
+        if (!m_DocRoot || cardIndex < 0 || cardIndex >= 4) return;
+        m_ActiveOmbrasCard = cardIndex;
+
+        struct OmbrasPreset
+        {
+            const char* CardId;
+            const char* TitleId;
+            const char* DivId;
+            const char* NumId;
+            const char* ClassTitle;
+            const char* Lore;
+            UIColor BorderCol;
+            UIColor GlowCol;
+            UIColor TintTop;
+            UIColor TintBot;
+            UIColor BgImageTint;
+        };
+        static constexpr OmbrasPreset kCards[4] = {
+            { "Card1", "Card1Title", "Card1Div", "Card1Num",
+              "DESPAIR  -  ASHEN PALADIN",
+              "Oathbound guardian of the drowned cathedral  |  Vanguard",
+              { 0.604f, 0.706f, 0.831f, 1.0f }, { 0.478f, 0.651f, 0.839f, 0.38f },
+              { 0.035f, 0.059f, 0.090f, 0.30f }, { 0.027f, 0.043f, 0.063f, 0.68f }, { 0.94f, 0.98f, 1.00f, 1.0f } },
+            { "Card2", "Card2Title", "Card2Div", "Card2Num",
+              "FEAR  -  SHADOW RANGER",
+              "Silent stalker of the cindermist spires  |  Assassin",
+              { 0.882f, 0.643f, 0.420f, 1.0f }, { 0.859f, 0.549f, 0.282f, 0.36f },
+              { 0.118f, 0.055f, 0.024f, 0.36f }, { 0.059f, 0.027f, 0.016f, 0.72f }, { 1.00f, 0.88f, 0.76f, 1.0f } },
+            { "Card3", "Card3Title", "Card3Div", "Card3Num",
+              "REGRET  -  SOUL NECROMANCER",
+              "Keeper of spectral echoes beneath the veil  |  Arcanist",
+              { 0.424f, 0.816f, 0.761f, 1.0f }, { 0.294f, 0.741f, 0.678f, 0.36f },
+              { 0.020f, 0.094f, 0.090f, 0.36f }, { 0.012f, 0.047f, 0.051f, 0.72f }, { 0.80f, 1.00f, 0.96f, 1.0f } },
+            { "Card4", "Card4Title", "Card4Div", "Card4Num",
+              "GREED  -  BLOOD ORACLE",
+              "Sovereign of gilded relics and eclipse rites  |  Warlock",
+              { 0.839f, 0.463f, 0.545f, 1.0f }, { 0.788f, 0.322f, 0.435f, 0.38f },
+              { 0.118f, 0.027f, 0.055f, 0.38f }, { 0.055f, 0.016f, 0.031f, 0.74f }, { 1.00f, 0.82f, 0.87f, 1.0f } }
+        };
+
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool active = (i == cardIndex);
+            const auto& p = kCards[i];
+            if (UIElement* card = UIDataContext::FindByName(m_DocRoot.get(), p.CardId))
+            {
+                card->InlineStyle.BorderColor     = active ? p.BorderCol : UIColor{ 0.227f, 0.290f, 0.361f, 0.60f };
+                card->InlineStyle.BorderThickness = active ? 2.0f : 1.0f;
+                card->InlineStyle.ShadowColor     = active ? p.GlowCol : UIColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+                card->InlineStyle.ShadowBlur      = active ? 20.0f : 0.0f;
+                card->InlineStyle.ShadowOffset    = { 0.0f, 0.0f };
+                card->Opacity                     = active ? 1.0f : 0.76f;
+                card->RenderTransform.Translate.y = active ? -6.0f : 0.0f;
+            }
+            if (auto* t = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), p.TitleId)))
+                t->InlineStyle.TextColor = active ? UIColor{ 0.949f, 0.969f, 0.996f, 1.0f } : UIColor{ 0.714f, 0.761f, 0.824f, 1.0f };
+            if (UIElement* div = UIDataContext::FindByName(m_DocRoot.get(), p.DivId))
+                div->InlineStyle.FillColor = active ? UIColor{ p.BorderCol.r, p.BorderCol.g, p.BorderCol.b, 0.65f } : UIColor{ 0.392f, 0.471f, 0.557f, 0.27f };
+            if (auto* num = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), p.NumId)))
+                num->InlineStyle.TextColor = active ? p.BorderCol : UIColor{ 0.435f, 0.502f, 0.588f, 1.0f };
+        }
+
+        const auto& sel = kCards[cardIndex];
+        m_DataContext.Set("SelectedClass", sel.ClassTitle);
+        m_DataContext.Set("SelectedLore", sel.Lore);
+        ApplyDataContext();
+
+        if (UIElement* enterBtn = UIDataContext::FindByName(m_DocRoot.get(), "EnterBtn"))
+        {
+            enterBtn->InlineStyle.BorderColor = sel.BorderCol;
+            enterBtn->InlineStyle.ShadowColor = sel.GlowCol;
+            enterBtn->InlineStyle.ShadowOffset = { 0.0f, 0.0f };
+        }
+
+        m_OmbrasTintTargetTop = sel.TintTop;
+        m_OmbrasTintTargetBot = sel.TintBot;
+        m_OmbrasBgTintTarget  = sel.BgImageTint;
+        if (animateMood)
+        {
+            m_OmbrasMoodAnimating = true;
+        }
+        else
+        {
+            m_OmbrasTintCurTop = sel.TintTop;
+            m_OmbrasTintCurBot = sel.TintBot;
+            m_OmbrasBgTintCur  = sel.BgImageTint;
+            if (UIElement* tintBox = UIDataContext::FindByName(m_DocRoot.get(), "BackdropTint"))
+            {
+                tintBox->InlineStyle.FillColor = sel.TintTop;
+                tintBox->InlineStyle.FillColorBottom = sel.TintBot;
+                tintBox->InlineStyle.UseGradient = true;
+            }
+            if (auto* bgImg = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "CathedralBackdrop")))
+                bgImg->Tint = sel.BgImageTint;
+        }
+    }
+
+    void UIEditorWorkspace::SelectSettingsPage(int pageIndex)
+    {
+        if (!m_DocRoot || pageIndex < 0 || pageIndex >= 4) return;
+        m_ActiveSettingsPage = pageIndex;
+        static constexpr const char* kNavIds[4]  = { "NavVideo", "NavAudio", "NavControls", "NavInterface" };
+        static constexpr const char* kBarIds[4]  = { "NavVideoBar", "NavAudioBar", "NavControlsBar", "NavInterfaceBar" };
+        static constexpr const char* kIconIds[4] = { "NavVideoIcon", "NavAudioIcon", "NavControlsIcon", "NavInterfaceIcon" };
+        static constexpr const char* kLblIds[4]  = { "NavVideoLbl", "NavAudioLbl", "NavControlsLbl", "NavInterfaceLbl" };
+        static constexpr const char* kPageIds[4] = { "PageVideo", "PageAudio", "PageControls", "PageInterface" };
+
+        const UIColor accent{ 1.0f, 0.275f, 0.333f, 1.0f }; // #FF4655
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool active = (i == pageIndex);
+            if (UIElement* row = UIDataContext::FindByName(m_DocRoot.get(), kNavIds[i]))
+                row->InlineStyle.FillColor = active ? UIColor{ 0.098f, 0.118f, 0.153f, 1.0f } : UIColor{ 0.067f, 0.078f, 0.102f, 1.0f };
+            if (UIElement* bar = UIDataContext::FindByName(m_DocRoot.get(), kBarIds[i]))
+                bar->InlineStyle.FillColor = active ? accent : UIColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+            if (auto* ic = dynamic_cast<UIIcon*>(UIDataContext::FindByName(m_DocRoot.get(), kIconIds[i])))
+            {
+                ic->Color = active ? accent : UIColor{ 0.490f, 0.525f, 0.588f, 1.0f };
+                ic->UseCustomColor = true;
+            }
+            if (auto* lbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), kLblIds[i])))
+            {
+                lbl->FontName = active ? "Bold" : "SemiBold";
+                lbl->InlineStyle.TextColor = active ? UIColor{ 0.965f, 0.969f, 0.980f, 1.0f } : UIColor{ 0.604f, 0.639f, 0.702f, 1.0f };
+            }
+            if (UIElement* page = UIDataContext::FindByName(m_DocRoot.get(), kPageIds[i]))
+                page->Visibility = active ? UIVisibility::Visible : UIVisibility::Collapsed;
+        }
+    }
+
+    void UIEditorWorkspace::SelectSettingsPreset(int presetIndex)
+    {
+        if (!m_DocRoot || presetIndex < 0 || presetIndex >= 4) return;
+        m_ActiveSettingsPreset = presetIndex;
+        static constexpr const char* kBtnIds[4] = { "PresetLow", "PresetMed", "PresetHigh", "PresetUltra" };
+        struct PresetCfg
+        {
+            const char* Banner;
+            float QualityFrac;
+            const char* QualityText;
+            float VramFrac;
+            const char* VramText;
+            const char* PerfText;
+            bool Bloom;
+            bool Rt;
+        };
+        static constexpr PresetCfg kPresets[4] = {
+            { "PRESET  //  LOW",    0.65f, "65%  |  1664 x 936",   0.28f, "2.2 / 8.0 GB", "288 FPS  |  3.5 MS", false, false },
+            { "PRESET  //  MEDIUM", 0.80f, "80%  |  2048 x 1152",  0.40f, "3.2 / 8.0 GB", "210 FPS  |  4.7 MS", true,  false },
+            { "PRESET  //  HIGH",   0.92f, "92%  |  2355 x 1324",  0.50f, "4.0 / 8.0 GB", "168 FPS  |  5.9 MS", true,  false },
+            { "PRESET  //  ULTRA",  1.00f, "100%  |  2560 x 1440", 0.58f, "4.6 / 8.0 GB", "144 FPS  |  6.8 MS", true,  true  }
+        };
+
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool active = (i == presetIndex);
+            if (auto* btn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), kBtnIds[i])))
+            {
+                btn->FontName                = active ? "Bold" : "SemiBold";
+                btn->InlineStyle.FillColor   = active ? UIColor{ 0.965f, 0.969f, 0.980f, 1.0f } : UIColor{ 0.102f, 0.118f, 0.149f, 1.0f };
+                btn->HoverFillColor          = active ? UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }       : UIColor{ 0.145f, 0.169f, 0.212f, 1.0f };
+                btn->PressFillColor          = active ? UIColor{ 0.863f, 0.878f, 0.910f, 1.0f } : UIColor{ 0.078f, 0.090f, 0.118f, 1.0f };
+                btn->InlineStyle.BorderColor = active ? UIColor{ 0.965f, 0.969f, 0.980f, 1.0f } : UIColor{ 0.165f, 0.188f, 0.239f, 1.0f };
+                btn->InlineStyle.TextColor   = active ? UIColor{ 0.055f, 0.063f, 0.075f, 1.0f } : UIColor{ 0.596f, 0.635f, 0.702f, 1.0f };
+            }
+        }
+
+        const auto& cfg = kPresets[presetIndex];
+        if (auto* lbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "ActivePresetLabel")))
+            lbl->Text = cfg.Banner;
+        if (auto* qb = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "QualityBar")))
+        {
+            qb->SetFraction(cfg.QualityFrac);
+            qb->SetOverlayText(cfg.QualityText);
+        }
+        if (auto* vb = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(m_DocRoot.get(), "VramBar")))
+            vb->SetFraction(cfg.VramFrac);
+        if (auto* vt = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "VramText")))
+            vt->Text = cfg.VramText;
+        if (auto* pr = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "PerfReadout")))
+            pr->Text = cfg.PerfText;
+        if (auto* bl = dynamic_cast<UIToggleSwitch*>(UIDataContext::FindByName(m_DocRoot.get(), "BloomToggle")))
+            bl->SetChecked(cfg.Bloom, false);
+        if (auto* rt = dynamic_cast<UIToggleSwitch*>(UIDataContext::FindByName(m_DocRoot.get(), "RtToggle")))
+            rt->SetChecked(cfg.Rt, false);
+        m_DataContext.Set("Quality", std::to_string(cfg.QualityFrac));
+    }
+
+    void UIEditorWorkspace::BindTemplateInteractions()
+    {
+        if (!m_DocRoot) return;
+
+        auto bindClick = [](UIElement* el, std::function<void()> fn)
+        {
+            if (!el) return;
+            el->Interactive = true;
+            el->HitTestMode = UIHitTestMode::Self;
+            el->OnMouseDown = [](const UIPointerEvent& e) { return e.Button == UIMouseButton::Left; };
+            el->OnMouseUp = [el, action = std::move(fn)](const UIPointerEvent& e)
+            {
+                if (e.Button == UIMouseButton::Left && el->GetBounds().Contains(e.Position))
+                {
+                    action();
+                    return true;
+                }
+                return false;
+            };
+        };
+
+        // --- Template 0: Hytale HUD (9 interactive hotbar slots) ---
+        static constexpr const char* kSlotNames[9] = {
+            "Slot1", "Slot2", "Slot3", "Slot4", "Slot5", "Slot6", "Slot7", "Slot8", "Slot9"
+        };
+        for (int i = 0; i < 9; ++i)
+        {
+            if (UIElement* slot = UIDataContext::FindByName(m_DocRoot.get(), kSlotNames[i]))
+                bindClick(slot, [this, i]() { SelectHytaleSlot(i, true); });
+        }
+
+        // --- Template 1: Minecraft Launcher (Editions, Sub-tabs, Version cycle, Animated PLAY) ---
+        static constexpr const char* kMcNavs[5] = { "NavNews", "NavJava", "NavWindows", "NavDungeons", "NavLegends" };
+        for (int i = 0; i < 5; ++i)
+        {
+            if (UIElement* nav = UIDataContext::FindByName(m_DocRoot.get(), kMcNavs[i]))
+                bindClick(nav, [this, i]() { SelectMinecraftEdition(i); });
+        }
+        if (UIElement* mcSettings = UIDataContext::FindByName(m_DocRoot.get(), "NavSettings"))
+            bindClick(mcSettings, [this]() { ShowPreviewToast("Opened Launcher Settings", { 0.0f, 0.66f, 0.33f, 1.0f }); });
+
+        static constexpr const char* kMcTabs[5] = { "TabPlay", "TabInst", "TabRealms", "TabSkins", "TabNotes" };
+        for (int i = 0; i < 5; ++i)
+        {
+            if (UIElement* tab = UIDataContext::FindByName(m_DocRoot.get(), kMcTabs[i]))
+                bindClick(tab, [this, i]() { SelectMinecraftSubTab(i); });
+        }
+        if (UIElement* verSel = UIDataContext::FindByName(m_DocRoot.get(), "VersionSelector"))
+        {
+            bindClick(verSel, [this]()
+            {
+                m_ActiveMcVersion = (m_ActiveMcVersion + 1) % 3;
+                static constexpr const char* kVerNames[3] = { "Latest release", "Latest snapshot", "Fabric Loader" };
+                static constexpr const char* kVerNums[3]  = { "1.21.4", "25w08a", "1.21.4-fabric" };
+                m_DataContext.Set("VersionName", kVerNames[m_ActiveMcVersion]);
+                m_DataContext.Set("VersionNumber", kVerNums[m_ActiveMcVersion]);
+                ApplyDataContext();
+                ShowPreviewToast(std::string("Installation: ") + kVerNames[m_ActiveMcVersion] + " (" + kVerNums[m_ActiveMcVersion] + ")", { 0.0f, 0.66f, 0.33f, 1.0f });
+            });
+        }
+        if (auto* playBtn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "PlayBtn")))
+        {
+            playBtn->OnClick = [this]()
+            {
+                if (m_LaunchAnimActive) return;
+                m_LaunchAnimActive = true;
+                m_LaunchProgress = 0.02f;
+                ShowPreviewToast("Preparing Minecraft runtime...", { 0.0f, 0.66f, 0.33f, 1.0f });
+            };
+        }
+
+        // --- Template 2: Ombras Character Select (4 clickable cards + smooth mood crossfade + Enter CTA) ---
+        static constexpr const char* kOmbrasCards[4] = { "Card1", "Card2", "Card3", "Card4" };
+        for (int i = 0; i < 4; ++i)
+        {
+            if (UIElement* card = UIDataContext::FindByName(m_DocRoot.get(), kOmbrasCards[i]))
+                bindClick(card, [this, i]() { SelectOmbrasCard(i, true); });
+        }
+        if (auto* enterBtn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "EnterBtn")))
+        {
+            enterBtn->OnClick = [this]()
+            {
+                const std::string cls = m_DataContext.Get("SelectedClass");
+                ShowPreviewToast("Entering Sanctum as " + (cls.empty() ? std::string("DESPAIR") : cls), { 0.604f, 0.706f, 0.831f, 1.0f });
+            };
+        }
+
+        // --- Template 3: AAA Settings (Live Category Page Switching + Quality Presets + Apply / Reset) ---
+        static constexpr const char* kSetNavs[4] = { "NavVideo", "NavAudio", "NavControls", "NavInterface" };
+        for (int i = 0; i < 4; ++i)
+        {
+            if (UIElement* nav = UIDataContext::FindByName(m_DocRoot.get(), kSetNavs[i]))
+                bindClick(nav, [this, i]() { SelectSettingsPage(i); });
+        }
+        static constexpr const char* kPresetBtns[4] = { "PresetLow", "PresetMed", "PresetHigh", "PresetUltra" };
+        for (int i = 0; i < 4; ++i)
+        {
+            if (auto* btn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), kPresetBtns[i])))
+            {
+                btn->OnClick = [this, i]()
+                {
+                    SelectSettingsPreset(i);
+                    static constexpr const char* kNames[4] = { "LOW", "MEDIUM", "HIGH", "ULTRA" };
+                    ShowPreviewToast(std::string("Graphics preset set to ") + kNames[i], { 1.0f, 0.275f, 0.333f, 1.0f });
+                };
+            }
+        }
+        if (auto* applyBtn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "ApplyBtn")))
+        {
+            applyBtn->OnClick = [this]()
+            {
+                ShowPreviewToast("Configuration saved & applied.", { 1.0f, 0.275f, 0.333f, 1.0f });
+            };
+        }
+        if (auto* resetBtn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "ResetBtn")))
+        {
+            resetBtn->OnClick = [this]()
+            {
+                SelectSettingsPreset(3);
+                if (auto* fov = dynamic_cast<UISlider*>(UIDataContext::FindByName(m_DocRoot.get(), "FovSlider"))) fov->Value = 103.0f;
+                if (auto* shp = dynamic_cast<UISlider*>(UIDataContext::FindByName(m_DocRoot.get(), "SharpSlider"))) shp->Value = 0.65f;
+                if (auto* rf  = dynamic_cast<UIToggleSwitch*>(UIDataContext::FindByName(m_DocRoot.get(), "ReflexToggle"))) rf->SetChecked(true, false);
+                ShowPreviewToast("Restored factory defaults.", { 0.65f, 0.70f, 0.78f, 1.0f });
+            };
+        }
     }
 
     void UIEditorWorkspace::LoadTemplate(int templateIndex)
@@ -2451,6 +3404,8 @@ namespace NoxUI::Editor
             templateIndex = 0;
         if (m_TemplateDrop && m_TemplateDrop->GetSelectedIndex() != templateIndex)
             m_TemplateDrop->SetSelectedIndex(templateIndex, false);
+        if (m_FullscreenTemplateDrop && m_FullscreenTemplateDrop->GetSelectedIndex() != templateIndex)
+            m_FullscreenTemplateDrop->SetSelectedIndex(templateIndex, false);
         m_HasWatchedFile = false;
         m_UndoStack.clear();
         m_RedoStack.clear();
@@ -2545,6 +3500,21 @@ namespace NoxUI::Editor
     {
         const UIKey key = static_cast<UIKey>(e.KeyCode);
         const bool ctrl = (e.Modifiers & UIMod::Ctrl) != 0;
+        if (key == UIKey::F5) { SetFullscreenPreview(!m_FullscreenPreview); return true; }
+        if (key == UIKey::Escape)
+        {
+            if (m_FullscreenPreview) { SetFullscreenPreview(false); return true; }
+            if (m_ViewMode == EditorViewMode::Play) { SetViewMode(EditorViewMode::Design); return true; }
+        }
+        if (m_FullscreenPreview || m_ViewMode == EditorViewMode::Play)
+        {
+            if (key >= UIKey::D1 && key <= UIKey::D9 && m_CurrentTemplate == 0)
+            {
+                SelectHytaleSlot(static_cast<int>(key) - static_cast<int>(UIKey::D1), true);
+                return true;
+            }
+            return UIElement::OnKeyDown(e);
+        }
         if (ctrl && key == UIKey::Z) { Undo(); return true; }
         if (ctrl && key == UIKey::Y) { Redo(); return true; }
         if (ctrl && key == UIKey::D) { DuplicateSelected(); return true; }
@@ -3322,7 +4292,8 @@ namespace NoxUI::Editor
     void UIEditorWorkspace::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(static_cast<uint8_t>(m_ViewMode), m_LightTheme, m_ArtboardSize.x, m_ArtboardSize.y, m_StageZoom,
-          m_Storyboard.Playing, m_Storyboard.CurrentTime);
+        h(static_cast<uint8_t>(m_ViewMode), m_FullscreenPreview, m_LightTheme, m_ArtboardSize.x, m_ArtboardSize.y,
+          m_StageZoom, m_Storyboard.Playing, m_Storyboard.CurrentTime, m_LaunchAnimActive, m_LaunchProgress,
+          m_OmbrasMoodAnimating, m_VitalsAnimating, m_PreviewToastTimer);
     }
 }

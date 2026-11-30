@@ -1007,6 +1007,76 @@ namespace
             const std::string saved = UIMarkup::SaveXmlString(*parsed);
             CHECK(saved.find("{Binding Greeting}") != std::string::npos);
         }
+
+        // 11. Custom ToggleSwitch, Slider, HoverScale/HoverBg XML round-trip
+        {
+            const char* nui = R"(<VStack Interactive="true" HoverBg="#202530" HoverScale="1.05">
+                <ToggleSwitch Name="ArchToggle" Checked="true" OnColor="#FF4655" OffColor="#1E232E" KnobColor="#FFFFFF" TrackRadius="2" ShowStateText="true" />
+                <Slider Name="BladeSlider" Value="0.6" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" TrackColor="#1E232E" ThumbColor="#FFFFFF" />
+            </VStack>)";
+            std::string err;
+            Ref<UIElement> parsed = UIMarkup::LoadXmlString(nui, &err);
+            CHECK(parsed != nullptr && err.empty());
+            CHECK(parsed->Interactive && std::abs(parsed->HoverScale - 1.05f) < 0.001f);
+            auto* sw = dynamic_cast<UIToggleSwitch*>(UIDataContext::FindByName(parsed.get(), "ArchToggle"));
+            auto* sl = dynamic_cast<UISlider*>(UIDataContext::FindByName(parsed.get(), "BladeSlider"));
+            CHECK(sw != nullptr && sw->ShowStateText && std::abs(sw->TrackRadius - 2.0f) < 0.01f);
+            CHECK(sl != nullptr && std::abs(sl->TrackHeight - 6.0f) < 0.01f && std::abs(sl->ThumbSize.x - 6.0f) < 0.01f && std::abs(sl->ThumbSize.y - 18.0f) < 0.01f);
+            const std::string saved = UIMarkup::SaveXmlString(*parsed);
+            Ref<UIElement> rt = UIMarkup::LoadXmlString(saved, &err);
+            CHECK(rt != nullptr && err.empty());
+        }
+
+        // 12. Fullscreen Live Preview + Live Interactivity across Ombras, AAA Settings, Minecraft & Hytale!
+        {
+            // Ombras Select in Fullscreen Preview: click Card2 -> switches selection & background mood live
+            ws->LoadTemplate(2);
+            ws->SetFullscreenPreview(true);
+            CHECK(ws->IsFullscreenPreview());
+            CHECK(ws->IsAnimating()); // Intro storyboard auto-plays on entering Fullscreen!
+            // Settle intro animation
+            ws->GetStoryboard().Pause();
+            ws->EvaluateStoryboardAt(1.0f);
+            pump();
+            CHECK(ws->GetDocumentRoot()->GetBounds().Width() > 1400.0f);
+            CHECK(ws->GetDocumentRoot()->GetBounds().Height() > 800.0f);
+            UIElement* card2 = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Card2");
+            CHECK(card2 != nullptr);
+            clickAt(card2->GetBounds().Center());
+            auto* clsLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "SelectedClass"));
+            CHECK(clsLbl != nullptr && clsLbl->Text.find("FEAR") != std::string::npos);
+
+            // AAA Settings in Fullscreen: click NavAudio -> switches visible settings page; click PresetLow -> updates QualityBar
+            ws->LoadTemplate(3);
+            pump();
+            UIElement* navAudio = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "NavAudio");
+            UIElement* pageVideo = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "PageVideo");
+            UIElement* pageAudio = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "PageAudio");
+            CHECK(navAudio != nullptr && pageVideo != nullptr && pageAudio != nullptr);
+            CHECK(pageVideo->Visibility == UIVisibility::Visible && pageAudio->Visibility == UIVisibility::Collapsed);
+            clickAt(navAudio->GetBounds().Center());
+            CHECK(pageVideo->Visibility == UIVisibility::Collapsed && pageAudio->Visibility == UIVisibility::Visible);
+            UIElement* presetLow = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "PresetLow");
+            auto* qualBar = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "QualityBar"));
+            CHECK(presetLow != nullptr && qualBar != nullptr);
+            clickAt(presetLow->GetBounds().Center());
+            CHECK(std::abs(qualBar->GetFraction() - 0.65f) < 0.02f);
+
+            // Minecraft Launcher in Fullscreen: click NavDungeons -> switches HeroArt live
+            ws->LoadTemplate(1);
+            pump();
+            UIElement* navDungeons = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "NavDungeons");
+            auto* heroImg = dynamic_cast<UIImage*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "HeroArt"));
+            CHECK(navDungeons != nullptr && heroImg != nullptr);
+            clickAt(navDungeons->GetBounds().Center());
+            CHECK(heroImg->GetSource().find("fantasy_backdrop") != std::string::npos);
+
+            // Exit Fullscreen Preview -> restores editor chrome cleanly!
+            ws->SetFullscreenPreview(false);
+            pump();
+            CHECK(!ws->IsFullscreenPreview());
+            CHECK(ws->GetDockSpace()->GetBounds().Width() > 1000.0f);
+        }
         CHECK(ctx.GetVerifyFailureCount() == 0);
     }
 #endif

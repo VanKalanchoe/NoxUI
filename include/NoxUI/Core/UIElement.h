@@ -86,7 +86,10 @@ namespace NoxUI
 
         // Hit-testing (reverse paint order)
         virtual UIElement* HitTest(const UIVec2& pos);
-        virtual UICursorShape GetCursorShape(const UIVec2& /*pos*/) const { return UICursorShape::Default; }
+        virtual UICursorShape GetCursorShape(const UIVec2& /*pos*/) const
+        {
+            return (Interactive || OnMouseDown || OnMouseUp) ? UICursorShape::Hand : UICursorShape::Default;
+        }
 
         // State helpers (managed by UIContext)
         UIState GetState() const { return m_State; }
@@ -102,6 +105,12 @@ namespace NoxUI
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
         std::vector<std::pair<std::string, std::string>> PropertyBindings; // XML {Binding Key} pairs: (PropertyName, DataKey)
+        // Optional interactive state overrides (work cleanly alongside InlineStyle custom colors!)
+        std::optional<UIColor> HoverFillColor;
+        std::optional<UIColor> HoverBorderColor;
+        std::optional<UIColor> PressFillColor;
+        float HoverScale = 1.0f;
+        bool Interactive = false;
         std::string Tooltip;
 
         bool Visible = true;

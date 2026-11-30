@@ -23,6 +23,13 @@ namespace NoxUI
         std::string Format = "{:.2f}";
         UIColor AccentColor{ 0.259f, 0.529f, 0.961f, 1.0f };
         bool UseCustomAccent = false;
+        UIColor TrackColor{ 0.12f, 0.13f, 0.16f, 1.0f };
+        bool UseCustomTrack = false;
+        UIColor ThumbColor{ 0.96f, 0.97f, 1.0f, 1.0f };
+        bool UseCustomThumb = false;
+        float TrackHeight = 0.0f;    // <= 0: default auto track height
+        UIVec2 ThumbSize{ 0.0f, 0.0f }; // <= 0: default round thumb; e.g. (6, 18) for sharp tactical blade thumb
+        float ThumbRadius = -1.0f;   // < 0: round; >= 0: custom thumb corner radius
         std::function<void(float)> OnChanged;
 
         bool OnPointerDown(const UIPointerEvent& e) override;

@@ -255,7 +255,8 @@ namespace NoxUI
 
     void UIElement::HashState(UIStateHasher& h) const
     {
-        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
+        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
+          Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
           VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
           GridColumnSpan, Dock, AcceptedDropType);
@@ -486,11 +487,21 @@ namespace NoxUI
 
         OnUpdate(dt);
 
+        if (HoverScale != 1.0f)
+        {
+            const float targetScale = HasState(m_State, UIState::Hovered) ? HoverScale : 1.0f;
+            const float alpha = 1.0f - std::exp(-dt * 18.0f);
+            RenderTransform.Scale.x += (targetScale - RenderTransform.Scale.x) * alpha;
+            RenderTransform.Scale.y += (targetScale - RenderTransform.Scale.y) * alpha;
+            if (std::abs(targetScale - RenderTransform.Scale.x) < 1e-3f)
+                RenderTransform.Scale = { targetScale, targetScale };
+        }
+
         uint64_t extrasHash = 0;
-        if (!StyleClasses.empty() || !InlineStyle.Empty())
+        if (!StyleClasses.empty() || !InlineStyle.Empty() || HoverFillColor || HoverBorderColor || PressFillColor)
         {
             UIStateHasher eh;
-            eh(StyleClasses, InlineStyle);
+            eh(StyleClasses, InlineStyle, HoverFillColor, HoverBorderColor, PressFillColor);
             extrasHash = eh.Value();
         }
 
@@ -571,17 +582,52 @@ namespace NoxUI
             m_ResolvedClass = StyleClass;
         if (m_ResolvedVariant != StyleVariant)
             m_ResolvedVariant = StyleVariant;
-        if (!StyleClasses.empty() || !InlineStyle.Empty())
+        if (!StyleClasses.empty() || !InlineStyle.Empty() || HoverFillColor || HoverBorderColor || PressFillColor)
         {
             UIStateHasher eh;
-            eh(StyleClasses, InlineStyle);
+            eh(StyleClasses, InlineStyle, HoverFillColor, HoverBorderColor, PressFillColor);
             m_ResolvedExtrasHash = eh.Value();
         }
         else
         {
             m_ResolvedExtrasHash = 0;
         }
-        return theme.Resolve(StyleClass, StyleVariant, StyleClasses, m_State, InlineStyle.Empty() ? nullptr : &InlineStyle);
+        UIStyleBox resolved = theme.Resolve(StyleClass, StyleVariant, StyleClasses, m_State, InlineStyle.Empty() ? nullptr : &InlineStyle);
+        const bool pressed = HasState(m_State, UIState::Pressed);
+        const bool hovered = HasState(m_State, UIState::Hovered);
+        if (pressed)
+        {
+            if (PressFillColor)
+            {
+                resolved.FillColor = *PressFillColor;
+                resolved.FillColorBottom = *PressFillColor;
+            }
+            else if (StyleClass == "Button" && InlineStyle.FillColor)
+            {
+                resolved.FillColor = { resolved.FillColor.r * 0.86f, resolved.FillColor.g * 0.86f, resolved.FillColor.b * 0.86f, resolved.FillColor.a };
+                resolved.FillColorBottom = { resolved.FillColorBottom.r * 0.86f, resolved.FillColorBottom.g * 0.86f, resolved.FillColorBottom.b * 0.86f, resolved.FillColorBottom.a };
+            }
+        }
+        else if (hovered)
+        {
+            if (HoverFillColor)
+            {
+                resolved.FillColor = *HoverFillColor;
+                if (!InlineStyle.UseGradient.value_or(false))
+                    resolved.FillColorBottom = *HoverFillColor;
+            }
+            else if (StyleClass == "Button" && InlineStyle.FillColor)
+            {
+                auto lift = [](const UIColor& c) -> UIColor {
+                    return { std::min(1.0f, c.r + 0.08f), std::min(1.0f, c.g + 0.08f), std::min(1.0f, c.b + 0.08f), c.a };
+                };
+                resolved.FillColor = lift(resolved.FillColor);
+                resolved.FillColorBottom = lift(resolved.FillColorBottom);
+            }
+            if (HoverBorderColor)
+                resolved.BorderColor = *HoverBorderColor;
+        }
+        return resolved;
     }
 
     void UIElement::PaintRecursive(UIDrawList& drawList, const UITheme& theme)

@@ -60,7 +60,9 @@ namespace NoxUI::Editor
         WidgetToggle,
         WidgetCheck,
         WidgetProgress,
-        WidgetBadge
+        WidgetBadge,
+        Fullscreen,
+        ExitFullscreen
     };
 
     inline EditorIcon IconForTag(std::string_view tag)
@@ -350,6 +352,28 @@ namespace NoxUI::Editor
         case EditorIcon::WidgetBadge:
             dl.AddRoundedRect({ c.x - r * 0.80f, c.y - r * 0.44f }, { c.x + r * 0.80f, c.y + r * 0.44f }, soft, glm::vec4(r * 0.44f), lw, col);
             IconCircle(dl, { c.x - r * 0.34f, c.y }, r * 0.14f, col);
+            break;
+        case EditorIcon::Fullscreen:
+            // Four crisp outward corner brackets
+            IconLine(dl, { c.x - r * 0.74f, c.y - r * 0.30f }, { c.x - r * 0.74f, c.y - r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x - r * 0.74f, c.y - r * 0.74f }, { c.x - r * 0.30f, c.y - r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.30f, c.y - r * 0.74f }, { c.x + r * 0.74f, c.y - r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.74f, c.y - r * 0.74f }, { c.x + r * 0.74f, c.y - r * 0.30f }, col, lw * 1.05f);
+            IconLine(dl, { c.x - r * 0.74f, c.y + r * 0.30f }, { c.x - r * 0.74f, c.y + r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x - r * 0.74f, c.y + r * 0.74f }, { c.x - r * 0.30f, c.y + r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.30f, c.y + r * 0.74f }, { c.x + r * 0.74f, c.y + r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.74f, c.y + r * 0.74f }, { c.x + r * 0.74f, c.y + r * 0.30f }, col, lw * 1.05f);
+            break;
+        case EditorIcon::ExitFullscreen:
+            // Four crisp inward corner brackets
+            IconLine(dl, { c.x - r * 0.74f, c.y - r * 0.28f }, { c.x - r * 0.28f, c.y - r * 0.28f }, col, lw * 1.05f);
+            IconLine(dl, { c.x - r * 0.28f, c.y - r * 0.28f }, { c.x - r * 0.28f, c.y - r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.28f, c.y - r * 0.74f }, { c.x + r * 0.28f, c.y - r * 0.28f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.28f, c.y - r * 0.28f }, { c.x + r * 0.74f, c.y - r * 0.28f }, col, lw * 1.05f);
+            IconLine(dl, { c.x - r * 0.74f, c.y + r * 0.28f }, { c.x - r * 0.28f, c.y + r * 0.28f }, col, lw * 1.05f);
+            IconLine(dl, { c.x - r * 0.28f, c.y + r * 0.28f }, { c.x - r * 0.28f, c.y + r * 0.74f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.28f, c.y + r * 0.74f }, { c.x + r * 0.28f, c.y + r * 0.28f }, col, lw * 1.05f);
+            IconLine(dl, { c.x + r * 0.28f, c.y + r * 0.28f }, { c.x + r * 0.74f, c.y + r * 0.28f }, col, lw * 1.05f);
             break;
         }
     }

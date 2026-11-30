@@ -727,6 +727,45 @@ namespace NoxUI
                   e.InlineStyle.CornerRadius = r;
                   return true;
               } },
+            { "HoverBg", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.HoverFillColor ? FormatHexColor(*e.HoverFillColor) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  if (Trim(v).empty()) { e.HoverFillColor.reset(); return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  e.HoverFillColor = c;
+                  return true;
+              } },
+            { "HoverBorderColor", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.HoverBorderColor ? FormatHexColor(*e.HoverBorderColor) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  if (Trim(v).empty()) { e.HoverBorderColor.reset(); return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  e.HoverBorderColor = c;
+                  return true;
+              } },
+            { "PressBg", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.PressFillColor ? FormatHexColor(*e.PressFillColor) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  if (Trim(v).empty()) { e.PressFillColor.reset(); return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  e.PressFillColor = c;
+                  return true;
+              } },
+            { "HoverScale", "Transform", UIPropKind::Float,
+              [](const UIElement& e) { return e.HoverScale != 1.0f ? FormatFloat(e.HoverScale) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.HoverScale); } },
+            { "Interactive", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return e.Interactive ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) {
+                  bool b = false;
+                  if (!ParseBool(v, b)) return false;
+                  e.Interactive = b;
+                  if (b) e.HitTestMode = UIHitTestMode::Self;
+                  return true;
+              } },
             { "TranslateX", "Transform", UIPropKind::Float,
               [](const UIElement& e) { return e.RenderTransform.Translate.x != 0.0f ? FormatFloat(e.RenderTransform.Translate.x) : std::string(); },
               [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Translate.x); } },
@@ -859,7 +898,44 @@ namespace NoxUI
                   ts.OnColor = c;
                   ts.UseCustomOnColor = true;
                   return true;
-              } }
+              } },
+            { "OffColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& ts = static_cast<const UIToggleSwitch&>(e);
+                  return ts.UseCustomOffColor ? FormatHexColor(ts.OffColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& ts = static_cast<UIToggleSwitch&>(e);
+                  if (Trim(v).empty()) { ts.UseCustomOffColor = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  ts.OffColor = c;
+                  ts.UseCustomOffColor = true;
+                  return true;
+              } },
+            { "KnobColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& ts = static_cast<const UIToggleSwitch&>(e);
+                  return ts.UseCustomKnobColor ? FormatHexColor(ts.KnobColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& ts = static_cast<UIToggleSwitch&>(e);
+                  if (Trim(v).empty()) { ts.UseCustomKnobColor = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  ts.KnobColor = c;
+                  ts.UseCustomKnobColor = true;
+                  return true;
+              } },
+            { "TrackRadius", "Style", UIPropKind::Float,
+              [](const UIElement& e) {
+                  const float r = static_cast<const UIToggleSwitch&>(e).TrackRadius;
+                  return r >= 0.0f ? FormatFloat(r) : std::string();
+              },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIToggleSwitch&>(e).TrackRadius); } },
+            { "ShowStateText", "Content", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIToggleSwitch&>(e).ShowStateText ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIToggleSwitch&>(e).ShowStateText); } }
         });
 
         Register<UISlider>("Slider", "Element", {
@@ -891,7 +967,53 @@ namespace NoxUI
                   s.AccentColor = c;
                   s.UseCustomAccent = true;
                   return true;
-              } }
+              } },
+            { "TrackColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& s = static_cast<const UISlider&>(e);
+                  return s.UseCustomTrack ? FormatHexColor(s.TrackColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& s = static_cast<UISlider&>(e);
+                  if (Trim(v).empty()) { s.UseCustomTrack = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  s.TrackColor = c;
+                  s.UseCustomTrack = true;
+                  return true;
+              } },
+            { "ThumbColor", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& s = static_cast<const UISlider&>(e);
+                  return s.UseCustomThumb ? FormatHexColor(s.ThumbColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& s = static_cast<UISlider&>(e);
+                  if (Trim(v).empty()) { s.UseCustomThumb = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  s.ThumbColor = c;
+                  s.UseCustomThumb = true;
+                  return true;
+              } },
+            { "TrackHeight", "Style", UIPropKind::Float,
+              [](const UIElement& e) {
+                  const float h = static_cast<const UISlider&>(e).TrackHeight;
+                  return h > 0.0f ? FormatFloat(h) : std::string();
+              },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).TrackHeight); } },
+            { "ThumbSize", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const UIVec2& sz = static_cast<const UISlider&>(e).ThumbSize;
+                  return (sz.x > 0.0f || sz.y > 0.0f) ? FormatVec2(sz) : std::string();
+              },
+              [](UIElement& e, std::string_view v) { return ParseVec2(v, static_cast<UISlider&>(e).ThumbSize); } },
+            { "ThumbRadius", "Style", UIPropKind::Float,
+              [](const UIElement& e) {
+                  const float r = static_cast<const UISlider&>(e).ThumbRadius;
+                  return r >= 0.0f ? FormatFloat(r) : std::string();
+              },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UISlider&>(e).ThumbRadius); } }
         });
 
         Register<UIDragScalar>("DragScalar", "Element", {

@@ -85,6 +85,8 @@ namespace
         bool screenshotTaken = false;
         bool startLight = false;
         bool startCode = false;
+        bool startFullscreen = false;
+        bool osFullscreen = false;
         int startTemplate = -1;
 
         SDL_Window* window = nullptr;
@@ -200,6 +202,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->startLight = true;
         else if (std::strcmp(argv[i], "--code") == 0)
             app->startCode = true;
+        else if (std::strcmp(argv[i], "--fullscreen") == 0)
+            app->startFullscreen = true;
         else if (std::strcmp(argv[i], "--template") == 0 && i + 1 < argc)
             app->startTemplate = std::atoi(argv[++i]);
         else if (argv[i][0] != '-')
@@ -324,6 +328,15 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->workspace->LoadTemplate(app->startTemplate);
         if (app->startCode)
             app->workspace->SetViewMode(NoxUI::Editor::EditorViewMode::Code);
+        if (app->startFullscreen)
+        {
+            app->workspace->SetFullscreenPreview(true);
+            if (app->maxFrames >= 0)
+            {
+                app->workspace->GetStoryboard().Pause();
+                app->workspace->EvaluateStoryboardAt(1.0f);
+            }
+        }
 
         app->uiContext.SetRoot(app->workspace);
         const auto now = std::chrono::steady_clock::now();
@@ -351,6 +364,28 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event)
         return SDL_APP_SUCCESS;
 
     app->lastActivity = std::chrono::steady_clock::now();
+
+    // Global studio shortcuts (always active regardless of widget focus)
+    if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat && app->workspace)
+    {
+        if (event->key.scancode == SDL_SCANCODE_F5)
+        {
+            app->workspace->SetFullscreenPreview(!app->workspace->IsFullscreenPreview());
+            return SDL_APP_CONTINUE;
+        }
+        if (event->key.scancode == SDL_SCANCODE_F11)
+        {
+            app->osFullscreen = !app->osFullscreen;
+            SDL_SetWindowFullscreen(app->window, app->osFullscreen);
+            return SDL_APP_CONTINUE;
+        }
+        if (event->key.scancode == SDL_SCANCODE_ESCAPE && app->workspace->IsFullscreenPreview())
+        {
+            app->workspace->SetFullscreenPreview(false);
+            return SDL_APP_CONTINUE;
+        }
+    }
+
     NoxUI_ImplSDL3_ProcessEvent(event, app->uiContext);
     if ((event->type == SDL_EVENT_WINDOW_RESIZED || event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
          event->type == SDL_EVENT_WINDOW_RESTORED) &&

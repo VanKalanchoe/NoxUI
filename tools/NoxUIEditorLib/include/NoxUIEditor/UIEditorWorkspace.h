@@ -44,9 +44,18 @@ namespace NoxUI::Editor
         void SetViewMode(EditorViewMode mode);
         EditorViewMode GetViewMode() const { return m_ViewMode; }
 
+        // Fullscreen Live Preview (F5 to toggle, Esc to exit) hides all editor chrome and stretches the live document edge-to-edge.
+        void SetFullscreenPreview(bool enabled);
+        bool IsFullscreenPreview() const { return m_FullscreenPreview; }
+        void ReplayIntroAnimation();
+
         void SetLightTheme(bool light);
         bool IsLightTheme() const { return m_LightTheme; }
-        bool IsAnimating() const { return m_Storyboard.Playing; }
+        bool IsAnimating() const
+        {
+            return m_Storyboard.Playing || m_LaunchAnimActive || m_OmbrasMoodAnimating ||
+                   m_VitalsAnimating || m_PreviewToastTimer > 0.0f;
+        }
 
         UIStoryboard& GetStoryboard() { return m_Storyboard; }
         UIDataContext& GetDataContext() { return m_DataContext; }
@@ -87,6 +96,14 @@ namespace NoxUI::Editor
         void ApplyDataSet(int presetIndex);
         void AttachDocument(const Ref<UIElement>& doc);
         void InitTemplateSampleDataAndAnim(int templateIndex);
+        void BindTemplateInteractions();
+        void SelectHytaleSlot(int slotIndex, bool triggerAction);
+        void SelectMinecraftEdition(int editionIndex);
+        void SelectMinecraftSubTab(int tabIndex);
+        void SelectOmbrasCard(int cardIndex, bool animateMood);
+        void SelectSettingsPage(int pageIndex);
+        void SelectSettingsPreset(int presetIndex);
+        void ShowPreviewToast(const std::string& msg, const UIColor& accent = { 0.216f, 0.580f, 1.0f, 1.0f });
         void PushUndoSnapshot();
         void RebuildHierarchy();
         void RebuildInspector();
@@ -112,10 +129,39 @@ namespace NoxUI::Editor
         int m_CurrentTemplate = 0;
 
         EditorViewMode m_ViewMode = EditorViewMode::Design;
+        EditorViewMode m_PreFullscreenViewMode = EditorViewMode::Design;
+        bool m_FullscreenPreview = false;
         bool m_LightTheme = false;
         UIVec2 m_ArtboardSize{ 748.0f, 492.0f };
         UIVec2 m_StagePan{ 0.0f, 0.0f };
         float m_StageZoom = 1.0f;
+
+        // Live template interaction & smooth transition state
+        bool m_LaunchAnimActive = false;
+        float m_LaunchProgress = 0.0f;
+        float m_PreviewToastTimer = 0.0f;
+        int m_ActiveHotbarSlot = 0;
+        int m_ActiveOmbrasCard = 0;
+        int m_ActiveMcEdition = 1;
+        int m_ActiveMcSubTab = 0;
+        int m_ActiveMcVersion = 0;
+        int m_ActiveSettingsPage = 0;
+        int m_ActiveSettingsPreset = 3;
+
+        // Smooth Ombras atmospheric mood crossfade
+        bool m_OmbrasMoodAnimating = false;
+        UIColor m_OmbrasTintCurTop{ 0.035f, 0.059f, 0.090f, 0.28f };
+        UIColor m_OmbrasTintTargetTop{ 0.035f, 0.059f, 0.090f, 0.28f };
+        UIColor m_OmbrasTintCurBot{ 0.027f, 0.043f, 0.063f, 0.66f };
+        UIColor m_OmbrasTintTargetBot{ 0.027f, 0.043f, 0.063f, 0.66f };
+        UIColor m_OmbrasBgTintCur{ 1.0f, 1.0f, 1.0f, 1.0f };
+        UIColor m_OmbrasBgTintTarget{ 1.0f, 1.0f, 1.0f, 1.0f };
+
+        // Smooth Hytale vitals animation
+        bool m_VitalsAnimating = false;
+        float m_HpCur = 0.86f, m_HpTarget = 0.86f;
+        float m_StamCur = 0.78f, m_StamTarget = 0.78f;
+        float m_ManaCur = 0.66f, m_ManaTarget = 0.66f;
 
         UIStoryboard m_Storyboard;
         UIAnimProp m_SelectedAnimProp = UIAnimProp::Opacity;
@@ -125,7 +171,14 @@ namespace NoxUI::Editor
         std::vector<std::string> m_UndoStack;
         std::vector<std::string> m_RedoStack;
 
-        // DockSpace + Panels
+        // DockSpace + Panels + Fullscreen Live Preview Overlay
+        Ref<UIDockPanel> m_RootDock;
+        Ref<UIDockPanel> m_FullscreenOverlay;
+        Ref<UIOverlayBox> m_FullscreenHost;
+        Ref<UIDropdown> m_FullscreenTemplateDrop;
+        Ref<UIElement> m_PreviewToastBox;
+        Ref<UIElement> m_PreviewToastAccent;
+        Ref<UILabel> m_PreviewToastLabel;
         Ref<UIStackBox> m_ActivityRail;
         Ref<UIDockSpace> m_DockSpace;
         Ref<UIElement> m_ViewportPanel;
@@ -141,6 +194,7 @@ namespace NoxUI::Editor
         Ref<UIDropdown> m_TemplateDrop;
         Ref<UITextInput> m_PathInput;
         Ref<UIButton> m_PlayBtn;
+        Ref<UIButton> m_FullscreenBtn;
         Ref<UILabel> m_ZoomLabel;
         Ref<StudioIconButton> m_ThemeBtn;
 
