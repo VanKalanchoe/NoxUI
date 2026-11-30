@@ -92,6 +92,8 @@ namespace
         SDL_Window* window = nullptr;
         int width = 1472;
         int height = 860;
+        int screenshotWidth = 0;
+        int screenshotHeight = 0;
         bool needsResize = false;
 
         nri::Device device;
@@ -198,6 +200,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->maxFrames = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc)
             app->screenshotPath = argv[++i];
+        else if (std::strcmp(argv[i], "--screenshot-size") == 0 && i + 2 < argc)
+        {
+            app->screenshotWidth = std::atoi(argv[++i]);
+            app->screenshotHeight = std::atoi(argv[++i]);
+        }
         else if (std::strcmp(argv[i], "--light") == 0)
             app->startLight = true;
         else if (std::strcmp(argv[i], "--code") == 0)
@@ -499,7 +506,20 @@ SDL_AppResult SDL_AppIterate(void* appstate)
         if (!app->screenshotPath.empty() && !app->screenshotTaken && app->frameNumber >= 3)
         {
             app->screenshotTaken = true;
-            CaptureScreenshot(*app, drawData, extent);
+            if (app->screenshotWidth > 0 && app->screenshotHeight > 0)
+            {
+                const nri::Extent2D offExt{ static_cast<uint32_t>(app->screenshotWidth), static_cast<uint32_t>(app->screenshotHeight) };
+                NoxUI::UIDrawList offDl;
+                app->uiContext.UpdateAndRender(offDl, { static_cast<float>(offExt.width), static_cast<float>(offExt.height) }, 1.0f / 60.0f);
+                // Second frame so any layout-dependent readouts (like active UI Scale badge) settle cleanly at target resolution!
+                app->uiContext.UpdateAndRender(offDl, { static_cast<float>(offExt.width), static_cast<float>(offExt.height) }, 1.0f / 60.0f);
+                const NoxUI_NoxRHIDrawData offDraw = NoxUI_ImplNoxRHI_PrepareDrawData(offDl, frameSlot);
+                CaptureScreenshot(*app, offDraw, offExt);
+            }
+            else
+            {
+                CaptureScreenshot(*app, drawData, extent);
+            }
         }
     }
     catch (const std::exception& e)

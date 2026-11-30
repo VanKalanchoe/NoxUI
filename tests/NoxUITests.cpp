@@ -1027,55 +1027,149 @@ namespace
             CHECK(rt != nullptr && err.empty());
         }
 
-        // 12. Fullscreen Live Preview + Live Interactivity across Ombras, AAA Settings, Minecraft & Hytale!
+        // 12. Zoomed / Panned Play Mode Hit-Testing on Ombras Select (regret vs greed MUST never mismatch!)
         {
-            // Ombras Select in Fullscreen Preview: click Card2 -> switches selection & background mood live
+            ws->LoadTemplate(2);
+            ws->SetViewMode(Editor::EditorViewMode::Play);
+            ws->GetStoryboard().Pause();
+            ws->EvaluateStoryboardAt(1.0f);
+
+            // Test at 748x492 @ 125% zoom + pan, AND at 58% zoom (1280x720 preset)
+            for (const float zoom : { 1.0f, 1.25f, 0.58f })
+            {
+                ws->GetArtboardFrame()->RenderTransform.Scale = { zoom, zoom };
+                ws->GetArtboardFrame()->RenderTransform.Translate = (zoom != 1.0f) ? UIVec2{ 24.0f, -14.0f } : UIVec2{ 0.0f, 0.0f };
+                pump();
+
+                UIElement* card3 = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Card3");
+                UIElement* card4 = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Card4");
+                CHECK(card3 != nullptr && card4 != nullptr);
+
+                // Hover & click the right 75% point inside Card3 ("regret") -> MUST hit Card3, NOT Card4 ("greed")!
+                const UIVec2 regretRightLocal{ card3->GetBounds().Min.x + card3->GetBounds().Width() * 0.80f, card3->GetBounds().Center().y };
+                const UIVec2 regretScreen = card3->LocalToScreen(regretRightLocal);
+                ctx.OnPointerMove(regretScreen);
+                CHECK(ctx.GetHovered() == card3);
+                clickAt(regretScreen);
+                auto* clsLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "SelectedClass"));
+                CHECK(clsLbl != nullptr && clsLbl->Text.find("REGRET") != std::string::npos);
+
+                // Hover & click Card4 ("greed") -> MUST hit Card4!
+                const UIVec2 greedScreen = card4->LocalToScreen(card4->GetBounds().Center());
+                ctx.OnPointerMove(greedScreen);
+                CHECK(ctx.GetHovered() == card4);
+                clickAt(greedScreen);
+                CHECK(clsLbl != nullptr && clsLbl->Text.find("GREED") != std::string::npos);
+            }
+            ws->GetArtboardFrame()->RenderTransform = {};
+            ws->SetViewMode(Editor::EditorViewMode::Design);
+            pump();
+        }
+
+        // 13. Fullscreen Live Preview + Auto UI Scale at 1440p (2560x1440) + Live Interactivity + Minecraft Background Crossfade!
+        {
+            auto pumpAt = [&](UIVec2 vp) { ctx.UpdateAndRender(dl, vp, 1.0f / 60.0f); };
+            auto clickElem = [&](UIElement* el, UIVec2 vp)
+            {
+                const UIVec2 sp = el->LocalToScreen(el->GetBounds().Center());
+                ctx.OnPointerMove(sp);
+                ctx.OnPointerDown(sp, UIMouseButton::Left);
+                ctx.OnPointerUp(sp, UIMouseButton::Left);
+                pumpAt(vp);
+            };
+
+            // Ombras Select in Fullscreen Preview at true 1440p (2560x1440) with Auto UI Scale
+            const UIVec2 vp1440{ 2560.0f, 1440.0f };
             ws->LoadTemplate(2);
             ws->SetFullscreenPreview(true);
             CHECK(ws->IsFullscreenPreview());
             CHECK(ws->IsAnimating()); // Intro storyboard auto-plays on entering Fullscreen!
-            // Settle intro animation
             ws->GetStoryboard().Pause();
             ws->EvaluateStoryboardAt(1.0f);
-            pump();
-            CHECK(ws->GetDocumentRoot()->GetBounds().Width() > 1400.0f);
-            CHECK(ws->GetDocumentRoot()->GetBounds().Height() > 800.0f);
+            pumpAt(vp1440);
+            CHECK(ws->GetFullscreenScaleBox() != nullptr);
+            CHECK(ws->GetFullscreenScaleBox()->GetActiveScale() > 2.3f); // Scales up cleanly for 1440p!
+
             UIElement* card2 = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "Card2");
             CHECK(card2 != nullptr);
-            clickAt(card2->GetBounds().Center());
+            clickElem(card2, vp1440);
             auto* clsLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "SelectedClass"));
             CHECK(clsLbl != nullptr && clsLbl->Text.find("FEAR") != std::string::npos);
 
+            // Switch to fixed 150% UI scale (Minecraft-style manual scale override)
+            ws->SetPreviewScaleMode(false, 1.5f);
+            pumpAt(vp1440);
+            CHECK(std::abs(ws->GetFullscreenScaleBox()->GetActiveScale() - 1.5f) < 0.01f);
+            ws->SetPreviewScaleMode(true, 1.0f);
+
             // AAA Settings in Fullscreen: click NavAudio -> switches visible settings page; click PresetLow -> updates QualityBar
             ws->LoadTemplate(3);
-            pump();
+            pumpAt(vp1440);
             UIElement* navAudio = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "NavAudio");
             UIElement* pageVideo = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "PageVideo");
             UIElement* pageAudio = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "PageAudio");
             CHECK(navAudio != nullptr && pageVideo != nullptr && pageAudio != nullptr);
             CHECK(pageVideo->Visibility == UIVisibility::Visible && pageAudio->Visibility == UIVisibility::Collapsed);
-            clickAt(navAudio->GetBounds().Center());
+            clickElem(navAudio, vp1440);
             CHECK(pageVideo->Visibility == UIVisibility::Collapsed && pageAudio->Visibility == UIVisibility::Visible);
             UIElement* presetLow = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "PresetLow");
             auto* qualBar = dynamic_cast<UIProgressBar*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "QualityBar"));
             CHECK(presetLow != nullptr && qualBar != nullptr);
-            clickAt(presetLow->GetBounds().Center());
+            clickElem(presetLow, vp1440);
             CHECK(std::abs(qualBar->GetFraction() - 0.65f) < 0.02f);
 
-            // Minecraft Launcher in Fullscreen: click NavDungeons -> switches HeroArt live
+            // Minecraft Launcher in Fullscreen: click NavDungeons -> starts smooth HeroArt crossfade transition!
             ws->LoadTemplate(1);
-            pump();
+            pumpAt(vp1440);
             UIElement* navDungeons = UIDataContext::FindByName(ws->GetDocumentRoot().get(), "NavDungeons");
             auto* heroImg = dynamic_cast<UIImage*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "HeroArt"));
-            CHECK(navDungeons != nullptr && heroImg != nullptr);
-            clickAt(navDungeons->GetBounds().Center());
+            auto* heroBack = dynamic_cast<UIImage*>(UIDataContext::FindByName(ws->GetDocumentRoot().get(), "HeroArtBack"));
+            CHECK(navDungeons != nullptr && heroImg != nullptr && heroBack != nullptr);
+            clickElem(navDungeons, vp1440);
             CHECK(heroImg->GetSource().find("fantasy_backdrop") != std::string::npos);
+            CHECK(heroBack->GetSource().find("minecraft_keyart") != std::string::npos);
+            CHECK(ws->IsAnimating());
+            CHECK(heroImg->Opacity < 0.9f); // Mid-crossfade!
+            for (int f = 0; f < 40; ++f) pumpAt(vp1440);
+            CHECK(heroImg->Opacity > 0.99f); // Smoothly completed!
 
             // Exit Fullscreen Preview -> restores editor chrome cleanly!
             ws->SetFullscreenPreview(false);
             pump();
             CHECK(!ws->IsFullscreenPreview());
             CHECK(ws->GetDockSpace()->GetBounds().Width() > 1000.0f);
+        }
+
+        // 14. Global UIContext::SetUIScale / SetReferenceResolution + <ScaleBox> XML round-trip
+        {
+            UIContext scaledCtx;
+            scaledCtx.SetTheme(UITheme::CreateDefault());
+            scaledCtx.SetReferenceResolution({ 1280.0f, 720.0f });
+            bool clicked = false;
+            auto root = CreateRef<UICanvas>();
+            auto btn = CreateRef<UIButton>("ScaleTest", [&]() { clicked = true; });
+            btn->SetAnchorPreset(UIAnchorPreset::TopLeft, { 50.0f, 50.0f, 0.0f, 0.0f });
+            btn->WidthMode = UISizeMode::Fixed; btn->HeightMode = UISizeMode::Fixed;
+            btn->FixedSize = { 120.0f, 40.0f };
+            root->AddChild(btn);
+            scaledCtx.SetRoot(root);
+            UIDrawList sdl;
+            // At 2560x1440 with ref 1280x720 -> effective UI scale = 2.0x; button at logical (50..170, 50..90) sits at physical (100..340, 100..180)!
+            scaledCtx.UpdateAndRender(sdl, { 2560.0f, 1440.0f }, 1.0f / 60.0f);
+            CHECK(std::abs(scaledCtx.GetEffectiveUIScale() - 2.0f) < 0.01f);
+            const UIVec2 physCenter{ 220.0f, 140.0f };
+            scaledCtx.OnPointerMove(physCenter);
+            scaledCtx.OnPointerDown(physCenter, UIMouseButton::Left);
+            scaledCtx.OnPointerUp(physCenter, UIMouseButton::Left);
+            CHECK(clicked);
+
+            std::string err;
+            Ref<UIElement> sb = UIMarkup::LoadXmlString(R"(<ScaleBox AutoScale="true" ReferenceSize="1280, 720" Scale="1.25"><Label Text="Hi" /></ScaleBox>)", &err);
+            auto* sbPtr = dynamic_cast<UIScaleBox*>(sb.get());
+            CHECK(sbPtr != nullptr && err.empty() && sbPtr->AutoScale && std::abs(sbPtr->ScaleMultiplier - 1.25f) < 0.01f);
+            CHECK(std::abs(sbPtr->ReferenceSize.x - 1280.0f) < 0.1f && std::abs(sbPtr->ReferenceSize.y - 720.0f) < 0.1f);
+            const std::string saved = UIMarkup::SaveXmlString(*sb);
+            CHECK(UIMarkup::LoadXmlString(saved, &err) != nullptr && err.empty());
         }
         CHECK(ctx.GetVerifyFailureCount() == 0);
     }

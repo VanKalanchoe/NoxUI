@@ -84,7 +84,15 @@ namespace NoxUI
         // the pointer (position, buttons, modifiers) for the element under it, the captured one and the focused one.
         virtual void HashPaintDependencies(UIStateHasher& /*h*/) const {}
 
-        // Hit-testing (reverse paint order)
+        // Effective paint/input transform (override in scaling containers like UIScaleBox).
+        virtual UIRenderTransform GetEffectiveTransform() const { return RenderTransform; }
+        UIVec2 ParentToLocal(const UIVec2& parentPos) const;
+        UIVec2 LocalToParent(const UIVec2& localPos) const;
+        UIVec2 ScreenToLocal(const UIVec2& screenPos) const;
+        UIVec2 LocalToScreen(const UIVec2& localPos) const;
+        UIVec2 ScreenDeltaToLocal(const UIVec2& screenDelta) const;
+
+        // Hit-testing (reverse paint order, RenderTransform-aware)
         virtual UIElement* HitTest(const UIVec2& pos);
         virtual UICursorShape GetCursorShape(const UIVec2& /*pos*/) const
         {

@@ -7,6 +7,7 @@
 #include <sstream>
 
 #include "NoxUI/Layout/UILayout.h"
+#include "NoxUI/Layout/UIScaleBox.h"
 #include "NoxUI/Layout/UIWrapBox.h"
 #include "NoxUI/Widgets/UIBadge.h"
 #include "NoxUI/Widgets/UIButton.h"
@@ -394,6 +395,7 @@ namespace NoxUI
         if (dynamic_cast<const UIDockPanel*>(&element)) return "DockPanel";
         if (dynamic_cast<const UICanvas*>(&element)) return "Canvas";
         if (dynamic_cast<const UIOverlayBox*>(&element)) return "Overlay";
+        if (dynamic_cast<const UIScaleBox*>(&element)) return "ScaleBox";
         if (dynamic_cast<const UIWrapBox*>(&element)) return "WrapBox";
         if (dynamic_cast<const UIScrollView*>(&element)) return "ScrollView";
         if (dynamic_cast<const UISpacer*>(&element)) return "Spacer";
@@ -825,6 +827,27 @@ namespace NoxUI
 
         Register<UICanvas>("Canvas", "Element");
         Register<UIOverlayBox>("Overlay", "Element");
+        Register<UIScaleBox>("ScaleBox", "Element", {
+            { "AutoScale", "Layout", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIScaleBox&>(e).AutoScale ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIScaleBox&>(e).AutoScale); } },
+            { "Scale", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIScaleBox&>(e).ScaleMultiplier); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIScaleBox&>(e).ScaleMultiplier); } },
+            { "ReferenceSize", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  const UIVec2 r = static_cast<const UIScaleBox&>(e).ReferenceSize;
+                  return FormatFloat(r.x) + ", " + FormatFloat(r.y);
+              },
+              [](UIElement& e, std::string_view v) {
+                  const auto parts = Split(v, ',');
+                  if (parts.size() != 2) return false;
+                  UIVec2 r{};
+                  if (!ParseFloat(parts[0], r.x) || !ParseFloat(parts[1], r.y)) return false;
+                  static_cast<UIScaleBox&>(e).ReferenceSize = r;
+                  return true;
+              } }
+        });
         Register<UIWrapBox>("WrapBox", "Element");
         Register<UIScrollView>("ScrollView", "Element");
         Register<UISpacer>("Spacer", "Element");

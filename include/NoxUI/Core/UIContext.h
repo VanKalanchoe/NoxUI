@@ -80,6 +80,32 @@ namespace NoxUI
         }
         float GetDpiScale() const { return m_DpiScale; }
 
+        // Unified Game-Engine UI Scale multiplier (like Minecraft GUI Scale: 1.0 = 100%, 1.5 = 150%, 2.0 = 200%).
+        // Scales the entire UI (layout, fonts via vector MSDF, widgets, icons, spacing, and input) uniformly.
+        void SetUIScale(float scale)
+        {
+            const float clamped = std::clamp(scale, 0.25f, 4.0f);
+            if (clamped != m_UIScale)
+            {
+                m_UIScale = clamped;
+                m_ChangedSinceFrame = true;
+            }
+        }
+        float GetUIScale() const { return m_UIScale; }
+
+        // Optional Reference Resolution auto-scaling (Unreal DPI Curve / Unity Canvas Scaler style, e.g. {1280, 720}).
+        // Set {0, 0} to disable auto-scaling and use GetUIScale() directly.
+        void SetReferenceResolution(const UIVec2& refSize)
+        {
+            if (refSize != m_ReferenceResolution)
+            {
+                m_ReferenceResolution = refSize;
+                m_ChangedSinceFrame = true;
+            }
+        }
+        const UIVec2& GetReferenceResolution() const { return m_ReferenceResolution; }
+        float GetEffectiveUIScale() const { return m_EffectiveUIScale; }
+
         void PushToast(std::string message, float durationSeconds = 3.0f, const UIColor& accentColor = { 0.24f, 0.56f, 0.96f, 1.0f });
         // A toast with a severity (its icon and colour), a title and an optional detail line. A click on it dismisses it; the
         // pointer resting on it keeps it. At most five are shown, the newest at the bottom.
@@ -101,9 +127,9 @@ namespace NoxUI
         // Platform-agnostic input injection (called by noxui_impl_sdl3 or custom platform loop)
         bool OnPointerMove(const UIVec2& pos);
         bool OnPointerDown(const UIVec2& pos, int button);
-        bool OnPointerDown(int button) { return OnPointerDown(m_LastMousePos, button); }
+        bool OnPointerDown(int button) { return OnPointerDown(m_LastMousePos * m_EffectiveUIScale, button); }
         bool OnPointerUp(const UIVec2& pos, int button);
-        bool OnPointerUp(int button) { return OnPointerUp(m_LastMousePos, button); }
+        bool OnPointerUp(int button) { return OnPointerUp(m_LastMousePos * m_EffectiveUIScale, button); }
         bool OnScroll(const UIVec2& scrollDelta);
         bool OnKeyDown(UIKey key, uint16_t mods, bool repeat = false) { return OnKeyDown(static_cast<int>(key), mods, repeat); }
         bool OnKeyDown(int keyCode, uint16_t mods, bool repeat = false);
@@ -260,6 +286,10 @@ namespace NoxUI
 
         UIVec2 m_LastMousePos{ 0.0f, 0.0f };
         UIVec2 m_ViewportSize{ 0.0f, 0.0f };
+        float m_UIScale = 1.0f;
+        UIVec2 m_ReferenceResolution{ 0.0f, 0.0f };
+        float m_EffectiveUIScale = 1.0f;
+        float ComputeEffectiveUIScale(const UIVec2& physicalViewport) const;
         uint16_t m_Modifiers = 0;
         float m_HoverTime = 0.0f;
 

@@ -398,16 +398,19 @@ namespace NoxUI
 
         m_HoverTime = 0.0f;
 
-        UIPointerEvent ev{};
-        ev.Position = pos;
-        ev.Modifiers = m_Modifiers;
         if (prevHover)
         {
+            UIPointerEvent ev{};
+            ev.Position = prevHover->ScreenToLocal(pos);
+            ev.Modifiers = m_Modifiers;
             prevHover->SetStateFlag(UIState::Hovered, false);
             prevHover->OnPointerLeave(ev);
         }
         if (nextHover && nextHover->IsEnabled())
         {
+            UIPointerEvent ev{};
+            ev.Position = nextHover->ScreenToLocal(pos);
+            ev.Modifiers = m_Modifiers;
             nextHover->SetStateFlag(UIState::Hovered, true);
             nextHover->OnPointerEnter(ev);
             m_Hovered = Ref<UIElement>(nextHover);
@@ -426,7 +429,7 @@ namespace NoxUI
             UIElement* target = m_Captured ? m_Captured.get() : m_Hovered.get();
             for (UIElement* cur = target; cur != nullptr; cur = cur->GetParent())
             {
-                const UICursorShape s = cur->GetCursorShape(pos);
+                const UICursorShape s = cur->GetCursorShape(cur->ScreenToLocal(pos));
                 if (s != UICursorShape::Default)
                 {
                     shape = s;
@@ -471,7 +474,7 @@ namespace NoxUI
                 return true;
             }
 
-            UIPointerEvent ev{ pos, delta, {}, 0, m_Modifiers, false };
+            UIPointerEvent ev{ m_Captured->ScreenToLocal(pos), m_Captured->ScreenDeltaToLocal(delta), {}, 0, m_Modifiers, false };
             const bool handled = m_Captured->OnPointerMove(ev);
             UpdateSystemCursor(pos);
             return handled;
@@ -482,9 +485,9 @@ namespace NoxUI
         bool handled = false;
         if (m_Hovered)
         {
-            UIPointerEvent ev{ pos, delta, {}, 0, m_Modifiers, false };
             for (UIElement* cur = m_Hovered.get(); cur != nullptr; cur = cur->GetParent())
             {
+                UIPointerEvent ev{ cur->ScreenToLocal(pos), cur->ScreenDeltaToLocal(delta), {}, 0, m_Modifiers, false };
                 if (cur->OnPointerMove(ev))
                 {
                     handled = true;
@@ -570,9 +573,9 @@ namespace NoxUI
             m_DragActive = false;
         }
 
-        UIPointerEvent ev{ pos, {}, {}, button, m_Modifiers, false };
         for (Ref<UIElement> cur = hovered; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
         {
+            UIPointerEvent ev{ cur->ScreenToLocal(pos), {}, {}, button, m_Modifiers, false };
             if (cur->OnPointerDown(ev))
             {
                 UpdateSystemCursor(pos);
@@ -624,7 +627,7 @@ namespace NoxUI
         if (captured)
         {
             captured->SetStateFlag(UIState::Pressed, false);
-            UIPointerEvent ev{ pos, {}, {}, button, m_Modifiers, false };
+            UIPointerEvent ev{ captured->ScreenToLocal(pos), {}, {}, button, m_Modifiers, false };
             handled = captured->OnPointerUp(ev);
         }
 
@@ -639,9 +642,9 @@ namespace NoxUI
         if (!target)
             return false;
 
-        UIPointerEvent ev{ m_LastMousePos, {}, scrollDelta, 0, m_Modifiers, false };
         for (Ref<UIElement> cur = target; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
         {
+            UIPointerEvent ev{ cur->ScreenToLocal(m_LastMousePos), {}, scrollDelta, 0, m_Modifiers, false };
             if (cur->OnMouseWheel(ev))
                 return true;
         }
@@ -744,12 +747,25 @@ namespace NoxUI
         return false;
     }
 
+    float UIContext::ComputeEffectiveUIScale(const UIVec2& physicalViewport) const
+    {
+        float s = m_UIScale;
+        if (m_ReferenceResolution.x > 1.0f && m_ReferenceResolution.y > 1.0f &&
+            physicalViewport.x > 1.0f && physicalViewport.y > 1.0f)
+        {
+            const float autoS = std::min(physicalViewport.x / m_ReferenceResolution.x,
+                                         physicalViewport.y / m_ReferenceResolution.y);
+            s *= std::clamp(autoS, 0.5f, 4.0f);
+        }
+        return std::clamp(s, 0.25f, 4.0f);
+    }
+
     bool UIContext::OnPointerMove(const UIVec2& pos)
     {
         m_ChangedSinceFrame = true; // (input, or a change outside the fingerprint: the next frame is drawn)
         ScopedCurrentContext currentGuard(s_Current, this);
         DropDetachedInput();
-        return DispatchPointerMove(pos);
+        return DispatchPointerMove(m_EffectiveUIScale != 1.0f ? (pos / m_EffectiveUIScale) : pos);
     }
 
     bool UIContext::OnPointerDown(const UIVec2& pos, int button)
@@ -759,7 +775,7 @@ namespace NoxUI
         DropDetachedInput();
         if (button > 0 && button < 32)
             s_ButtonsHeld |= 1u << button;
-        return DispatchPointerDown(pos, button);
+        return DispatchPointerDown(m_EffectiveUIScale != 1.0f ? (pos / m_EffectiveUIScale) : pos, button);
     }
 
     bool UIContext::OnPointerUp(const UIVec2& pos, int button)
@@ -769,7 +785,7 @@ namespace NoxUI
         DropDetachedInput();
         if (button > 0 && button < 32)
             s_ButtonsHeld &= ~(1u << button);
-        return DispatchPointerUp(pos, button);
+        return DispatchPointerUp(m_EffectiveUIScale != 1.0f ? (pos / m_EffectiveUIScale) : pos, button);
     }
 
     bool UIContext::OnScroll(const UIVec2& scrollDelta)
@@ -796,7 +812,7 @@ namespace NoxUI
         return DispatchTextInput(text);
     }
 
-    void UIContext::UpdateAndRender(UIDrawList& drawList, const UIVec2& viewportSize, float dt)
+    void UIContext::UpdateAndRender(UIDrawList& drawList, const UIVec2& physicalViewport, float dt)
     {
         ScopedCurrentContext currentGuard(s_Current, this);
         s_LastDrawn = this;
@@ -805,6 +821,14 @@ namespace NoxUI
         if (m_Theme && m_Theme->PollHotReload())
             changed = true;
 
+        const float nextScale = ComputeEffectiveUIScale(physicalViewport);
+        if (std::abs(nextScale - m_EffectiveUIScale) > 1e-4f)
+        {
+            m_EffectiveUIScale = nextScale;
+            changed = true;
+        }
+        const bool scaled = std::abs(m_EffectiveUIScale - 1.0f) > 1e-4f;
+        const UIVec2 viewportSize = scaled ? (physicalViewport / m_EffectiveUIScale) : physicalViewport;
         m_ViewportSize = viewportSize;
 
         // What callbacks put off to this frame (they may rebuild what called them), then every element's sync.
@@ -819,7 +843,7 @@ namespace NoxUI
         }
         if (!m_Root || !m_Theme)
         {
-            drawList.Clear(viewportSize);
+            drawList.Clear(physicalViewport);
             m_LastFrameStationary = false;
             m_LastFrameSkipped = false;
             return;
@@ -843,7 +867,7 @@ namespace NoxUI
         // root's key is the UI's fingerprint, and the layout and paint caches start from the same keys.
         const bool track = m_Incremental || m_VerifyMode;
         const bool layoutCache = m_Incremental && m_LayoutCache;
-        const bool paintCache = m_Incremental && m_PaintCache;
+        const bool paintCache = m_Incremental && m_PaintCache && !scaled;
         {
             const UIGlyphCache& glyphs = UIGlyphCache::Get();
             const Ref<UIFont> defaultFont = UIFont::GetDefault();
@@ -908,16 +932,21 @@ namespace NoxUI
         // (the dirty rects compare this frame with the list drawn last, at the revision it was left with)
         const uint64_t baseRevision = m_LastOutputRevision;
         const bool haveBase = paintCache && m_PaintGeneration != 0 && &drawList == m_LastOutputList && drawList.GetRevision() == m_LastOutputRevision &&
-                              drawList.GetViewportSize() == glm::max(viewportSize, glm::vec2(1.0f));
+                              drawList.GetViewportSize() == glm::max(physicalViewport, glm::vec2(1.0f));
         m_DirtySegments.clear();
         if (haveBase)
             m_PreviousList.SwapContents(drawList);
         else
         {
             m_PaintGeneration = s_NextPaintGeneration.fetch_add(1, std::memory_order_relaxed);
-            m_PreviousList.Clear(viewportSize);
+            m_PreviousList.Clear(physicalViewport);
         }
-        drawList.Clear(viewportSize);
+        drawList.Clear(physicalViewport);
+        if (scaled)
+        {
+            drawList.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
+            drawList.PushForceMSDF();
+        }
 
         UIElement::s_LayoutCache = layoutCache;
         UIElement::s_MeasuredCount = 0;
@@ -1106,6 +1135,12 @@ namespace NoxUI
         }
 
         PaintToasts(drawList, viewportSize, dt);
+        if (scaled)
+        {
+            drawList.PopForceMSDF();
+            drawList.PopClipRect();
+            drawList.TransformRange(0, 1, { 0.0f, 0.0f }, { 0.0f, 0.0f }, { m_EffectiveUIScale, m_EffectiveUIScale }, 1.0f);
+        }
 
         UpdateDirtyRects(drawList, haveBase, treePrimCount);
         m_DirtyBaseRevision = baseRevision;
@@ -1316,7 +1351,7 @@ namespace NoxUI
               toast.Accent, toast.Bounds);
         const uint64_t contextHash = h.Value();
         // (the trees: their keys from the style pass -- every visible element's own fingerprint and the ones inside)
-        h(static_cast<const void*>(m_Root.get()), m_Overlays.size(), m_DpiScale);
+        h(static_cast<const void*>(m_Root.get()), m_Overlays.size(), m_DpiScale, m_EffectiveUIScale);
         bool treesKeyed = true;
         auto hashTreeRoot = [&](const UIElement* tree)
         {

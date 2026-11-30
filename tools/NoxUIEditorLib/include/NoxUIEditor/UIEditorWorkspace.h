@@ -47,6 +47,8 @@ namespace NoxUI::Editor
         // Fullscreen Live Preview (F5 to toggle, Esc to exit) hides all editor chrome and stretches the live document edge-to-edge.
         void SetFullscreenPreview(bool enabled);
         bool IsFullscreenPreview() const { return m_FullscreenPreview; }
+        void SetPreviewScaleMode(bool autoScale, float scaleMultiplier = 1.0f);
+        UIScaleBox* GetFullscreenScaleBox() const { return m_FullscreenScaleBox.get(); }
         void ReplayIntroAnimation();
 
         void SetLightTheme(bool light);
@@ -54,7 +56,7 @@ namespace NoxUI::Editor
         bool IsAnimating() const
         {
             return m_Storyboard.Playing || m_LaunchAnimActive || m_OmbrasMoodAnimating ||
-                   m_VitalsAnimating || m_PreviewToastTimer > 0.0f;
+                   m_VitalsAnimating || m_HeroFadeAnimating || m_PreviewToastTimer > 0.0f;
         }
 
         UIStoryboard& GetStoryboard() { return m_Storyboard; }
@@ -100,6 +102,7 @@ namespace NoxUI::Editor
         void SelectHytaleSlot(int slotIndex, bool triggerAction);
         void SelectMinecraftEdition(int editionIndex);
         void SelectMinecraftSubTab(int tabIndex);
+        void TransitionMinecraftHeroArt(const std::string& nextSrc, const UIColor& nextTint = { 1.0f, 1.0f, 1.0f, 1.0f });
         void SelectOmbrasCard(int cardIndex, bool animateMood);
         void SelectSettingsPage(int pageIndex);
         void SelectSettingsPreset(int presetIndex);
@@ -163,6 +166,11 @@ namespace NoxUI::Editor
         float m_StamCur = 0.78f, m_StamTarget = 0.78f;
         float m_ManaCur = 0.66f, m_ManaTarget = 0.66f;
 
+        // Smooth Minecraft Launcher hero background crossfade + subtle settle zoom
+        bool m_HeroFadeAnimating = false;
+        float m_HeroFadeT = 1.0f;
+        int m_ActiveMcBgCycle = 0;
+
         UIStoryboard m_Storyboard;
         UIAnimProp m_SelectedAnimProp = UIAnimProp::Opacity;
         UIDataContext m_DataContext;
@@ -174,8 +182,11 @@ namespace NoxUI::Editor
         // DockSpace + Panels + Fullscreen Live Preview Overlay
         Ref<UIDockPanel> m_RootDock;
         Ref<UIDockPanel> m_FullscreenOverlay;
+        Ref<UIScaleBox> m_FullscreenScaleBox;
         Ref<UIOverlayBox> m_FullscreenHost;
         Ref<UIDropdown> m_FullscreenTemplateDrop;
+        Ref<UIDropdown> m_FullscreenScaleDrop;
+        Ref<UILabel> m_FullscreenScaleBadge;
         Ref<UIElement> m_PreviewToastBox;
         Ref<UIElement> m_PreviewToastAccent;
         Ref<UILabel> m_PreviewToastLabel;

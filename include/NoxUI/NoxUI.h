@@ -26,6 +26,7 @@
 #include "NoxUI/Layout/UIDrawerHost.h"
 #include "NoxUI/Layout/UIGroupBox.h"
 #include "NoxUI/Layout/UILayout.h"
+#include "NoxUI/Layout/UIScaleBox.h"
 #include "NoxUI/Layout/UISplitter.h"
 #include "NoxUI/Layout/UITabPanel.h"
 #include "NoxUI/Layout/UIWindow.h"

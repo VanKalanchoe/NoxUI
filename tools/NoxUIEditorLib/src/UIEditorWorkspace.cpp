@@ -19,8 +19,8 @@ namespace NoxUI::Editor
         bool IsContainerTag(std::string_view tag)
         {
             return tag == "VStack" || tag == "HStack" || tag == "Grid" || tag == "DockPanel" ||
-                   tag == "Canvas" || tag == "Overlay" || tag == "ScrollView" || tag == "WrapBox" ||
-                   tag == "Panel"  || tag == "Box" || tag == "Element";
+                   tag == "Canvas" || tag == "Overlay" || tag == "ScaleBox" || tag == "ScrollView" ||
+                   tag == "WrapBox" || tag == "Panel"  || tag == "Box" || tag == "Element";
         }
 
         std::string ToLowerStr(std::string_view sv)
@@ -1123,8 +1123,9 @@ namespace NoxUI::Editor
             </HStack>
         </VStack>
 
-        <!-- Hero Key Art Stage + Live Launch Progress + Bottom Launch Bar + Protruding Emerald PLAY Button -->
+        <!-- Hero Key Art Stage (Dual-layer smooth crossfade!) + Live Launch Progress + Bottom Launch Bar + Protruding Emerald PLAY Button -->
         <Canvas Name="HeroStage" ClipChildren="true">
+            <Image Name="HeroArtBack" Src="assets/templates/minecraft_keyart.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Image Name="HeroArt" Src="assets/templates/minecraft_keyart.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box Name="HeroTopShade" Anchor="TopWide" Height="88" Bg="#00000044" BgBottom="#00000000" />
             <Box Name="HeroBotShade" Anchor="BottomWide" Height="150" Bg="#00000000" BgBottom="#000000B0" />
@@ -1150,6 +1151,7 @@ namespace NoxUI::Editor
                     </VStack>
                 </HStack>
                 <Spacer />
+                <Button Name="CycleBgBtn" Text="NEXT ART" Font="Bold" Height="26" Bg="#282B2F" HoverBg="#35393E" PressBg="#1F2225" BorderColor="#3E434A" BorderThickness="1" Radius="2" FontSize="11" TextColor="#D8DCE2" VAlign="Center" />
                 <Label Name="FooterPlayer" Text="{Binding AccountName}" Font="SemiBold" FontSize="13.5" TextColor="#C5C9CF" VAlign="Center" />
             </HStack>
 
@@ -1534,6 +1536,32 @@ namespace NoxUI::Editor
             }
         }
 
+        // Smooth Minecraft Launcher Hero Key Art crossfade + subtle settle zoom
+        if (m_HeroFadeAnimating && m_DocRoot)
+        {
+            m_HeroFadeT = std::min(1.0f, m_HeroFadeT + dt * 2.2f);
+            const float inv = 1.0f - m_HeroFadeT;
+            const float ease = 1.0f - inv * inv * inv; // EaseOutCubic
+            if (auto* hero = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "HeroArt")))
+            {
+                hero->Opacity = ease;
+                const float sc = 1.06f - 0.06f * ease;
+                hero->RenderTransform.Scale = { sc, sc };
+            }
+            if (m_HeroFadeT >= 1.0f)
+                m_HeroFadeAnimating = false;
+        }
+
+        // Update live active UI Scale readout in Fullscreen Preview bar
+        if (m_FullscreenPreview && m_FullscreenScaleBox && m_FullscreenScaleBadge)
+        {
+            const float s = m_FullscreenScaleBox->GetActiveScale();
+            char buf[24];
+            std::snprintf(buf, sizeof(buf), "%.0f%%", static_cast<double>(s * 100.0f));
+            if (m_FullscreenScaleBadge->Text != buf)
+                m_FullscreenScaleBadge->Text = buf;
+        }
+
         // Live preview toast countdown
         if (m_PreviewToastTimer > 0.0f)
         {
@@ -1763,11 +1791,40 @@ namespace NoxUI::Editor
                     ReplayIntroAnimation();
             });
         m_FullscreenTemplateDrop->WidthMode = UISizeMode::Fixed;
-        m_FullscreenTemplateDrop->FixedSize = { 164.0f, 24.0f };
+        m_FullscreenTemplateDrop->FixedSize = { 160.0f, 24.0f };
         m_FullscreenTemplateDrop->VAlign = UIAlignment::Center;
         fsBar->AddChild(m_FullscreenTemplateDrop);
 
-        auto hintLbl = MakeUI<UILabel>("F11: OS Fullscreen  |  Click elements to interact", 12.0f);
+        // Unified Game-Engine UI Scale Selector (Auto Reference Resolution OR Minecraft-style fixed percentage!)
+        m_FullscreenScaleDrop = MakeUI<UIDropdown>(m_Context,
+            std::vector<std::string>{
+                "UI Scale: Auto",
+                "UI Scale: 100%",
+                "UI Scale: 125%",
+                "UI Scale: 150%",
+                "UI Scale: 175%",
+                "UI Scale: 200%",
+                "UI Scale: 250%"
+            }, 0,
+            [this](int idx)
+            {
+                static constexpr float kFixedScales[] = { 1.0f, 1.0f, 1.25f, 1.50f, 1.75f, 2.00f, 2.50f };
+                if (idx == 0) SetPreviewScaleMode(true, 1.0f);
+                else if (idx >= 1 && idx <= 6) SetPreviewScaleMode(false, kFixedScales[idx]);
+            });
+        m_FullscreenScaleDrop->Name = "FullscreenScaleDrop";
+        m_FullscreenScaleDrop->WidthMode = UISizeMode::Fixed;
+        m_FullscreenScaleDrop->FixedSize = { 134.0f, 24.0f };
+        m_FullscreenScaleDrop->VAlign = UIAlignment::Center;
+        fsBar->AddChild(m_FullscreenScaleDrop);
+
+        m_FullscreenScaleBadge = MakeUI<UILabel>("150%", 11.5f);
+        m_FullscreenScaleBadge->FontName = "Bold";
+        m_FullscreenScaleBadge->VAlign = UIAlignment::Center;
+        m_FullscreenScaleBadge->InlineStyle.TextColor = UIColor{ 0.45f, 0.78f, 1.0f, 1.0f };
+        fsBar->AddChild(m_FullscreenScaleBadge);
+
+        auto hintLbl = MakeUI<UILabel>("F11: OS Fullscreen  |  Esc: Exit", 12.0f);
         hintLbl->VAlign = UIAlignment::Center;
         hintLbl->Margin = { 6.0f, 0.0f, 0.0f, 0.0f };
         hintLbl->InlineStyle.TextColor = UIColor{ 0.50f, 0.55f, 0.63f, 1.0f };
@@ -1801,11 +1858,15 @@ namespace NoxUI::Editor
 
         m_FullscreenOverlay->AddChild(fsBar);
 
+        m_FullscreenScaleBox = MakeUI<UIScaleBox>(true, UIVec2{ 960.0f, 540.0f }, 1.0f);
+        m_FullscreenScaleBox->Name = "FullscreenScaleBox";
+
         m_FullscreenHost = MakeUI<UIOverlayBox>();
         m_FullscreenHost->Name = "FullscreenDocHost";
         m_FullscreenHost->WidthMode = UISizeMode::Fill;
         m_FullscreenHost->HeightMode = UISizeMode::Fill;
-        m_FullscreenOverlay->AddChild(m_FullscreenHost);
+        m_FullscreenScaleBox->AddChild(m_FullscreenHost);
+        m_FullscreenOverlay->AddChild(m_FullscreenScaleBox);
 
         AddChild(m_FullscreenOverlay);
 
@@ -2176,6 +2237,7 @@ namespace NoxUI::Editor
             { EditorIcon::LayoutHStack,  "HStack",     "HStack" },
             { EditorIcon::LayoutDock,    "DockPanel",  "Dock" },
             { EditorIcon::LayoutOverlay, "Overlay",    "Overlay" },
+            { EditorIcon::Fullscreen,    "ScaleBox",   "ScaleBox" },
             { EditorIcon::LayoutScroll,  "ScrollView", "Scroll" },
             { EditorIcon::LayoutSpacer,  "Spacer",     "Spacer" }
         });
@@ -2683,6 +2745,9 @@ namespace NoxUI::Editor
         m_LaunchProgress = 0.0f;
         m_OmbrasMoodAnimating = false;
         m_VitalsAnimating = false;
+        m_HeroFadeAnimating = false;
+        m_HeroFadeT = 1.0f;
+        m_ActiveMcBgCycle = 0;
         m_ActiveHotbarSlot = 0;
         m_ActiveOmbrasCard = 0;
         m_ActiveMcEdition = 1;
@@ -3009,6 +3074,38 @@ namespace NoxUI::Editor
         }
     }
 
+    void UIEditorWorkspace::SetPreviewScaleMode(bool autoScale, float scaleMultiplier)
+    {
+        if (!m_FullscreenScaleBox) return;
+        m_FullscreenScaleBox->AutoScale = autoScale;
+        m_FullscreenScaleBox->ScaleMultiplier = std::clamp(scaleMultiplier, 0.5f, 3.0f);
+        if (autoScale)
+            ShowPreviewToast("UI Scale: Auto (scales smoothly for 1080p / 1440p / 4K)", { 0.216f, 0.580f, 1.0f, 1.0f });
+        else
+            ShowPreviewToast("UI Scale: " + std::to_string(static_cast<int>(std::round(scaleMultiplier * 100.0f))) + "%", { 0.216f, 0.580f, 1.0f, 1.0f });
+    }
+
+    void UIEditorWorkspace::TransitionMinecraftHeroArt(const std::string& nextSrc, const UIColor& nextTint)
+    {
+        if (!m_DocRoot) return;
+        auto* front = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "HeroArt"));
+        auto* back  = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "HeroArtBack"));
+        if (!front) return;
+
+        if (back)
+        {
+            back->SetSource(front->GetSource());
+            back->Tint = front->Tint;
+            back->Opacity = 1.0f;
+        }
+        front->SetSource(nextSrc);
+        front->Tint = nextTint;
+        front->Opacity = 0.0f;
+        front->RenderTransform.Scale = { 1.06f, 1.06f };
+        m_HeroFadeT = 0.0f;
+        m_HeroFadeAnimating = true;
+    }
+
     void UIEditorWorkspace::SelectMinecraftEdition(int editionIndex)
     {
         if (!m_DocRoot || editionIndex < 0 || editionIndex >= 5) return;
@@ -3020,17 +3117,18 @@ namespace NoxUI::Editor
             const char* TopTitle;
             const char* LogoSub;
             const char* HeroSrc;
+            UIColor HeroTint;
             const char* IconSrc;
             const char* VerName;
             const char* VerNum;
             const char* PlayLabel;
         };
         static constexpr EditionInfo kEditions[5] = {
-            { "MINECRAFT NEWS & UPDATES", "SPRING DROP",    "assets/templates/hytale_world.jpg",     "assets/templates/mc_grass.png",    "Community Feed",  "March 2026",     "READ" },
-            { "MINECRAFT: JAVA EDITION",  "JAVA EDITION",   "assets/templates/minecraft_keyart.jpg", "assets/templates/mc_grass.png",    "Latest release",  "1.21.4",         "PLAY" },
-            { "MINECRAFT FOR WINDOWS",    "BEDROCK EDITION","assets/templates/hytale_world.jpg",     "assets/templates/mc_bedrock.png",  "Bedrock Release", "1.21.60",        "PLAY" },
-            { "MINECRAFT DUNGEONS",       "DUNGEONS",       "assets/templates/fantasy_backdrop.jpg", "assets/templates/mc_dungeons.png", "Ultimate Edition","1.17.0.0",       "PLAY" },
-            { "MINECRAFT LEGENDS",        "LEGENDS",        "assets/templates/minecraft_keyart.jpg", "assets/templates/mc_legends.png",  "Deluxe Edition",  "1.18.2546",      "PLAY" }
+            { "MINECRAFT NEWS & UPDATES", "SPRING DROP",    "assets/templates/hytale_world.jpg",     { 1.00f, 1.00f, 1.00f, 1.0f }, "assets/templates/mc_grass.png",    "Community Feed",  "March 2026",     "READ" },
+            { "MINECRAFT: JAVA EDITION",  "JAVA EDITION",   "assets/templates/minecraft_keyart.jpg", { 1.00f, 1.00f, 1.00f, 1.0f }, "assets/templates/mc_grass.png",    "Latest release",  "1.21.4",         "PLAY" },
+            { "MINECRAFT FOR WINDOWS",    "BEDROCK EDITION","assets/templates/hytale_world.jpg",     { 1.00f, 0.93f, 0.80f, 1.0f }, "assets/templates/mc_bedrock.png",  "Bedrock Release", "1.21.60",        "PLAY" },
+            { "MINECRAFT DUNGEONS",       "DUNGEONS",       "assets/templates/fantasy_backdrop.jpg", { 0.96f, 0.84f, 0.92f, 1.0f }, "assets/templates/mc_dungeons.png", "Ultimate Edition","1.17.0.0",       "PLAY" },
+            { "MINECRAFT LEGENDS",        "LEGENDS",        "assets/templates/minecraft_keyart.jpg", { 0.78f, 0.88f, 1.00f, 1.0f }, "assets/templates/mc_legends.png",  "Deluxe Edition",  "1.18.2546",      "PLAY" }
         };
 
         for (int i = 0; i < 5; ++i)
@@ -3046,8 +3144,7 @@ namespace NoxUI::Editor
         }
 
         const EditionInfo& ed = kEditions[editionIndex];
-        if (auto* hero = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "HeroArt")))
-            hero->SetSource(ed.HeroSrc);
+        TransitionMinecraftHeroArt(ed.HeroSrc, ed.HeroTint);
         if (auto* vIcon = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), "VersionIcon")))
             vIcon->SetSource(ed.IconSrc);
         if (auto* topLbl = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), "TopGameTitle")))
@@ -3341,6 +3438,21 @@ namespace NoxUI::Editor
                 ShowPreviewToast("Preparing Minecraft runtime...", { 0.0f, 0.66f, 0.33f, 1.0f });
             };
         }
+        if (auto* cycleBtn = dynamic_cast<UIButton*>(UIDataContext::FindByName(m_DocRoot.get(), "CycleBgBtn")))
+        {
+            cycleBtn->OnClick = [this]()
+            {
+                m_ActiveMcBgCycle = (m_ActiveMcBgCycle + 1) % 3;
+                static constexpr const char* kArts[3] = {
+                    "assets/templates/minecraft_keyart.jpg",
+                    "assets/templates/hytale_world.jpg",
+                    "assets/templates/fantasy_backdrop.jpg"
+                };
+                static constexpr const char* kLabels[3] = { "Overworld Key Art", "Emerald Valley", "Obsidian Stronghold" };
+                TransitionMinecraftHeroArt(kArts[m_ActiveMcBgCycle]);
+                ShowPreviewToast(std::string("Background: ") + kLabels[m_ActiveMcBgCycle], { 0.0f, 0.66f, 0.33f, 1.0f });
+            };
+        }
 
         // --- Template 2: Ombras Character Select (4 clickable cards + smooth mood crossfade + Enter CTA) ---
         static constexpr const char* kOmbrasCards[4] = { "Card1", "Card2", "Card3", "Card4" };
@@ -3392,8 +3504,19 @@ namespace NoxUI::Editor
                 SelectSettingsPreset(3);
                 if (auto* fov = dynamic_cast<UISlider*>(UIDataContext::FindByName(m_DocRoot.get(), "FovSlider"))) fov->Value = 103.0f;
                 if (auto* shp = dynamic_cast<UISlider*>(UIDataContext::FindByName(m_DocRoot.get(), "SharpSlider"))) shp->Value = 0.65f;
+                if (auto* hud = dynamic_cast<UISlider*>(UIDataContext::FindByName(m_DocRoot.get(), "HudScaleSlider"))) hud->Value = 1.0f;
+                if (m_FullscreenScaleBox) { m_FullscreenScaleBox->AutoScale = true; m_FullscreenScaleBox->ScaleMultiplier = 1.0f; }
                 if (auto* rf  = dynamic_cast<UIToggleSwitch*>(UIDataContext::FindByName(m_DocRoot.get(), "ReflexToggle"))) rf->SetChecked(true, false);
                 ShowPreviewToast("Restored factory defaults.", { 0.65f, 0.70f, 0.78f, 1.0f });
+            };
+        }
+        // Live HUD Scale slider in AAA Settings -> INTERFACE scales the live preview UI in real time!
+        if (auto* hudScale = dynamic_cast<UISlider*>(UIDataContext::FindByName(m_DocRoot.get(), "HudScaleSlider")))
+        {
+            hudScale->OnChanged = [this](float val)
+            {
+                if (m_FullscreenScaleBox)
+                    m_FullscreenScaleBox->ScaleMultiplier = std::clamp(val, 0.75f, 1.50f);
             };
         }
     }
@@ -4294,6 +4417,6 @@ namespace NoxUI::Editor
         UIElement::HashState(h);
         h(static_cast<uint8_t>(m_ViewMode), m_FullscreenPreview, m_LightTheme, m_ArtboardSize.x, m_ArtboardSize.y,
           m_StageZoom, m_Storyboard.Playing, m_Storyboard.CurrentTime, m_LaunchAnimActive, m_LaunchProgress,
-          m_OmbrasMoodAnimating, m_VitalsAnimating, m_PreviewToastTimer);
+          m_OmbrasMoodAnimating, m_VitalsAnimating, m_HeroFadeAnimating, m_HeroFadeT, m_PreviewToastTimer);
     }
 }

@@ -637,8 +637,9 @@ namespace NoxUI
 
         const size_t firstPrim = drawList.GetPrimitives().size();
         const size_t firstClip = drawList.GetClipRects().size();
-        const bool hasXform = !RenderTransform.IsIdentity();
-        const bool hasScale = (RenderTransform.Scale.x != 1.0f || RenderTransform.Scale.y != 1.0f);
+        const UIRenderTransform xf = GetEffectiveTransform();
+        const bool hasXform = !xf.IsIdentity();
+        const bool hasScale = (xf.Scale.x != 1.0f || xf.Scale.y != 1.0f);
         if (hasXform)
             drawList.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
         if (hasScale)
@@ -667,8 +668,8 @@ namespace NoxUI
 
         if (Opacity < 0.9999f || hasXform)
         {
-            const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * RenderTransform.Pivot;
-            drawList.TransformRange(firstPrim, firstClip, pivotPos, RenderTransform.Translate, RenderTransform.Scale, Opacity);
+            const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
+            drawList.TransformRange(firstPrim, firstClip, pivotPos, xf.Translate, xf.Scale, Opacity);
         }
     }
 
@@ -778,8 +779,9 @@ namespace NoxUI
                     valid = false;
             }
         };
-        const bool hasXform = !RenderTransform.IsIdentity();
-        const bool hasScale = (RenderTransform.Scale.x != 1.0f || RenderTransform.Scale.y != 1.0f);
+        const UIRenderTransform xf = GetEffectiveTransform();
+        const bool hasXform = !xf.IsIdentity();
+        const bool hasScale = (xf.Scale.x != 1.0f || xf.Scale.y != 1.0f);
         const bool hasTransformOrOpacity = (Opacity < 0.9999f || hasXform);
         if (hasXform)
             out.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
@@ -824,8 +826,8 @@ namespace NoxUI
 
         if (hasTransformOrOpacity)
         {
-            const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * RenderTransform.Pivot;
-            out.TransformRange(prim, clip, pivotPos, RenderTransform.Translate, RenderTransform.Scale, Opacity);
+            const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
+            out.TransformRange(prim, clip, pivotPos, xf.Translate, xf.Scale, Opacity);
         }
 
         record.Key = m_PaintTreeKey;
@@ -882,30 +884,90 @@ namespace NoxUI
         }
     }
 
+    UIVec2 UIElement::ParentToLocal(const UIVec2& parentPos) const
+    {
+        const UIRenderTransform xf = GetEffectiveTransform();
+        if (xf.IsIdentity())
+            return parentPos;
+        const UIVec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
+        const float sx = std::abs(xf.Scale.x) > 1e-4f ? xf.Scale.x : 1.0f;
+        const float sy = std::abs(xf.Scale.y) > 1e-4f ? xf.Scale.y : 1.0f;
+        return {
+            pivotPos.x + (parentPos.x - xf.Translate.x - pivotPos.x) / sx,
+            pivotPos.y + (parentPos.y - xf.Translate.y - pivotPos.y) / sy
+        };
+    }
+
+    UIVec2 UIElement::LocalToParent(const UIVec2& localPos) const
+    {
+        const UIRenderTransform xf = GetEffectiveTransform();
+        if (xf.IsIdentity())
+            return localPos;
+        const UIVec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
+        return pivotPos + (localPos - pivotPos) * xf.Scale + xf.Translate;
+    }
+
+    UIVec2 UIElement::ScreenToLocal(const UIVec2& screenPos) const
+    {
+        const UIElement* chain[64];
+        size_t count = 0;
+        for (const UIElement* cur = this; cur != nullptr && count < 64; cur = cur->m_Parent)
+            chain[count++] = cur;
+        UIVec2 p = screenPos;
+        for (size_t i = count; i > 0; --i)
+            p = chain[i - 1]->ParentToLocal(p);
+        return p;
+    }
+
+    UIVec2 UIElement::LocalToScreen(const UIVec2& localPos) const
+    {
+        UIVec2 p = localPos;
+        for (const UIElement* cur = this; cur != nullptr; cur = cur->m_Parent)
+            p = cur->LocalToParent(p);
+        return p;
+    }
+
+    UIVec2 UIElement::ScreenDeltaToLocal(const UIVec2& screenDelta) const
+    {
+        UIVec2 d = screenDelta;
+        for (const UIElement* cur = this; cur != nullptr; cur = cur->m_Parent)
+        {
+            const UIRenderTransform xf = cur->GetEffectiveTransform();
+            if (!xf.IsIdentity())
+            {
+                if (std::abs(xf.Scale.x) > 1e-4f) d.x /= xf.Scale.x;
+                if (std::abs(xf.Scale.y) > 1e-4f) d.y /= xf.Scale.y;
+            }
+        }
+        return d;
+    }
+
     UIElement* UIElement::HitTest(const UIVec2& pos)
     {
         if (!IsPaintVisible() || HitTestMode == UIHitTestMode::None)
             return nullptr;
 
-        if (ClipChildren && !m_Bounds.Contains(pos))
+        const UIVec2 localPos = ParentToLocal(pos);
+
+        if (ClipChildren && !m_Bounds.Contains(localPos))
             return nullptr;
 
         // Disabled: nothing inside it takes input (the press lands on it, and a disabled element ignores it).
         if (!IsEnabled() && !m_Children.empty())
-            return m_Bounds.Contains(pos) ? this : nullptr;
+            return m_Bounds.Contains(localPos) ? this : nullptr;
 
         // Reverse order: last painted child is visually on top.
-        const bool insideChildClip = !ClipChildren || GetChildClipRect().Contains(pos);
+        const bool insideChildClip = !ClipChildren || GetChildClipRect().Contains(localPos);
         if (insideChildClip)
         {
             for (auto it = m_Children.rbegin(); it != m_Children.rend(); ++it)
             {
-                if (UIElement* hit = (*it)->HitTest(pos))
+                if (UIElement* hit = (*it)->HitTest(localPos))
                     return hit;
             }
         }
 
-        if ((HitTestMode == UIHitTestMode::Self || OnMouseDown || OnMouseUp) && m_Bounds.Contains(pos))
+        if ((HitTestMode == UIHitTestMode::Self || OnMouseDown || OnMouseUp) && m_Bounds.Contains(localPos))
             return this;
 
         return nullptr;
