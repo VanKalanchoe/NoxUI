@@ -85,9 +85,13 @@ namespace
         bool screenshotTaken = false;
         bool startLight = false;
         bool startCode = false;
+        bool startPlay = false;
         bool startFullscreen = false;
         bool osFullscreen = false;
         int startTemplate = -1;
+        std::string hoverTarget;
+        std::string clickTarget;
+        bool interactionApplied = false;
 
         SDL_Window* window = nullptr;
         int width = 1472;
@@ -209,8 +213,14 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->startLight = true;
         else if (std::strcmp(argv[i], "--code") == 0)
             app->startCode = true;
+        else if (std::strcmp(argv[i], "--play") == 0)
+            app->startPlay = true;
         else if (std::strcmp(argv[i], "--fullscreen") == 0)
             app->startFullscreen = true;
+        else if (std::strcmp(argv[i], "--hover") == 0 && i + 1 < argc)
+            app->hoverTarget = argv[++i];
+        else if (std::strcmp(argv[i], "--click") == 0 && i + 1 < argc)
+            app->clickTarget = argv[++i];
         else if (std::strcmp(argv[i], "--template") == 0 && i + 1 < argc)
             app->startTemplate = std::atoi(argv[++i]);
         else if (argv[i][0] != '-')
@@ -335,6 +345,15 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->workspace->LoadTemplate(app->startTemplate);
         if (app->startCode)
             app->workspace->SetViewMode(NoxUI::Editor::EditorViewMode::Code);
+        if (app->startPlay)
+        {
+            app->workspace->SetViewMode(NoxUI::Editor::EditorViewMode::Play);
+            if (app->maxFrames >= 0)
+            {
+                app->workspace->GetStoryboard().Pause();
+                app->workspace->EvaluateStoryboardAt(1.0f);
+            }
+        }
         if (app->startFullscreen)
         {
             app->workspace->SetFullscreenPreview(true);
@@ -466,6 +485,33 @@ SDL_AppResult SDL_AppIterate(void* appstate)
 
         const nri::Extent2D extent = app->swapchain.getExtent();
         NoxUI_ImplSDL3_NewFrame(app->uiContext);
+
+        // Optional automated hover/click injection for visual verification of interactive states!
+        if (!app->interactionApplied && app->frameNumber == 2 && app->workspace && app->workspace->GetDocumentRoot() &&
+            (!app->clickTarget.empty() || !app->hoverTarget.empty()))
+        {
+            app->interactionApplied = true;
+            auto* root = app->workspace->GetDocumentRoot().get();
+            if (!app->clickTarget.empty())
+            {
+                if (auto* el = NoxUI::UIDataContext::FindByName(root, app->clickTarget))
+                {
+                    const NoxUI::UIVec2 sp = el->LocalToScreen(el->GetBounds().Center());
+                    app->uiContext.OnPointerMove(sp);
+                    app->uiContext.OnPointerDown(sp, NoxUI::UIMouseButton::Left);
+                    app->uiContext.OnPointerUp(sp, NoxUI::UIMouseButton::Left);
+                }
+            }
+            if (!app->hoverTarget.empty())
+            {
+                if (auto* el = NoxUI::UIDataContext::FindByName(root, app->hoverTarget))
+                {
+                    const NoxUI::UIVec2 sp = el->LocalToScreen(el->GetBounds().Center());
+                    app->uiContext.OnPointerMove(sp);
+                }
+            }
+        }
+
         app->uiContext.UpdateAndRender(app->uiDrawList, { static_cast<float>(extent.width), static_cast<float>(extent.height) }, dt);
 
         const NoxUI_NoxRHIDrawData drawData = NoxUI_ImplNoxRHI_PrepareDrawData(app->uiDrawList, frameSlot);
@@ -503,7 +549,8 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             app->needsResize = true;
         ++app->frameNumber;
 
-        if (!app->screenshotPath.empty() && !app->screenshotTaken && app->frameNumber >= 3)
+        const uint32_t screenshotFrame = (!app->clickTarget.empty() || !app->hoverTarget.empty()) ? 16u : 3u;
+        if (!app->screenshotPath.empty() && !app->screenshotTaken && app->frameNumber >= screenshotFrame)
         {
             app->screenshotTaken = true;
             if (app->screenshotWidth > 0 && app->screenshotHeight > 0)
@@ -511,8 +558,13 @@ SDL_AppResult SDL_AppIterate(void* appstate)
                 const nri::Extent2D offExt{ static_cast<uint32_t>(app->screenshotWidth), static_cast<uint32_t>(app->screenshotHeight) };
                 NoxUI::UIDrawList offDl;
                 app->uiContext.UpdateAndRender(offDl, { static_cast<float>(offExt.width), static_cast<float>(offExt.height) }, 1.0f / 60.0f);
-                // Second frame so any layout-dependent readouts (like active UI Scale badge) settle cleanly at target resolution!
-                app->uiContext.UpdateAndRender(offDl, { static_cast<float>(offExt.width), static_cast<float>(offExt.height) }, 1.0f / 60.0f);
+                if (!app->hoverTarget.empty() && app->workspace && app->workspace->GetDocumentRoot())
+                {
+                    if (auto* el = NoxUI::UIDataContext::FindByName(app->workspace->GetDocumentRoot().get(), app->hoverTarget))
+                        app->uiContext.OnPointerMove(el->LocalToScreen(el->GetBounds().Center()));
+                }
+                for (int k = 0; k < 12; ++k)
+                    app->uiContext.UpdateAndRender(offDl, { static_cast<float>(offExt.width), static_cast<float>(offExt.height) }, 1.0f / 60.0f);
                 const NoxUI_NoxRHIDrawData offDraw = NoxUI_ImplNoxRHI_PrepareDrawData(offDl, frameSlot);
                 CaptureScreenshot(*app, offDraw, offExt);
             }

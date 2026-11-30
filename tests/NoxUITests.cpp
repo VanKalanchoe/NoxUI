@@ -1171,6 +1171,35 @@ namespace
             const std::string saved = UIMarkup::SaveXmlString(*sb);
             CHECK(UIMarkup::LoadXmlString(saved, &err) != nullptr && err.empty());
         }
+
+        // 15. Clipped container border must paint AFTER full-bleed child Image so hover/selection borders are never covered!
+        {
+            UIContext bCtx;
+            bCtx.SetTheme(UITheme::CreateDefault());
+            bCtx.SetVerifyMode(true);
+            auto card = CreateRef<UIOverlayBox>();
+            card->WidthMode = UISizeMode::Fixed; card->HeightMode = UISizeMode::Fixed;
+            card->FixedSize = { 160.0f, 280.0f };
+            card->DrawBackground = true;
+            card->ClipChildren = true;
+            card->InlineStyle.FillColor = UIColor{ 0.1f, 0.1f, 0.15f, 1.0f };
+            card->InlineStyle.BorderColor = UIColor{ 0.9f, 0.95f, 1.0f, 1.0f };
+            card->InlineStyle.BorderThickness = 2.0f;
+            auto img = CreateRef<UIImage>(1ull, UIVec2{ 160.0f, 280.0f });
+            card->AddChild(img);
+            bCtx.SetRoot(card);
+            UIDrawList bdl;
+            bCtx.UpdateAndRender(bdl, { 400.0f, 400.0f }, 1.0f / 60.0f);
+            int imgIdx = -1, borderIdx = -1;
+            const auto& prims = bdl.GetPrimitives();
+            for (int i = 0; i < static_cast<int>(prims.size()); ++i)
+            {
+                if (prims[i].type == UI_PRIM_TEXTURED_QUAD) imgIdx = i;
+                if (prims[i].type == UI_PRIM_ROUNDED_RECT && prims[i].borderThickness > 1.5f) borderIdx = i;
+            }
+            CHECK(imgIdx >= 0 && borderIdx > imgIdx);
+            CHECK(bCtx.GetVerifyFailureCount() == 0);
+        }
         CHECK(ctx.GetVerifyFailureCount() == 0);
     }
 #endif

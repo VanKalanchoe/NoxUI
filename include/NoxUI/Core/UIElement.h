@@ -341,6 +341,7 @@ namespace NoxUI
         // The current style is the theme's style for StyleClass / StyleVariant / the state, exactly (no transition left): the
         // fingerprint then needs only those (theme version, class, variant, state), not the box.
         bool m_StyleSettled = false;
+        bool m_DeferredBorder = false;
 
         // HeightForWidth's answers in the current layout pass (two widths: a row asks its label and value at theirs, a stack at its own)
         // -- with the layout cache, kept while MeasureKey stays (and the desired size they were found with).

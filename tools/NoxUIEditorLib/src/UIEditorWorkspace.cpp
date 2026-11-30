@@ -1186,8 +1186,8 @@ namespace NoxUI::Editor
 
     <!-- 4 Interactive Atmospheric Vertical Portrait Cards (Click any card in Start / Fullscreen!) -->
     <HStack Name="CardGallery" Anchor="Center" AnchorOffsets="0, 8, 0, 0" Spacing="14">
-        <Overlay Name="Card1" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#9AB4D4" BorderThickness="1.8" Radius="3" ShadowColor="#7AA6D658" ShadowBlur="18" ShadowOffset="0, 0" ClipChildren="true">
-            <Image Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+        <Overlay Name="Card1" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#9AB4D4" BorderThickness="2" Radius="3" ShadowColor="#7AA6D658" ShadowBlur="18" ShadowOffset="0, 0" ClipChildren="true">
+            <Image Name="Card1Img" Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
                 <Label Name="Card1Title" Text="despair" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#EDF3FC" ShadowColor="#000000EE" ShadowOffset="0, 2" />
@@ -1195,8 +1195,8 @@ namespace NoxUI::Editor
                 <Label Name="Card1Num" Text="01" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#9EB4CE" />
             </VStack>
         </Overlay>
-        <Overlay Name="Card2" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
-            <Image Src="assets/templates/ombras_2.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+        <Overlay Name="Card2" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#465970B8" BorderThickness="1.5" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
+            <Image Name="Card2Img" Src="assets/templates/ombras_2.jpg" Tint="#B4BECA" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
                 <Label Name="Card2Title" Text="fear" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
@@ -1204,8 +1204,8 @@ namespace NoxUI::Editor
                 <Label Name="Card2Num" Text="02" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
             </VStack>
         </Overlay>
-        <Overlay Name="Card3" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
-            <Image Src="assets/templates/ombras_3.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+        <Overlay Name="Card3" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#465970B8" BorderThickness="1.5" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
+            <Image Name="Card3Img" Src="assets/templates/ombras_3.jpg" Tint="#B4BECA" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
                 <Label Name="Card3Title" Text="regret" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
@@ -1213,8 +1213,8 @@ namespace NoxUI::Editor
                 <Label Name="Card3Num" Text="03" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
             </VStack>
         </Overlay>
-        <Overlay Name="Card4" Interactive="true" HoverScale="1.035" HoverBorderColor="#D2E4FA" Width="156" Height="286" Bg="#101822" BorderColor="#3A4A5C99" BorderThickness="1" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
-            <Image Src="assets/templates/ombras_4.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+        <Overlay Name="Card4" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#465970B8" BorderThickness="1.5" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
+            <Image Name="Card4Img" Src="assets/templates/ombras_4.jpg" Tint="#B4BECA" Anchor="FullRect" Stretch="UniformToFill" />
             <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
             <VStack VAlign="End" Padding="12, 10" Spacing="5">
                 <Label Name="Card4Title" Text="greed" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
@@ -1455,6 +1455,11 @@ namespace NoxUI::Editor
                 m_AnimPlayBtn->Icon = EditorIcon::Play;
                 m_AnimPlayBtn->Active = false;
             }
+        }
+        else if (m_AnimPlayBtn && m_AnimPlayBtn->Active)
+        {
+            m_AnimPlayBtn->Icon = EditorIcon::Play;
+            m_AnimPlayBtn->Active = false;
         }
 
         // Smooth Ombras atmospheric background mood crossfade
@@ -2895,7 +2900,7 @@ namespace NoxUI::Editor
             m_PreviewToastBox->Visible = true;
             m_PreviewToastBox->Opacity = 1.0f;
             m_PreviewToastBox->Margin = m_FullscreenPreview
-                ? UIThickness{ 0.0f, 0.0f, 18.0f, 18.0f }
+                ? UIThickness{ 0.0f, 0.0f, 18.0f, 78.0f }
                 : UIThickness{ 0.0f, 0.0f, 18.0f, 36.0f };
         }
         m_PreviewToastTimer = 2.4f;
@@ -3220,20 +3225,23 @@ namespace NoxUI::Editor
               { 0.118f, 0.027f, 0.055f, 0.38f }, { 0.055f, 0.016f, 0.031f, 0.74f }, { 1.00f, 0.82f, 0.87f, 1.0f } }
         };
 
+        static constexpr const char* kImgIds[4] = { "Card1Img", "Card2Img", "Card3Img", "Card4Img" };
         for (int i = 0; i < 4; ++i)
         {
             const bool active = (i == cardIndex);
             const auto& p = kCards[i];
             if (UIElement* card = UIDataContext::FindByName(m_DocRoot.get(), p.CardId))
             {
-                card->InlineStyle.BorderColor     = active ? p.BorderCol : UIColor{ 0.227f, 0.290f, 0.361f, 0.60f };
-                card->InlineStyle.BorderThickness = active ? 2.0f : 1.0f;
+                card->InlineStyle.BorderColor     = active ? p.BorderCol : UIColor{ 0.275f, 0.349f, 0.439f, 0.72f };
+                card->InlineStyle.BorderThickness = active ? 2.0f : 1.5f;
                 card->InlineStyle.ShadowColor     = active ? p.GlowCol : UIColor{ 0.0f, 0.0f, 0.0f, 0.0f };
                 card->InlineStyle.ShadowBlur      = active ? 20.0f : 0.0f;
                 card->InlineStyle.ShadowOffset    = { 0.0f, 0.0f };
-                card->Opacity                     = active ? 1.0f : 0.76f;
+                card->Opacity                     = 1.0f;
                 card->RenderTransform.Translate.y = active ? -6.0f : 0.0f;
             }
+            if (auto* img = dynamic_cast<UIImage*>(UIDataContext::FindByName(m_DocRoot.get(), kImgIds[i])))
+                img->Tint = active ? UIColor{ 1.0f, 1.0f, 1.0f, 1.0f } : UIColor{ 0.706f, 0.745f, 0.792f, 1.0f };
             if (auto* t = dynamic_cast<UILabel*>(UIDataContext::FindByName(m_DocRoot.get(), p.TitleId)))
                 t->InlineStyle.TextColor = active ? UIColor{ 0.949f, 0.969f, 0.996f, 1.0f } : UIColor{ 0.714f, 0.761f, 0.824f, 1.0f };
             if (UIElement* div = UIDataContext::FindByName(m_DocRoot.get(), p.DivId))

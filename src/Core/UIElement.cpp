@@ -845,6 +845,17 @@ namespace NoxUI
 
     void UIElement::PaintAfterChildren(UIDrawList& drawList, const UITheme& theme)
     {
+        if (m_DeferredBorder)
+        {
+            m_DeferredBorder = false;
+            drawList.AddRoundedRect(
+                m_Bounds.Min, m_Bounds.Max,
+                { 0.0f, 0.0f, 0.0f, 0.0f },
+                m_CurrentStyle.CornerRadius.ToVec4(),
+                m_CurrentStyle.BorderThickness, m_CurrentStyle.BorderColor
+            );
+        }
+
         // A disabled container (a settings row, a group) that asks for it is veiled as a whole: its children do not know they
         // are disabled through it (they take no input either way: HitTest stops at a disabled element).
         if (!IsEnabled() && VeilWhenDisabled && !m_Children.empty())
@@ -862,13 +873,21 @@ namespace NoxUI
         if (!DrawBackground)
             return;
 
+        // Containers with ClipChildren paint their border AFTER clipped children so full-bleed child Images/Boxes
+        // never cover or fragment the container's border or hover outline.
+        const bool deferBorder = ClipChildren && !m_Children.empty() &&
+                                 m_CurrentStyle.BorderThickness > 0.0f && m_CurrentStyle.BorderColor.a > 0.0f;
+        m_DeferredBorder = deferBorder;
+        const float borderT = deferBorder ? 0.0f : m_CurrentStyle.BorderThickness;
+        const UIColor borderC = deferBorder ? UIColor{ 0.0f, 0.0f, 0.0f, 0.0f } : m_CurrentStyle.BorderColor;
+
         if (m_CurrentStyle.UseGradient)
         {
             drawList.AddRoundedRectGradient(
                 m_Bounds.Min, m_Bounds.Max,
                 m_CurrentStyle.FillColor, m_CurrentStyle.FillColorBottom,
                 m_CurrentStyle.CornerRadius.ToVec4(),
-                m_CurrentStyle.BorderThickness, m_CurrentStyle.BorderColor,
+                borderT, borderC,
                 m_CurrentStyle.ShadowColor, m_CurrentStyle.ShadowOffset, m_CurrentStyle.ShadowBlur
             );
         }
@@ -878,7 +897,7 @@ namespace NoxUI
                 m_Bounds.Min, m_Bounds.Max,
                 m_CurrentStyle.FillColor,
                 m_CurrentStyle.CornerRadius.ToVec4(),
-                m_CurrentStyle.BorderThickness, m_CurrentStyle.BorderColor,
+                borderT, borderC,
                 m_CurrentStyle.ShadowColor, m_CurrentStyle.ShadowOffset, m_CurrentStyle.ShadowBlur
             );
         }
