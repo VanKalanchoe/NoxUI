@@ -281,6 +281,20 @@ if(NOXUI_BUILD_FFMPEG_VIDEO_BACKEND)
 endif()
 
 function(noxui_copy_ffmpeg_dlls TARGET_NAME)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md")
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+                "$<TARGET_FILE_DIR:${TARGET_NAME}>/THIRD_PARTY_NOTICES.md"
+        )
+    endif()
+    if(NOXUI_HAS_FFMPEG AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/LGPL-2.1.txt")
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/LGPL-2.1.txt"
+                "$<TARGET_FILE_DIR:${TARGET_NAME}>/LGPL-2.1.txt"
+        )
+    endif()
     if(WIN32 AND NOXUI_HAS_FFMPEG)
         foreach(_dll ${NOXUI_FFMPEG_DLLS_RELEASE})
             get_filename_component(_dll_name "${_dll}" NAME)

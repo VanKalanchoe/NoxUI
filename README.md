@@ -221,5 +221,16 @@ target, and the quad wrote it again). `--verify-ui-cache` also draws the composi
 |---|---|---|
 | `NOXUI_BUILD_SDL3_BACKEND` | `ON` | Provide header-only `NoxUI::SDL3` interface target (`noxui_impl_sdl3.h`) |
 | `NOXUI_BUILD_NOXRHI_BACKEND` | `ON` | Provide header-only `NoxUI::NoxRHI` interface target (`noxui_impl_noxrhi.h`) |
+| `NOXUI_BUILD_FFMPEG_VIDEO_BACKEND` | `ON` | Provide optional header-only `NoxUI::VideoFFmpeg` LGPL video decoder backend (`noxui_video_ffmpeg.h`) |
 | `NOXUI_BUILD_EXAMPLES` | `ON` | Build standalone `UIDemo` executable |
 | `NOXRHI_DIR` | `vendors/NoxRHI` | Path to the `NoxRHI` repository |
+
+---
+
+## License & Third-Party Notices
+
+NoxUI is licensed under the **MIT License** — see [LICENSE](LICENSE).
+
+Portions of this software are copyright © 2026 The FreeType Project (https://www.freetype.org). All rights reserved.
+
+Full third-party license notices (including FreeType, ThorVG, msdf-atlas-gen, SDL3, bundled SIL OFL 1.1 fonts, and the optional dynamically-linked LGPL v2.1+ FFmpeg video backend) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/LGPL-2.1.txt](LICENSES/LGPL-2.1.txt).

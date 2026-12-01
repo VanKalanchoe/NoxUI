@@ -1,6 +1,8 @@
 Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
+Copyright 2012 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel), with Reserved Font Name Cinzel
+Copyright 2021 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
+These Font Software packages are licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 https://openfontlicense.org
 
