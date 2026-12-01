@@ -7,11 +7,28 @@
 #include <unordered_map>
 
 #include "NoxUI/Core/UIReflection.h"
+#include "NoxUI/Widgets/UIItemsRepeater.h"
 
 namespace NoxUI::UIMarkup
 {
     namespace
     {
+        // Declarative XAML/Noesis-style data binding: Attr="{Binding DataKey}" -> recorded on the element, not set as a value.
+        bool TryRecordBinding(UIElement& elem, std::string_view attrName, std::string_view attrVal)
+        {
+            std::string_view sv = attrVal;
+            while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
+            while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back()))) sv.remove_suffix(1);
+            if (sv.size() <= 10 || sv.front() != '{' || sv.back() != '}' || sv.substr(1, 7) != "Binding")
+                return false;
+            std::string_view key = sv.substr(8, sv.size() - 9);
+            while (!key.empty() && std::isspace(static_cast<unsigned char>(key.front()))) key.remove_prefix(1);
+            while (!key.empty() && std::isspace(static_cast<unsigned char>(key.back()))) key.remove_suffix(1);
+            if (key.empty())
+                return false;
+            elem.PropertyBindings.emplace_back(std::string(attrName), std::string(key));
+            return true;
+        }
         // ---------------------------------------------------------------------
         // Lightweight recursive-descent XML parser for .nui markup
         // ---------------------------------------------------------------------
@@ -167,22 +184,8 @@ namespace NoxUI::UIMarkup
                     if (!ReadQuotedValue(attrVal))
                         return nullptr;
 
-                    // Declarative XAML/Noesis-style data binding: Attr="{Binding DataKey}"
-                    std::string_view sv = attrVal;
-                    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front()))) sv.remove_prefix(1);
-                    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back()))) sv.remove_suffix(1);
-                    if (sv.size() > 10 && sv.front() == '{' && sv.back() == '}' &&
-                        sv.substr(1, 7) == "Binding")
-                    {
-                        std::string_view key = sv.substr(8, sv.size() - 9);
-                        while (!key.empty() && std::isspace(static_cast<unsigned char>(key.front()))) key.remove_prefix(1);
-                        while (!key.empty() && std::isspace(static_cast<unsigned char>(key.back()))) key.remove_suffix(1);
-                        if (!key.empty())
-                        {
-                            elem->PropertyBindings.emplace_back(std::string(attrName), std::string(key));
-                            continue;
-                        }
-                    }
+                    if (TryRecordBinding(*elem, attrName, attrVal))
+                        continue;
 
                     reg.SetProperty(*elem, attrName, attrVal);
                 }
@@ -302,7 +305,8 @@ namespace NoxUI::UIMarkup
                 out.push_back('"');
             }
 
-            if (elem.GetChildren().empty())
+            // (an ItemsRepeater's children are generated from its ItemTemplate and data: never saved)
+            if (elem.GetChildren().empty() || dynamic_cast<const UIItemsRepeater*>(&elem))
             {
                 out += " />\n";
                 return;
@@ -370,9 +374,11 @@ namespace NoxUI::UIMarkup
                     WriteU32(NodeStream, Intern(k));
                     WriteU32(NodeStream, Intern(v));
                 }
-                WriteU32(NodeStream, static_cast<uint32_t>(elem.GetChildren().size()));
-                for (const auto& child : elem.GetChildren())
-                    EmitNode(*child);
+                const bool generated = dynamic_cast<const UIItemsRepeater*>(&elem) != nullptr;
+                WriteU32(NodeStream, generated ? 0u : static_cast<uint32_t>(elem.GetChildren().size()));
+                if (!generated)
+                    for (const auto& child : elem.GetChildren())
+                        EmitNode(*child);
             }
         };
 
@@ -400,7 +406,8 @@ namespace NoxUI::UIMarkup
                     err = "Corrupt .nuib property entry";
                     return nullptr;
                 }
-                reg.SetProperty(*elem, strings[kId], strings[vId]);
+                if (!TryRecordBinding(*elem, strings[kId], strings[vId]))
+                    reg.SetProperty(*elem, strings[kId], strings[vId]);
             }
             uint32_t childCount = 0;
             if (!ReadU32(data, size, cursor, childCount))

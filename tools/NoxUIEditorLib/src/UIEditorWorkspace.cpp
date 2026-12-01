@@ -41,16 +41,7 @@ namespace NoxUI::Editor
 
         void ApplyAnimValueToElement(UIElement& el, UIAnimProp prop, float val)
         {
-            switch (prop)
-            {
-            case UIAnimProp::Opacity:    el.Opacity = std::clamp(val, 0.0f, 1.0f); break;
-            case UIAnimProp::TranslateX: el.RenderTransform.Translate.x = val; break;
-            case UIAnimProp::TranslateY: el.RenderTransform.Translate.y = val; break;
-            case UIAnimProp::ScaleX:     el.RenderTransform.Scale.x = std::max(0.01f, val); break;
-            case UIAnimProp::ScaleY:     el.RenderTransform.Scale.y = std::max(0.01f, val); break;
-            case UIAnimProp::Width:      el.WidthMode = UISizeMode::Fixed; el.FixedSize.x = std::max(4.0f, val); break;
-            case UIAnimProp::Height:     el.HeightMode = UISizeMode::Fixed; el.FixedSize.y = std::max(4.0f, val); break;
-            }
+            ApplyAnimationValue(el, prop, val);
         }
 
         float ReadAnimValueFromElement(const UIElement& el, UIAnimProp prop)
@@ -2213,14 +2204,9 @@ namespace NoxUI::Editor
             if (matched.empty()) return;
 
             auto sec = MakeUI<UICollapsingHeader>(heading, true);
-            // 4-column borderless icon grid — exact Noesis Studio style!
-            auto grid = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{
-                    UIGridLength::Star(1.0f), UIGridLength::Star(1.0f),
-                    UIGridLength::Star(1.0f), UIGridLength::Star(1.0f)
-                },
-                std::vector<UIGridLength>{}, 4.0f, 4.0f);
-            grid->AutoFlow = true;
+            // Responsive 2-4 column borderless icon grid (2-3 cols in narrow engine docks, 4 cols in wide studio)
+            auto grid = MakeUI<UIGridBox>(4, 4.0f, 4.0f);
+            grid->MinColumnWidth = 40.0f;
             grid->WidthMode = UISizeMode::Fill;
             for (const auto& it : matched)
             {
@@ -2244,6 +2230,7 @@ namespace NoxUI::Editor
             { EditorIcon::LayoutOverlay, "Overlay",    "Overlay" },
             { EditorIcon::Fullscreen,    "ScaleBox",   "ScaleBox" },
             { EditorIcon::LayoutScroll,  "ScrollView", "Scroll" },
+            { EditorIcon::LayoutVStack,  "ItemsRepeater", "Repeater" },
             { EditorIcon::LayoutSpacer,  "Spacer",     "Spacer" }
         });
         addGroup("Basic Input", {
@@ -2490,6 +2477,34 @@ namespace NoxUI::Editor
         addDsBtn("Critical / Dev", 2);
         root->AddChild(dsRow);
 
+        // Engine data exchange: <screen>.data.json next to the .nui (JSON or YAML; arrays feed <ItemsRepeater>).
+        auto ioRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        auto importBtn = MakeUI<UIButton>("Import .data.json", [this]()
+        {
+            const auto p = UIDocument::DataPath(m_CurrentPath);
+            std::string err;
+            if (m_DataContext.LoadFromFile(p, &err))
+            {
+                ApplyDataContext();
+                RebuildDataPanel();
+                SetStatus("Imported data from '" + p.string() + "'");
+            }
+            else
+                SetStatus("Import failed: " + err);
+        });
+        auto exportBtn = MakeUI<UIButton>("Export .data.json", [this]()
+        {
+            const auto p = UIDocument::DataPath(m_CurrentPath);
+            SetStatus(m_DataContext.SaveToFile(p) ? "Exported data to '" + p.string() + "'" : "Export failed: '" + p.string() + "'");
+        });
+        for (auto& b : { importBtn, exportBtn })
+        {
+            b->StyleClasses.push_back("compact");
+            b->WidthMode = UISizeMode::Fill;
+            ioRow->AddChild(b);
+        }
+        root->AddChild(ioRow);
+
         auto addRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
         auto keyIn = MakeUI<UITextInput>("", "Key (e.g. Score)");
         keyIn->WidthMode = UISizeMode::Fill;
@@ -2637,8 +2652,25 @@ namespace NoxUI::Editor
 
     void UIEditorWorkspace::ApplyDataContext()
     {
-        if (m_DocRoot)
-            m_DataContext.ApplyToTree(m_DocRoot.get());
+        if (!m_DocRoot)
+            return;
+        // Design-time: any Command="X" the host has not bound shows what it would send (Play mode / Fullscreen preview).
+        std::function<void(UIElement*)> collect = [&](UIElement* n)
+        {
+            if (!n) return;
+            if (!n->Command.empty() && !m_DataContext.HasCommand(n->Command))
+            {
+                const std::string name = n->Command;
+                m_DataContext.BindCommand(name, [this, name](const std::string& param)
+                {
+                    ShowPreviewToast("Command '" + name + "'" + (param.empty() ? std::string() : " (" + param + ")"));
+                });
+            }
+            for (const auto& ch : n->GetChildren())
+                collect(ch.get());
+        };
+        collect(m_DocRoot.get());
+        m_DataContext.ApplyToTree(m_DocRoot.get());
     }
 
     void UIEditorWorkspace::EvaluateStoryboardAt(float timeSeconds)
@@ -3554,8 +3586,9 @@ namespace NoxUI::Editor
     bool UIEditorWorkspace::LoadDocument(const std::filesystem::path& path)
     {
         std::string err;
-        Ref<UIElement> loaded = UIMarkup::LoadUI(path, &err);
-        if (!loaded) { SetStatus("Load failed: " + err); return false; }
+        UIDocument doc;
+        if (!doc.Load(path, &err)) { SetStatus("Load failed: " + err); return false; }
+        Ref<UIElement> loaded = doc.Root;
         m_CurrentPath = path;
         std::error_code ec;
         if (std::filesystem::exists(path, ec))
@@ -3566,21 +3599,52 @@ namespace NoxUI::Editor
         m_UndoStack.clear();
         m_RedoStack.clear();
         AttachDocument(loaded);
+
+        // Sidecars: timeline (.anim.json), CSS (.nstyle), design-time data (.data.json).
+        int sidecars = 0;
+        if (!doc.Storyboard.Tracks.empty())
+        {
+            m_Storyboard = doc.Storyboard;
+            m_Storyboard.Playing = false;
+            ++sidecars;
+        }
+        if (!doc.Css.empty())
+        {
+            m_CustomCss = doc.Css;
+            if (m_CssEditor) m_CssEditor->Text = m_CustomCss;
+            UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
+            if (ctx && ctx->GetTheme()) ctx->GetTheme()->LoadFromCssString(m_CustomCss);
+            ++sidecars;
+        }
+        if (!doc.SampleData.GetValues().empty() || !doc.SampleData.GetAllItems().empty())
+        {
+            for (const auto& [k, v] : doc.SampleData.GetValues()) m_DataContext.Set(k, v);
+            for (const auto& [k, rows] : doc.SampleData.GetAllItems()) m_DataContext.SetItems(k, rows);
+            ++sidecars;
+        }
         ApplyDataContext();
-        SetStatus("Loaded '" + path.string() + "' (hot-reload active)");
+        RebuildDataPanel();
+        SetStatus("Loaded '" + path.string() + "' + " + std::to_string(sidecars) + " sidecar file(s) (hot-reload active)");
         return true;
     }
 
     bool UIEditorWorkspace::SaveDocument(const std::filesystem::path& path)
     {
         if (!m_DocRoot) return false;
-        if (UIMarkup::SaveXmlFile(*m_DocRoot, path))
+        UIDocument doc;
+        doc.Root = m_DocRoot;
+        doc.Storyboard = m_Storyboard;
+        doc.Storyboard.Playing = false;
+        doc.Css = m_CssEditor ? m_CssEditor->Text : m_CustomCss;
+        for (const auto& [k, v] : m_DataContext.GetValues()) doc.SampleData.Set(k, v);
+        for (const auto& [k, rows] : m_DataContext.GetAllItems()) doc.SampleData.SetItems(k, rows);
+        if (doc.Save(path))
         {
             m_CurrentPath = path;
             std::error_code ec;
             m_WatchedWriteTime = std::filesystem::last_write_time(path, ec);
             m_HasWatchedFile = !ec;
-            SetStatus("Saved '" + path.string() + "'");
+            SetStatus("Saved '" + path.string() + "' (+ .anim.json / .nstyle / .data.json)");
             return true;
         }
         SetStatus("Failed to save '" + path.string() + "'");
@@ -4323,6 +4387,14 @@ namespace NoxUI::Editor
         else if (auto* bd = dynamic_cast<UIBadge*>(created.get()))      bd->SetText("NEW");
         else if (auto* sl = dynamic_cast<UISlider*>(created.get()))     sl->Value = 0.5f;
         else if (auto* pb = dynamic_cast<UIProgressBar*>(created.get())) pb->SetFraction(0.5f);
+        else if (auto* rep = dynamic_cast<UIItemsRepeater*>(created.get()))
+        {
+            // A working sample: rows from the Data panel's "Items" list, each a button sending Command="SelectItem".
+            rep->ItemsSource = "Items";
+            rep->ItemTemplateXml = "<Button Text=\"{Binding Value}\" Command=\"SelectItem\" CommandParameter=\"{Binding Value}\" />";
+            if (!m_DataContext.GetItems("Items"))
+                m_DataContext.SetItems("Items", { { { "Value", "Sword" } }, { { "Value", "Shield" } }, { { "Value", "Potion" } } });
+        }
         else if (IsContainerTag(tagName))
         {
             created->DrawBackground = true;
@@ -4352,6 +4424,11 @@ namespace NoxUI::Editor
 
         PushUndoSnapshot();
         target->AddChild(created);
+        if (dynamic_cast<UIItemsRepeater*>(created.get()))
+        {
+            ApplyDataContext();
+            RebuildDataPanel();
+        }
         SelectElement(created.get());
         RefreshCodeView();
         SetStatus("Added <" + std::string(tagName) + ">");

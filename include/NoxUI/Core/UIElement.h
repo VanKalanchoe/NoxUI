@@ -113,6 +113,8 @@ namespace NoxUI
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
         std::vector<std::pair<std::string, std::string>> PropertyBindings; // XML {Binding Key} pairs: (PropertyName, DataKey)
+        std::string Command;                   // declarative MVVM command name (e.g. Command="StartGame")
+        std::string CommandParameter;          // optional parameter passed to command (supports {Binding ...})
         // Optional interactive state overrides (work cleanly alongside InlineStyle custom colors!)
         std::optional<UIColor> HoverFillColor;
         std::optional<UIColor> HoverBorderColor;

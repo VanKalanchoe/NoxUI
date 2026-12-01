@@ -255,7 +255,7 @@ namespace NoxUI
 
     void UIElement::HashState(UIStateHasher& h) const
     {
-        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
+        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, Command, CommandParameter, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
           Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
           VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,

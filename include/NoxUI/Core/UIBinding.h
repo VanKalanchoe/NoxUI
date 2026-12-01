@@ -1,6 +1,10 @@
 #pragma once
 
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -131,8 +135,7 @@ namespace NoxUI
         sw->OnToggled = [&source](bool v) { source.Set(v); };
     }
 
-    // Dynamic MVVM DataContext (Noesis Studio Design-Time & Runtime Data Binding).
-    // Maps string keys (e.g. "PlayerName", "Health") to string values and applies bindings to reflected widget properties.
+    // Dynamic MVVM DataContext (Design-Time & Runtime Data Binding, Commands, List Sources, and JSON/YAML persistence).
     struct UIPropertyBinding
     {
         std::string ElementName;
@@ -143,6 +146,19 @@ namespace NoxUI
     class UIDataContext
     {
     public:
+        using DataRow = std::unordered_map<std::string, std::string>;
+        using CommandHandler = std::function<void(const std::string& param)>;
+        using CommandMap = std::unordered_map<std::string, CommandHandler>;
+
+        UIDataContext() : m_Commands(std::make_shared<CommandMap>()) {}
+
+        void Clear()
+        {
+            m_Values.clear();
+            m_Items.clear();
+        }
+
+        // Scalar key-value data ({Binding Key})
         void Set(const std::string& key, std::string value)
         {
             m_Values[key] = std::move(value);
@@ -162,6 +178,65 @@ namespace NoxUI
 
         const std::unordered_map<std::string, std::string>& GetValues() const { return m_Values; }
 
+        // Dynamic list / table data (<ItemsRepeater ItemsSource="Inventory">)
+        void SetItems(const std::string& key, std::vector<DataRow> rows)
+        {
+            m_Items[key] = std::move(rows);
+        }
+
+        bool RemoveItems(const std::string& key)
+        {
+            return m_Items.erase(key) > 0;
+        }
+
+        const std::vector<DataRow>* GetItems(std::string_view key) const
+        {
+            if (auto it = m_Items.find(std::string(key)); it != m_Items.end())
+                return &it->second;
+            return nullptr;
+        }
+
+        const std::unordered_map<std::string, std::vector<DataRow>>& GetAllItems() const { return m_Items; }
+
+        // Declarative MVVM Commands (Command="UseItem" CommandParameter="{Binding Id}")
+        void BindCommand(const std::string& name, CommandHandler handler)
+        {
+            if (!m_Commands)
+                m_Commands = std::make_shared<CommandMap>();
+            (*m_Commands)[name] = std::move(handler);
+            ++m_CommandRevision;
+        }
+
+        void BindCommand(const std::string& name, std::function<void()> handler)
+        {
+            BindCommand(name, [fn = std::move(handler)](const std::string&) { if (fn) fn(); });
+        }
+
+        void UnbindCommand(const std::string& name)
+        {
+            if (m_Commands)
+                m_Commands->erase(name);
+            ++m_CommandRevision;
+        }
+
+        bool HasCommand(std::string_view name) const
+        {
+            return m_Commands && m_Commands->find(std::string(name)) != m_Commands->end();
+        }
+
+        bool ExecuteCommand(std::string_view name, const std::string& param = {}) const
+        {
+            if (!m_Commands)
+                return false;
+            if (auto it = m_Commands->find(std::string(name)); it != m_Commands->end() && it->second)
+            {
+                it->second(param);
+                return true;
+            }
+            return false;
+        }
+
+        // Imperative property bindings
         void BindProperty(std::string elementName, std::string propertyName, std::string dataKey)
         {
             for (UIPropertyBinding& b : m_Bindings)
@@ -197,35 +272,21 @@ namespace NoxUI
             return nullptr;
         }
 
-        // Applies both declarative XML {Binding Key} attributes AND imperative registered bindings to the tree.
-        void ApplyToTree(UIElement* root) const
-        {
-            if (!root) return;
-            const UIRegistry& reg = UIRegistry::Get();
-            std::function<void(UIElement*)> applyDeclarative = [&](UIElement* node)
-            {
-                if (!node) return;
-                for (const auto& [propName, dataKey] : node->PropertyBindings)
-                {
-                    if (auto it = m_Values.find(dataKey); it != m_Values.end())
-                        reg.SetProperty(*node, propName, it->second);
-                }
-                for (const auto& ch : node->GetChildren())
-                    applyDeclarative(ch.get());
-            };
-            applyDeclarative(root);
+        // Design-time & runtime JSON/YAML persistence (JSON is valid YAML 1.2).
+        // Scalars -> Set(key, val), nested objects -> dot-flattened keys, arrays -> SetItems(key, rows).
+        bool LoadFromString(std::string_view jsonOrYaml, std::string* outError = nullptr);
+        bool LoadFromFile(const std::filesystem::path& path, std::string* outError = nullptr);
+        std::string SaveToJsonString() const;
+        bool SaveToFile(const std::filesystem::path& path) const;
 
-            for (const UIPropertyBinding& b : m_Bindings)
-            {
-                auto it = m_Values.find(b.DataKey);
-                if (it == m_Values.end()) continue;
-                if (UIElement* target = FindByName(root, b.ElementName))
-                    reg.SetProperty(*target, b.PropertyName, it->second);
-            }
-        }
+        // Applies declarative {Binding Key}, Command handlers, ItemsRepeater templates, and imperative bindings to the tree.
+        void ApplyToTree(UIElement* root) const;
 
     private:
         std::unordered_map<std::string, std::string> m_Values;
+        std::unordered_map<std::string, std::vector<DataRow>> m_Items;
         std::vector<UIPropertyBinding> m_Bindings;
+        std::shared_ptr<CommandMap> m_Commands;
+        uint64_t m_CommandRevision = 1;
     };
 }

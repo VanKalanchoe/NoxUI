@@ -6,6 +6,10 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 #endif
+#ifdef NOXUI_DEMO_HAS_STB_IMAGE
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -27,6 +31,10 @@
 #include <NoxUI/NoxUI.h>
 #include <NoxUI/Backends/noxui_impl_noxrhi.h>
 #include <NoxUI/Backends/noxui_impl_sdl3.h>
+#ifdef NOXUI_DEMO_HAS_STUDIO
+#include <NoxUIEditor/UIEditorWorkspace.h>
+#endif
+#include <unordered_map>
 
 static int g_validationErrors = 0;
 
@@ -263,8 +271,8 @@ namespace
     {
         SDL_Window* window = nullptr;
         NriGraphicsAPI api = NRI_GRAPHICS_API_NONE;
-        int width = 1280;
-        int height = 768;
+        int width = 1472;
+        int height = 860;
         int maxFrames = -1;
         bool vsync = false;
         // (--tearing, without vsync: frames shown as they finish, tearing allowed -- Vulkan IMMEDIATE, D3D12 DXGI_PRESENT_ALLOW_TEARING;
@@ -353,6 +361,14 @@ namespace
         NoxUI::Ref<NoxUI::UILabel> telemetryFpsLabel;
         NoxUI::Ref<NoxUI::UILabel> telemetryGpuLabel;
         NoxUI::Ref<NoxUI::UILabel> telemetryPrimsLabel;
+        int startPanel = -1;          // (--panel N: 0 gallery, 1 UI Studio, 2 Data Binding)
+        NoxUI::UIDataContext bindingDemoData; // (the Data Binding panel's view model: lives as long as the app)
+        NoxUI::UIDocument bindingDemoDoc;
+        struct CachedImage { NoxUI::UITextureID id = NoxUI::kInvalidTextureID; uint32_t w = 0, h = 0; };
+        std::unordered_map<std::string, CachedImage> imageCache;
+#ifdef NOXUI_DEMO_HAS_STUDIO
+        NoxUI::Ref<NoxUI::Editor::UIEditorWorkspace> studio;
+#endif
     };
 }
 
@@ -388,6 +404,27 @@ static NoxUI::Ref<NoxUI::UIElement> buildTelemetryPanel(AppState& state)
     });
     infoCard->AddContent(vsyncCheck);
 
+    // Unified global UI scale (scales layout, MSDF fonts, icons, spacing, and hit-testing uniformly).
+    auto scaleRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
+    scaleRow->WidthMode = UISizeMode::Fill;
+    auto scaleSlider = MakeUI<UISlider>(state.uiContext.GetUIScale() * 100.0f, 75.0f, 175.0f, [&state](float v)
+    {
+        state.uiContext.SetUIScale(v * 0.01f);
+    });
+    scaleSlider->Format = "UI Scale {:.0f}%";
+    scaleSlider->TrackHeight = 5.0f;
+    scaleSlider->ThumbSize = { 6.0f, 16.0f };
+    scaleSlider->ThumbRadius = 2.0f;
+    scaleSlider->WidthMode = UISizeMode::Fill;
+    auto scaleReset = MakeUI<UIButton>("100%", [&state, scaleSlider]()
+    {
+        scaleSlider->Value = 100.0f;
+        state.uiContext.SetUIScale(1.0f);
+    });
+    scaleRow->AddChild(scaleSlider);
+    scaleRow->AddChild(scaleReset);
+    infoCard->AddContent(scaleRow);
+
     auto reloadThemeBtn = MakeUI<UIButton>("Reload DefaultDark.nstyle", [&state]()
     {
         const auto themePath = resolveAssetPath("assets/themes/DefaultDark.nstyle");
@@ -399,6 +436,150 @@ static NoxUI::Ref<NoxUI::UIElement> buildTelemetryPanel(AppState& state)
 
     page->AddChild(infoCard);
     return page;
+}
+
+// Showcases NoxUI's newest features in one declarative .nui screen:
+// {Binding ...} + UIDataContext (JSON/YAML), declarative Command="...", dynamic <ItemsRepeater>,
+// custom-styled UISlider & UIToggleSwitch, clipped bitmap <Image> with border-on-top, vector <Path>,
+// <ScaleBox> auto-scaling, Observable<T> two-way bindings, and UIDocument JSON Storyboard playback.
+static const char* kBindingDemoNui = R"NUI(
+<VStack Name="BindRoot" Spacing="12" Padding="16">
+  <HStack Spacing="14">
+    <Box Width="96" Height="116" Bg="#111622" BorderColor="#3794FF" BorderThickness="2" Radius="8" ClipChildren="true" HoverScale="1.04" HoverBorderColor="#93C5FD">
+      <Image Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" />
+    </Box>
+    <VStack Width="Fill" Spacing="6">
+      <HStack Spacing="8">
+        <Path Data="M12 2 L15 9 L22 9 L16.5 13.5 L18.5 21 L12 16.8 L5.5 21 L7.5 13.5 L2 9 L9 9 Z" ViewBox="0, 0, 24, 24" Size="22" Stroke="#F5B942" StrokeWidth="2" VAlign="Center" />
+        <Label Name="Heading" Text="{Binding PlayerName}" FontSize="22" Font="Fantasy" TextColor="#F3F6FC" VAlign="Center" />
+        <Badge Text="{Binding Rank}" Color="#FF4655" TextColor="#FFFFFF" Font="Bold" FontSize="11.5" VAlign="Center" />
+      </HStack>
+      <Label Text="{Binding Status}" FontSize="14.5" TextColor="#A6B0C2" />
+      <ProgressBar Name="HpBar" Progress="{Binding Health}" Text="{Binding HealthText}" Height="22" Bg="#1A0E12" BorderColor="#61222C" BorderThickness="1" Radius="4" FillColor="#EA3B4F" FillBottom="#9B1528" Font="Bold" FontSize="12.5" TextColor="#FFFFFF" />
+      <HStack Spacing="12">
+        <Slider Name="VolumeSlider" Width="Fill" Min="0" Max="1" Accent="#FF4655" TrackColor="#1E232E" ThumbColor="#F6F7FA" TrackHeight="6" ThumbSize="6, 18" ThumbRadius="1" Format="Master Audio {:.2f}" Font="SemiBold" />
+        <HStack Spacing="6" VAlign="Center">
+          <Label Text="Hardcore" FontSize="13.5" TextColor="#C8D0DF" VAlign="Center" />
+          <ToggleSwitch Name="HardcoreToggle" Accent="#FF4655" OffColor="#252B37" KnobColor="#F4F6FA" TrackRadius="2" ShowStateText="true" />
+        </HStack>
+      </HStack>
+    </VStack>
+  </HStack>
+  <Box Bg="#121620" BorderColor="#262E3F" BorderThickness="1" Radius="6" Padding="10" Height="74">
+    <ScaleBox ReferenceSize="540, 52" AutoScale="true">
+      <HStack Spacing="12" VAlign="Center">
+        <Badge Text="SCALEBOX" Color="#2563EB" TextColor="#FFFFFF" Font="Bold" FontSize="11" VAlign="Center" />
+        <Label Text="Resolution-independent HUD strip (auto-scales smoothly with container size)" FontSize="13.5" TextColor="#D4DCEB" VAlign="Center" />
+      </HStack>
+    </ScaleBox>
+  </Box>
+  <Label Text="Dynamic Inventory (&lt;ItemsRepeater ItemsSource=&quot;Inventory&quot; Columns=&quot;3&quot;&gt; + Command=&quot;UseItem&quot;)" FontSize="14" Font="SemiBold" TextColor="#A6B0C2" />
+  <ItemsRepeater Name="InventoryGrid" ItemsSource="Inventory" Columns="3" Spacing="8"
+    ItemTemplate="&lt;Button Text=&quot;{Binding Name}&quot; Tooltip=&quot;{Binding Desc}&quot; Command=&quot;UseItem&quot; CommandParameter=&quot;{Binding Name}&quot; /&gt;" />
+  <HStack Spacing="8">
+    <Button Name="HealBtn" Text="Heal +25" Command="Heal" />
+    <Button Name="HitBtn" Text="Take Hit -40" Command="Hit" />
+    <Button Name="LootBtn" Text="Loot Item" Command="Loot" />
+    <Button Name="JsonPresetBtn" Text="Load Boss JSON" Command="LoadBossJson" />
+    <Button Name="ReplayBtn" Text="Replay Storyboard" Command="ReplayIntro" Variant="primary" />
+  </HStack>
+</VStack>
+)NUI";
+
+static const char* kBindingDemoAnim = R"JSON({
+  "Name": "Intro", "Duration": 0.75, "Loop": false,
+  "Tracks": [
+    { "Target": "BindRoot", "Property": "Opacity", "Keys": [ { "t": 0, "v": 0 }, { "t": 0.45, "v": 1 } ] },
+    { "Target": "Heading", "Property": "TranslateX", "Keys": [ { "t": 0, "v": -36 }, { "t": 0.6, "v": 0, "ease": "EaseOutBack" } ] }
+  ]
+})JSON";
+
+static NoxUI::Ref<NoxUI::UIElement> buildBindingDemoPanel(AppState& state)
+{
+    using namespace NoxUI;
+    UIDataContext& vm = state.bindingDemoData;
+    UIDocument& doc = state.bindingDemoDoc;
+
+    std::string err;
+    doc.Root = UIMarkup::LoadXmlString(kBindingDemoNui, &err);
+    if (!doc.Root)
+        return MakeUI<UILabel>("Binding demo markup failed: " + err);
+    LoadStoryboardJson(kBindingDemoAnim, doc.Storyboard);
+
+    // Game state -> view model (what an engine does whenever its data changes).
+    struct Player { std::string name = "Alex_Builder"; std::string rank = "LVL 42"; int hp = 380, maxHp = 500; std::vector<std::pair<std::string, std::string>> items; };
+    static Player player;
+    player.items = { { "Iron Sword", "+12 attack" }, { "Oak Shield", "+8 armor" }, { "Crimson Elixir", "Restores 70 HP" } };
+    auto push = [&state, &vm]()
+    {
+        vm.Set("PlayerName", player.name);
+        vm.Set("Rank", player.rank);
+        vm.Set("Health", std::to_string(static_cast<float>(player.hp) / static_cast<float>(player.maxHp)));
+        vm.Set("HealthText", std::to_string(player.hp) + " / " + std::to_string(player.maxHp));
+        vm.Set("Status", player.hp <= 120 ? "Critical health! Use Crimson Elixir." : "Live MVVM DataContext - " + std::to_string(player.items.size()) + " inventory items");
+        std::vector<UIDataContext::DataRow> rows;
+        for (const auto& [n, d] : player.items)
+            rows.push_back({ { "Name", n }, { "Desc", d } });
+        vm.SetItems("Inventory", std::move(rows));
+        vm.ApplyToTree(state.bindingDemoDoc.Root.get());
+    };
+
+    // Commands from the markup -> game code.
+    vm.BindCommand("Heal", [push]() { player.hp = std::min(player.maxHp, player.hp + 25); push(); });
+    vm.BindCommand("Hit", [push]() { player.hp = std::max(0, player.hp - 40); push(); });
+    vm.BindCommand("Loot", [push]()
+    {
+        static int n = 0;
+        player.items.push_back({ "Relic #" + std::to_string(++n), "Found in dungeon" });
+        push();
+    });
+    vm.BindCommand("LoadBossJson", [&state, &vm]()
+    {
+        const char* bossJson = R"JSON({
+          "PlayerName": "Valkyrie_Zero",
+          "Rank": "BOSS",
+          "Health": "0.24",
+          "HealthText": "120 / 500",
+          "Status": "Loaded directly from JSON via UIDataContext::LoadFromString()",
+          "Inventory": [
+            { "Name": "Obsidian Greatsword", "Desc": "+45 fire damage" },
+            { "Name": "Phoenix Feather", "Desc": "Auto-revive on death" },
+            { "Name": "Aegis Ward", "Desc": "Blocks 80% spell damage" },
+            { "Name": "Mana Crystal", "Desc": "+150 MP instant" }
+          ]
+        })JSON";
+        vm.LoadFromString(bossJson);
+        vm.ApplyToTree(state.bindingDemoDoc.Root.get());
+        state.uiContext.PushToast("Loaded Boss JSON snapshot into UIDataContext");
+    });
+    vm.BindCommand("UseItem", [&state](const std::string& item) { state.uiContext.PushToast("Command UseItem(\"" + item + "\")"); });
+    vm.BindCommand("ReplayIntro", [&doc]() { doc.PlayStoryboard(true); });
+    push();
+
+    // Two-way bindings: C++ Observable<T> <-> UI widgets.
+    static Observable<float> volume{ 0.72f };
+    static Observable<bool> hardcore{ true };
+    if (UISlider* s = UIMarkup::FindByName<UISlider>(*doc.Root, "VolumeSlider"))
+        BindTwoWay(volume, Ref<UISlider>(s));
+    if (UIToggleSwitch* sw = UIMarkup::FindByName<UIToggleSwitch>(*doc.Root, "HardcoreToggle"))
+        BindTwoWay(hardcore, Ref<UIToggleSwitch>(sw));
+
+    // Plays the authored intro storyboard until it finishes (settled idle frames resume once done).
+    doc.Root->OnSync = [&doc]()
+    {
+        if (doc.Storyboard.Playing)
+            doc.UpdateStoryboard(1.0f / 60.0f);
+    };
+    if (state.maxFrames > 0)
+        doc.EvaluateStoryboardAt(doc.Storyboard.Duration);
+    else
+        doc.PlayStoryboard(true);
+
+    auto scroll = MakeUI<UIScrollView>();
+    scroll->WidthMode = UISizeMode::Fill;
+    scroll->HeightMode = UISizeMode::Fill;
+    scroll->AddChild(doc.Root);
+    return scroll;
 }
 
 static void initNoxUI(AppState& state)
@@ -441,6 +622,39 @@ static void initNoxUI(AppState& state)
     // Ensure default MSDF font atlas is built and uploaded
     NoxUI::UIFont::GetDefault();
 
+    // Named fonts and bitmap images, as the UI Studio's templates (and any .nui screen) use them.
+    NoxUI::UIFont::RegisterFontPath("Regular",  resolveAssetPath("assets/fonts/OpenSans-Regular.ttf"));
+    NoxUI::UIFont::RegisterFontPath("SemiBold", resolveAssetPath("assets/fonts/OpenSans-SemiBold.ttf"));
+    NoxUI::UIFont::RegisterFontPath("Bold",     resolveAssetPath("assets/fonts/OpenSans-Bold.ttf"));
+    NoxUI::UIFont::RegisterFontPath("Fantasy",  resolveAssetPath("assets/fonts/Cinzel-Bold.ttf"));
+    NoxUI::UIFont::RegisterFontPath("Pixel",    resolveAssetPath("assets/fonts/Silkscreen-Bold.ttf"));
+#ifdef NOXUI_DEMO_HAS_STB_IMAGE
+    if (state.api != NRI_GRAPHICS_API_NONE)
+    {
+        NoxUI::UIImage::SetTextureLoader([s = &state](const std::string& path, NoxUI::UITextureID& outId, uint32_t& outW, uint32_t& outH) -> bool
+        {
+            auto it = s->imageCache.find(path);
+            if (it == s->imageCache.end())
+            {
+                AppState::CachedImage entry{};
+                int w = 0, h = 0, comp = 0;
+                if (stbi_uc* pixels = stbi_load(resolveAssetPath(path).string().c_str(), &w, &h, &comp, 4))
+                {
+                    if (w > 0 && h > 0)
+                        entry = { NoxUI_ImplNoxRHI_CreateTexture(static_cast<uint32_t>(w), static_cast<uint32_t>(h), pixels, true),
+                                  static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
+                    stbi_image_free(pixels);
+                }
+                it = s->imageCache.emplace(path, entry).first;
+            }
+            outId = it->second.id;
+            outW = it->second.w;
+            outH = it->second.h;
+            return outId != NoxUI::kInvalidTextureID;
+        });
+    }
+#endif
+
     // Populate dockable demo gallery + telemetry panel
     auto gallery = NoxUI::CreateUIDemoGallery(state.uiContext);
     if (state.startTab >= 0)
@@ -461,7 +675,40 @@ static void initNoxUI(AppState& state)
         }
     }
     state.dockSpace->AddPanel("NoxUI Component Gallery", gallery, NoxUI::UIDockDropZone::Center);
-    state.dockSpace->AddPanel("NoxRHI Telemetry", buildTelemetryPanel(state), NoxUI::UIDockDropZone::Right, "NoxUI Component Gallery", 0.27f);
+    state.dockSpace->AddPanel("Modern UI & MVVM", buildBindingDemoPanel(state), NoxUI::UIDockDropZone::Center, "NoxUI Component Gallery");
+#ifdef NOXUI_DEMO_HAS_STUDIO
+    // The UI Studio as one more tab next to the gallery: the same widget an engine editor embeds (NoxUI::EditorTools). It
+    // inherits this app's theme (DefaultDark.nstyle) -- no theme of its own.
+    state.studio = NoxUI::MakeUI<NoxUI::Editor::UIEditorWorkspace>(&state.uiContext);
+    state.studio->OnThemeChanged = [&state](const NoxUI::Ref<NoxUI::UITheme>& t)
+    {
+        state.uiTheme = t;
+        state.uiContext.SetTheme(t);
+    };
+    state.studio->LoadTemplate(1);
+    state.dockSpace->AddPanel("UI Studio", state.studio, NoxUI::UIDockDropZone::Center, "NoxUI Component Gallery");
+#endif
+    state.dockSpace->AddPanel("NoxRHI Telemetry", buildTelemetryPanel(state), NoxUI::UIDockDropZone::Right, "NoxUI Component Gallery", 0.22f);
+
+    {
+        const int targetPanel = state.startPanel >= 0 ? state.startPanel : 0;
+        const char* titles[] = { "NoxUI Component Gallery", "UI Studio", "Modern UI & MVVM" };
+        if (targetPanel >= 0 && targetPanel < 3)
+        {
+            std::vector<NoxUI::UIElement*> open{ state.dockSpace.get() };
+            while (!open.empty())
+            {
+                NoxUI::UIElement* element = open.back();
+                open.pop_back();
+                if (auto* tabs = dynamic_cast<NoxUI::UITabPanel*>(element))
+                    for (size_t i = 0; i < tabs->GetTabCount(); ++i)
+                        if (tabs->GetTabTitle(i) == titles[targetPanel])
+                            tabs->SetActiveTab(i);
+                for (const auto& ch : element->GetChildren())
+                    open.push_back(ch.get());
+            }
+        }
+    }
 
     state.uiInitialized = true;
 }
@@ -474,6 +721,11 @@ static void shutdownNoxUI(AppState& state)
     if (state.viewportManager)
         state.viewportManager->Shutdown();
     state.viewportManager.reset();
+#ifdef NOXUI_DEMO_HAS_STUDIO
+    state.studio.reset();
+#endif
+    state.bindingDemoDoc.Root.reset();
+    NoxUI::UIImage::SetTextureLoader({});
     state.dockSpace.reset();
     state.uiTheme.reset();
     state.uiContext.SetRoot(nullptr);
@@ -684,6 +936,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             state->api = NRI_GRAPHICS_API_D3D12;
         else if (std::strcmp(argv[i], "--tab") == 0 && i + 1 < argc)
             state->startTab = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--panel") == 0 && i + 1 < argc)
+            state->startPanel = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--trace-ui-changes") == 0)
         {
             state->traceUiChanges = true;
@@ -758,7 +1012,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         state->resourceHeap = state->device.createDescriptorHeap({
             .type = NRI_DESCRIPTOR_HEAP_RESOURCE,
             .maxBufferDescriptors = 128,
-            .maxImageDescriptors = 128
+            .maxImageDescriptors = 256
         });
 
         nri::SamplerDesc defaultSampler{};

@@ -15,6 +15,7 @@
 #include "NoxUI/Widgets/UIDragScalar.h"
 #include "NoxUI/Widgets/UIIcon.h"
 #include "NoxUI/Widgets/UIImage.h"
+#include "NoxUI/Widgets/UIItemsRepeater.h"
 #include "NoxUI/Widgets/UILabel.h"
 #include "NoxUI/Widgets/UIPath.h"
 #include "NoxUI/Widgets/UIProgressBar.h"
@@ -411,6 +412,7 @@ namespace NoxUI
         if (dynamic_cast<const UIBadge*>(&element)) return "Badge";
         if (dynamic_cast<const UIIcon*>(&element)) return "Icon";
         if (dynamic_cast<const UIImage*>(&element)) return "Image";
+        if (dynamic_cast<const UIItemsRepeater*>(&element)) return "ItemsRepeater";
         if (dynamic_cast<const UIPath*>(&element)) return "Path";
         return "Element";
     }
@@ -526,6 +528,12 @@ namespace NoxUI
             { "Tooltip", "General", UIPropKind::String,
               [](const UIElement& e) { return e.Tooltip; },
               [](UIElement& e, std::string_view v) { e.Tooltip = std::string(v); return true; } },
+            { "Command", "Events", UIPropKind::String,
+              [](const UIElement& e) { return e.Command; },
+              [](UIElement& e, std::string_view v) { e.Command = std::string(Trim(v)); return true; } },
+            { "CommandParameter", "Events", UIPropKind::String,
+              [](const UIElement& e) { return e.CommandParameter; },
+              [](UIElement& e, std::string_view v) { e.CommandParameter = std::string(v); return true; } },
             { "Visible", "Layout", UIPropKind::Bool,
               [](const UIElement& e) { return e.Visible ? "true" : "false"; },
               [](UIElement& e, std::string_view v) { return ParseBool(v, e.Visible); } },
@@ -1244,6 +1252,47 @@ namespace NoxUI
             { "Size", "Layout", UIPropKind::Float,
               [](const UIElement& e) { return FormatFloat(static_cast<const UIPath&>(e).Size); },
               [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIPath&>(e).Size); } }
+        });
+
+        Register<UIItemsRepeater>("ItemsRepeater", "Element", {
+            { "ItemsSource", "Data", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIItemsRepeater&>(e).ItemsSource; },
+              [](UIElement& e, std::string_view v) {
+                  auto& r = static_cast<UIItemsRepeater&>(e);
+                  r.ItemsSource = std::string(Trim(v));
+                  r.InvalidateItems();
+                  return true;
+              } },
+            { "ItemTemplate", "Data", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIItemsRepeater&>(e).ItemTemplateXml; },
+              [](UIElement& e, std::string_view v) {
+                  auto& r = static_cast<UIItemsRepeater&>(e);
+                  r.ItemTemplateXml = std::string(v);
+                  r.InvalidateItems();
+                  return true;
+              } },
+            { "Orientation", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  return static_cast<const UIItemsRepeater&>(e).Orientation == UIOrientation::Horizontal ? "Horizontal" : "Vertical";
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  auto& r = static_cast<UIItemsRepeater&>(e);
+                  if (v == "Horizontal") { r.Orientation = UIOrientation::Horizontal; return true; }
+                  if (v == "Vertical") { r.Orientation = UIOrientation::Vertical; return true; }
+                  return false;
+              } },
+            { "Spacing", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIItemsRepeater&>(e).Spacing); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIItemsRepeater&>(e).Spacing); } },
+            { "Columns", "Layout", UIPropKind::Int,
+              [](const UIElement& e) { return std::to_string(static_cast<const UIItemsRepeater&>(e).Columns); },
+              [](UIElement& e, std::string_view v) {
+                  uint32_t c = 1;
+                  if (!ParseUInt(v, c) || c == 0) return false;
+                  static_cast<UIItemsRepeater&>(e).Columns = static_cast<int>(c);
+                  return true;
+              } }
         });
     }
 }

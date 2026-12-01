@@ -20,7 +20,7 @@ endif()
 option(NOXUI_BUILD_SDL3_BACKEND   "Provide header-only SDL3 platform backend target (NoxUI::SDL3)" ON)
 option(NOXUI_BUILD_NOXRHI_BACKEND "Provide header-only NoxRHI renderer backend target (NoxUI::NoxRHI)" ON)
 option(NOXUI_BUILD_EXAMPLES       "Build standalone NoxUI examples (UIDemo)" ON)
-option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library and standalone NoxUIEditor app" OFF)
+option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library and standalone NoxUIEditor app" ON)
 option(NOXUI_BUILD_TESTS          "Build NoxUI's headless tests (UIFrameReplay)" ON)
 
 set(NOXRHI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendors/NoxRHI" CACHE PATH "Path to NoxRHI repository")
@@ -242,6 +242,15 @@ if(NOXUI_BUILD_EDITOR)
             COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:NoxUIEditor>/assets"
             COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:NoxUIEditor>/shaders"
         )
+    endif()
+
+    # UIDemo hosts the same UI Studio as a dockable tab (the way an engine editor embeds it).
+    if(TARGET UIDemo)
+        target_link_libraries(UIDemo PRIVATE NoxUI::EditorTools)
+        target_compile_definitions(UIDemo PRIVATE NOXUI_DEMO_HAS_STUDIO=1)
+        if(Stb_FOUND OR DEFINED Stb_INCLUDE_DIR)
+            target_compile_definitions(UIDemo PRIVATE NOXUI_DEMO_HAS_STB_IMAGE=1)
+        endif()
     endif()
 endif()
 

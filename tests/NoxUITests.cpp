@@ -1205,6 +1205,92 @@ namespace
 #endif
 }
 
+// Data-driven screens: {Binding} survives .nuib cooking, Command wires buttons, ItemsRepeater builds rows from list data
+// (and is not saved with its generated children), JSON/YAML data loads, and storyboards round-trip through JSON.
+static void TestDataContextCommandsRepeaterAndDocument()
+{
+    using namespace NoxUI;
+    const char* xml = R"(<VStack Name="Root">
+  <Label Name="Title" Text="{Binding Title}" />
+  <Button Name="Go" Text="Go" Command="Start" CommandParameter="fast" />
+  <ItemsRepeater Name="List" ItemsSource="Items" ItemTemplate="&lt;Button Text=&quot;{Binding Name}&quot; Command=&quot;Pick&quot; CommandParameter=&quot;{Binding Name}&quot; /&gt;" />
+</VStack>)";
+    std::string err;
+    Ref<UIElement> root = UIMarkup::LoadXmlString(xml, &err);
+    CHECK(root && err.empty());
+    if (!root) return;
+
+    // .nuib keeps {Binding} and Command.
+    std::vector<uint8_t> bytes;
+    CHECK(UIMarkup::CookToBinary(*root, bytes));
+    Ref<UIElement> cooked = UIMarkup::LoadBinary(bytes.data(), bytes.size(), &err);
+    CHECK(cooked != nullptr);
+    if (cooked)
+    {
+        UIElement* t = UIMarkup::FindByName(*cooked, "Title");
+        CHECK(t && t->PropertyBindings.size() == 1 && t->PropertyBindings[0].second == "Title");
+        UIElement* go = UIMarkup::FindByName(*cooked, "Go");
+        CHECK(go && go->Command == "Start" && go->CommandParameter == "fast");
+    }
+
+    UIDataContext data;
+    CHECK(data.LoadFromString(R"({ "Title": "Hello", "Player": { "Hp": 42 }, "Items": [ { "Name": "Sword" }, { "Name": "Shield" } ] })", &err));
+    CHECK(data.Get("Title") == "Hello" && data.Get("Player.Hp") == "42");
+    CHECK(data.GetItems("Items") && data.GetItems("Items")->size() == 2);
+
+    std::string started, picked;
+    data.BindCommand("Start", [&](const std::string& p) { started = p; });
+    data.BindCommand("Pick", [&](const std::string& p) { picked = p; });
+    data.ApplyToTree(root.get());
+
+    auto* title = UIMarkup::FindByName<UILabel>(*root, "Title");
+    CHECK(title && title->Text == "Hello");
+    auto* list = UIMarkup::FindByName<UIItemsRepeater>(*root, "List");
+    CHECK(list && list->GetChildren().size() == 2);
+    CHECK(list && list->Measure().y > 10.0f);
+    auto* go = UIMarkup::FindByName<UIButton>(*root, "Go");
+    CHECK(go && go->OnClick);
+    if (go && go->OnClick) go->OnClick(); // (no UIContext current: runs at once)
+    CHECK(started == "fast");
+    if (list && list->GetChildren().size() == 2)
+    {
+        auto* second = dynamic_cast<UIButton*>(list->GetChildren()[1].get());
+        CHECK(second && second->GetText() == "Shield");
+        if (second && second->OnClick) second->OnClick();
+        CHECK(picked == "Shield");
+    }
+
+    // Re-applying the same data keeps the rows; new rows rebuild them.
+    UIElement* firstRow = list ? list->GetChildren()[0].get() : nullptr;
+    data.ApplyToTree(root.get());
+    CHECK(list && list->GetChildren()[0].get() == firstRow);
+    data.SetItems("Items", { { { "Name", "A" } }, { { "Name", "B" } }, { { "Name", "C" } } });
+    data.ApplyToTree(root.get());
+    CHECK(list && list->GetChildren().size() == 3);
+
+    // Generated rows are not saved; the template is.
+    const std::string saved = UIMarkup::SaveXmlString(*root);
+    CHECK(saved.find("ItemTemplate=") != std::string::npos && saved.find("Text=\"A\"") == std::string::npos);
+
+    // JSON export -> import round trip.
+    UIDataContext again;
+    CHECK(again.LoadFromString(data.SaveToJsonString(), &err));
+    CHECK(again.Get("Title") == "Hello" && again.GetItems("Items") && again.GetItems("Items")->size() == 3);
+
+    // Storyboard JSON round trip + runtime evaluation through UIDocument.
+    UIStoryboard sb;
+    sb.Duration = 1.0f;
+    sb.Loop = false;
+    sb.FindOrAddTrack("Title", UIAnimProp::Opacity).SetKeyframe(0.0f, 0.0f);
+    sb.FindOrAddTrack("Title", UIAnimProp::Opacity).SetKeyframe(1.0f, 1.0f, UIEasing::Linear);
+    UIDocument doc;
+    doc.Root = root;
+    CHECK(LoadStoryboardJson(SaveStoryboardJson(sb), doc.Storyboard, &err));
+    CHECK(doc.Storyboard.Tracks.size() == 1 && doc.Storyboard.Tracks[0].Keyframes.size() == 2 && !doc.Storyboard.Loop);
+    doc.EvaluateStoryboardAt(0.5f);
+    CHECK(title && std::abs(title->Opacity - 0.5f) < 0.01f);
+}
+
 int main()
 {
     TestRefAndWeakRef();
@@ -1230,6 +1316,7 @@ int main()
     TestLiveInspectorOverlay();
     TestFixedSizeUnderStretchAndCoreUpgrades();
     TestPaintCacheWithRenderTransformAndOpacity();
+    TestDataContextCommandsRepeaterAndDocument();
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif
