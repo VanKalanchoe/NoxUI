@@ -150,11 +150,7 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 Texture2D loadUITexture(UIPushConstants pc, uint textureIndex)
 {
     uint slot = pc.imageHeapIndexOffset + textureIndex;
-#ifdef NOX_VULKAN
-    return Texture2D.Handle(uint2(slot, 0));
-#else
     return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
-#endif
 }
 
 struct UIVSOutput
@@ -661,6 +657,12 @@ inline NoxUI::UITextureID NoxUI_ImplNoxRHI_CreateTexture(uint32_t width, uint32_
     bd->uploadCmd.begin(0, true);
     const size_t mipOffset = 0;
     tex.recordUpload(bd->uploadCmd.handle(), staging.handle(), 0, { &mipOffset, 1 });
+    const nri::TextureBarrierDesc toRead[] = { {
+        .texture = tex.handle(),
+        .before = { nri::AccessBits::TransferWrite, nri::StageBits::Transfer },
+        .after = { nri::AccessBits::ShaderRead, nri::StageBits::Fragment }
+    } };
+    bd->uploadCmd.resourceBarriers(toRead, {});
     bd->uploadCmd.end(0);
     bd->device->submitAndWait(bd->uploadCmd, 0);
 

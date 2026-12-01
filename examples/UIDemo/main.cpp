@@ -284,6 +284,7 @@ namespace
         bool fullscreen = false;
         bool resizeTest = false;
         bool minimizeTest = false;
+        bool tabCycleTest = false;
         bool enableViewports = true;
         bool needsResize = false;
         uint32_t frameNumber = 0;
@@ -628,6 +629,12 @@ static void initNoxUI(AppState& state)
     NoxUI::UIFont::RegisterFontPath("Bold",     resolveAssetPath("assets/fonts/OpenSans-Bold.ttf"));
     NoxUI::UIFont::RegisterFontPath("Fantasy",  resolveAssetPath("assets/fonts/Cinzel-Bold.ttf"));
     NoxUI::UIFont::RegisterFontPath("Pixel",    resolveAssetPath("assets/fonts/Silkscreen-Bold.ttf"));
+    // Pre-upload named font atlases before the render loop so switching tabs never triggers mid-frame GPU waitIdle/upload stalls.
+    if (state.api != NRI_GRAPHICS_API_NONE)
+    {
+        for (const char* fontName : { "SemiBold", "Bold", "Fantasy", "Pixel" })
+            NoxUI::UIFont::GetFont(fontName);
+    }
 #ifdef NOXUI_DEMO_HAS_STB_IMAGE
     if (state.api != NRI_GRAPHICS_API_NONE)
     {
@@ -924,6 +931,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             state->resizeTest = true;
         else if (std::strcmp(argv[i], "--minimize-test") == 0)
             state->minimizeTest = true;
+        else if (std::strcmp(argv[i], "--tab-cycle-test") == 0)
+            state->tabCycleTest = true;
         else if (std::strcmp(argv[i], "--vsync") == 0)
             state->vsync = true;
         else if (std::strcmp(argv[i], "--tearing") == 0)
@@ -1149,6 +1158,26 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             state->width = 1152;
             state->height = 720;
             state->needsResize = true;
+        }
+        if (state->tabCycleTest && (state->frameNumber == 5 || state->frameNumber == 10 || state->frameNumber == 15 || state->frameNumber == 20))
+        {
+            const char* seq[] = { "Modern UI & MVVM", "UI Studio", "NoxUI Component Gallery", "UI Studio" };
+            const char* want = seq[(state->frameNumber / 5) - 1];
+            std::vector<NoxUI::UIElement*> open{ state->dockSpace.get() };
+            while (!open.empty())
+            {
+                NoxUI::UIElement* element = open.back();
+                open.pop_back();
+                if (auto* tabs = dynamic_cast<NoxUI::UITabPanel*>(element))
+                    for (size_t i = 0; i < tabs->GetTabCount(); ++i)
+                        if (tabs->GetTabTitle(i) == want)
+                        {
+                            tabs->SetActiveTab(i);
+                            state->uiContext.RequestRedraw();
+                        }
+                for (const auto& ch : element->GetChildren())
+                    open.push_back(ch.get());
+            }
         }
 
         const bool minimized = (SDL_GetWindowFlags(state->window) & SDL_WINDOW_MINIMIZED) != 0;

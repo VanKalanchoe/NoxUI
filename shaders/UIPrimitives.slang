@@ -96,11 +96,9 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 
 Texture2D loadUITexture(uint slot)
 {
-#ifdef NOX_VULKAN
-    return Texture2D.Handle(uint2(slot, 0));
-#else
+    // A single UI draw call mixes primitives from different texture slots (glyph cache, MSDF atlases, bitmap images)
+    // within the same warp/subgroup: mark the descriptor index non-uniform on BOTH Vulkan and D3D12.
     return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
-#endif
 }
 
 struct UIVSOutput
