@@ -141,8 +141,8 @@ if not exist "%VCPKG_ROOT%\vcpkg.exe" (
 if not exist "%TEMP%\vcpkg-cache" mkdir "%TEMP%\vcpkg-cache"
 set "VCPKG_BINARY_SOURCES=clear;files,%TEMP%\vcpkg-cache,readwrite"
 
-echo Ensuring glm, yaml-cpp, freetype, sdl3, stb, and thorvg ^(x64-windows^) are installed via vcpkg...
-"%VCPKG_ROOT%\vcpkg.exe" install glm yaml-cpp freetype sdl3 stb thorvg --triplet=x64-windows
+echo Ensuring glm, yaml-cpp, freetype, sdl3, stb, thorvg, and LGPL ffmpeg ^(x64-windows^) are installed via vcpkg...
+"%VCPKG_ROOT%\vcpkg.exe" install glm yaml-cpp freetype sdl3 stb thorvg "ffmpeg[core,avcodec,avformat,swscale,dav1d]" --triplet=x64-windows
 if errorlevel 1 (
     echo ERROR: Failed to install vcpkg packages.
     goto :fail

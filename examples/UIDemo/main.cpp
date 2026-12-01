@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <map>.
+#include <map>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -31,6 +31,9 @@
 #include <NoxUI/NoxUI.h>
 #include <NoxUI/Backends/noxui_impl_noxrhi.h>
 #include <NoxUI/Backends/noxui_impl_sdl3.h>
+#ifdef NOXUI_HAS_FFMPEG
+#include <NoxUI/Backends/noxui_video_ffmpeg.h>
+#endif
 #ifdef NOXUI_DEMO_HAS_STUDIO
 #include <NoxUIEditor/UIEditorWorkspace.h>
 #endif
@@ -588,6 +591,10 @@ static void initNoxUI(AppState& state)
     NoxUI::SetLogCallback(onUILog);
     NoxUI::UIFont::SetPathResolver(resolveAssetPath);
     NoxUI::UILottie::SetPathResolver(resolveAssetPath);
+    NoxUI::UIVideo::SetPathResolver(resolveAssetPath);
+#ifdef NOXUI_HAS_FFMPEG
+    NoxUI_VideoFFmpeg_Init();
+#endif
     NoxUI::UIFont::SetDefaultFontPath(resolveAssetPath("assets/fonts/OpenSans-Regular.ttf"));
 
     state.uiTheme = NoxUI::UITheme::CreateDefault();
@@ -750,6 +757,11 @@ static void shutdownNoxUI(AppState& state)
 #endif
     state.bindingDemoDoc.Root.reset();
     NoxUI::UIImage::SetTextureLoader({});
+    NoxUI::UILottie::SetPathResolver({});
+    NoxUI::UIVideo::SetPathResolver({});
+#ifdef NOXUI_HAS_FFMPEG
+    NoxUI_VideoFFmpeg_Shutdown();
+#endif
     state.dockSpace.reset();
     state.uiTheme.reset();
     state.uiContext.SetRoot(nullptr);

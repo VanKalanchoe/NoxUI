@@ -16,9 +16,57 @@ namespace NoxUI
             SetSource(src);
     }
 
+    UIVideo::~UIVideo()
+    {
+        ReleaseVideoResources();
+    }
+
     void UIVideo::SetDecoderFactory(DecoderFactory factory)
     {
         s_DecoderFactory = std::move(factory);
+    }
+
+    void UIVideo::ReleaseVideoResources()
+    {
+        m_Decoder.reset();
+        if (m_FrameTexId != kInvalidTextureID)
+        {
+            UIImage::DestroyTexture(m_FrameTexId);
+            m_FrameTexId = kInvalidTextureID;
+        }
+        m_FrameTexW = 0;
+        m_FrameTexH = 0;
+        m_FrameSize = { 0.0f, 0.0f };
+        m_DecodedFrames = 0;
+        m_OpenAttempted = false;
+    }
+
+    void UIVideo::EnsureOpened()
+    {
+        if (m_OpenAttempted || m_Source.empty() || !s_DecoderFactory)
+            return;
+        m_OpenAttempted = true;
+
+        std::filesystem::path resolved(m_Source);
+        std::error_code ec;
+        if (!std::filesystem::exists(resolved, ec) && s_PathResolver)
+            resolved = s_PathResolver(resolved);
+        if (!std::filesystem::exists(resolved, ec))
+        {
+            std::filesystem::path dir = std::filesystem::current_path(ec);
+            for (int depth = 0; depth < 5 && !dir.empty(); ++depth)
+            {
+                auto cand = dir / resolved;
+                if (std::filesystem::exists(cand, ec)) { resolved = cand; break; }
+                auto parent = dir.parent_path();
+                if (parent == dir) break;
+                dir = parent;
+            }
+        }
+
+        auto dec = s_DecoderFactory();
+        if (dec && dec->Open(resolved.string(), Loop))
+            m_Decoder = std::move(dec);
     }
 
     void UIVideo::SetSource(const std::string& path)
@@ -26,14 +74,9 @@ namespace NoxUI
         if (m_Source == path && (m_Decoder || path.empty()))
             return;
         m_Source = path;
-        m_Decoder.reset();
-        m_FrameTexId = kInvalidTextureID;
-        if (!path.empty() && s_DecoderFactory)
-        {
-            auto dec = s_DecoderFactory();
-            if (dec && dec->Open(path, Loop))
-                m_Decoder = std::move(dec);
-        }
+        ReleaseVideoResources();
+        if (!path.empty())
+            EnsureOpened();
     }
 
     void UIVideo::SetPoster(const std::string& path)
@@ -51,6 +94,10 @@ namespace NoxUI
 
     void UIVideo::OnUpdate(float dt)
     {
+        UIElement::OnUpdate(dt);
+        if (!m_OpenAttempted && !m_Source.empty() && s_DecoderFactory)
+            EnsureOpened();
+
         if (!Playing)
             return;
         m_Phase += dt;
@@ -59,12 +106,23 @@ namespace NoxUI
 
         if (m_Decoder)
         {
-            std::vector<uint8_t> rgba;
             uint32_t w = 0, h = 0;
-            if (m_Decoder->Advance(dt, rgba, w, h) && !rgba.empty() && w > 0 && h > 0)
+            if (m_Decoder->Advance(dt, m_FramePixels, w, h) && !m_FramePixels.empty() && w > 0 && h > 0)
             {
-                m_FrameTexId = UIImage::UploadTextureRGBA8(w, h, rgba.data(), true);
+                if (m_FrameTexId != kInvalidTextureID && m_FrameTexW == w && m_FrameTexH == h)
+                {
+                    UIImage::UpdateTextureRGBA8(m_FrameTexId, w, h, m_FramePixels.data());
+                }
+                else
+                {
+                    if (m_FrameTexId != kInvalidTextureID)
+                        UIImage::DestroyTexture(m_FrameTexId);
+                    m_FrameTexId = UIImage::UploadTextureRGBA8(w, h, m_FramePixels.data(), true);
+                    m_FrameTexW = w;
+                    m_FrameTexH = h;
+                }
                 m_FrameSize = { static_cast<float>(w), static_cast<float>(h) };
+                ++m_DecodedFrames;
             }
         }
     }
@@ -85,6 +143,9 @@ namespace NoxUI
         if (b.Width() <= 1.0f || b.Height() <= 1.0f)
             return;
 
+        if (!m_OpenAttempted && !m_Source.empty() && s_DecoderFactory)
+            EnsureOpened();
+
         if (m_PosterTexId == kInvalidTextureID && !m_Poster.empty())
         {
             uint32_t w = 0, h = 0;
@@ -93,12 +154,38 @@ namespace NoxUI
         }
 
         const UITextureID activeTex = (m_FrameTexId != kInvalidTextureID) ? m_FrameTexId : m_PosterTexId;
+        const UIVec2 texSz = (m_FrameTexId != kInvalidTextureID) ? m_FrameSize : m_PosterSize;
         const UICornerRadius cr = InlineStyle.CornerRadius.value_or(UICornerRadius::All(0.0f));
         const glm::vec4 rad = cr.ToVec4();
 
         if (activeTex != kInvalidTextureID)
         {
-            drawList.AddTexturedQuad(b.Min, b.Max, activeTex, { 0.0f, 0.0f }, { 1.0f, 1.0f }, Tint, rad, BlurRadius);
+            glm::vec2 drawMin = b.Min;
+            glm::vec2 drawMax = b.Max;
+            glm::vec2 uvMin{ 0.0f, 0.0f };
+            glm::vec2 uvMax{ 1.0f, 1.0f };
+            if (texSz.x > 0.0f && texSz.y > 0.0f)
+            {
+                const float boxW = b.Width();
+                const float boxH = b.Height();
+                if (Stretch == UIImageStretch::Uniform)
+                {
+                    const float s = std::min(boxW / texSz.x, boxH / texSz.y);
+                    const float w = texSz.x * s;
+                    const float h = texSz.y * s;
+                    drawMin = b.Min + glm::vec2((boxW - w) * 0.5f, (boxH - h) * 0.5f);
+                    drawMax = drawMin + glm::vec2(w, h);
+                }
+                else if (Stretch == UIImageStretch::UniformToFill)
+                {
+                    const float s = std::max(boxW / texSz.x, boxH / texSz.y);
+                    const float visW = boxW / (texSz.x * s);
+                    const float visH = boxH / (texSz.y * s);
+                    uvMin = { (1.0f - visW) * 0.5f, (1.0f - visH) * 0.5f };
+                    uvMax = { 1.0f - uvMin.x, 1.0f - uvMin.y };
+                }
+            }
+            drawList.AddTexturedQuad(drawMin, drawMax, activeTex, uvMin, uvMax, Tint, rad, BlurRadius);
             return;
         }
 
@@ -137,6 +224,7 @@ namespace NoxUI
         const int phaseTick = (Playing && AmbientSmokeFallback && m_FrameTexId == kInvalidTextureID && m_PosterTexId == kInvalidTextureID)
             ? static_cast<int>(m_Phase * 30.0f)
             : 0;
-        h(m_Source, m_Poster, Loop, Playing, AmbientSmokeFallback, Tint, static_cast<uint8_t>(Stretch), m_FrameTexId, m_PosterTexId, phaseTick);
+        h(m_Source, m_Poster, Loop, Playing, AmbientSmokeFallback, Tint, static_cast<uint8_t>(Stretch),
+          m_FrameTexId, m_PosterTexId, m_DecodedFrames, phaseTick);
     }
 }

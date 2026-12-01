@@ -19,6 +19,7 @@ endif()
 
 option(NOXUI_BUILD_SDL3_BACKEND   "Provide header-only SDL3 platform backend target (NoxUI::SDL3)" ON)
 option(NOXUI_BUILD_NOXRHI_BACKEND "Provide header-only NoxRHI renderer backend target (NoxUI::NoxRHI)" ON)
+option(NOXUI_BUILD_FFMPEG_VIDEO_BACKEND "Provide optional header-only FFmpeg (LGPL) video decoder backend target (NoxUI::VideoFFmpeg)" ON)
 option(NOXUI_BUILD_EXAMPLES       "Build standalone NoxUI examples (UIDemo)" ON)
 option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library and standalone NoxUIEditor app" ON)
 option(NOXUI_BUILD_TESTS          "Build NoxUI's headless tests (UIFrameReplay)" ON)
@@ -205,6 +206,97 @@ if(NOXUI_BUILD_NOXRHI_BACKEND)
     target_compile_features(NoxUI_NoxRHI INTERFACE cxx_std_20)
 endif()
 
+set(NOXUI_HAS_FFMPEG OFF)
+set(NOXUI_FFMPEG_DLLS_RELEASE "")
+set(NOXUI_FFMPEG_DLLS_DEBUG "")
+if(NOXUI_BUILD_FFMPEG_VIDEO_BACKEND)
+    find_path(FFMPEG_INCLUDE_DIR NAMES libavformat/avformat.h)
+    set(_ffmpeg_prefix "")
+    if(FFMPEG_INCLUDE_DIR)
+        get_filename_component(_ffmpeg_prefix "${FFMPEG_INCLUDE_DIR}" DIRECTORY)
+    endif()
+
+    set(_ffmpeg_libs_ok TRUE)
+    set(_ffmpeg_targets "")
+    foreach(_ff_comp avformat avcodec swscale avutil)
+        string(TOUPPER "${_ff_comp}" _ff_upper)
+        find_library(FFMPEG_${_ff_upper}_LIB_RELEASE NAMES ${_ff_comp} HINTS "${_ffmpeg_prefix}/lib" NO_DEFAULT_PATH)
+        if(NOT FFMPEG_${_ff_upper}_LIB_RELEASE)
+            find_library(FFMPEG_${_ff_upper}_LIB_RELEASE NAMES ${_ff_comp})
+        endif()
+        find_library(FFMPEG_${_ff_upper}_LIB_DEBUG NAMES ${_ff_comp} HINTS "${_ffmpeg_prefix}/debug/lib" NO_DEFAULT_PATH)
+        if(NOT FFMPEG_${_ff_upper}_LIB_DEBUG)
+            find_library(FFMPEG_${_ff_upper}_LIB_DEBUG NAMES ${_ff_comp} PATH_SUFFIXES debug/lib)
+        endif()
+        if(NOT FFMPEG_${_ff_upper}_LIB_RELEASE AND NOT FFMPEG_${_ff_upper}_LIB_DEBUG)
+            set(_ffmpeg_libs_ok FALSE)
+        else()
+            if(NOT FFMPEG_${_ff_upper}_LIB_RELEASE)
+                set(FFMPEG_${_ff_upper}_LIB_RELEASE "${FFMPEG_${_ff_upper}_LIB_DEBUG}")
+            endif()
+            if(NOT FFMPEG_${_ff_upper}_LIB_DEBUG)
+                set(FFMPEG_${_ff_upper}_LIB_DEBUG "${FFMPEG_${_ff_upper}_LIB_RELEASE}")
+            endif()
+            add_library(FFmpeg::${_ff_comp} UNKNOWN IMPORTED)
+            set_target_properties(FFmpeg::${_ff_comp} PROPERTIES
+                INTERFACE_INCLUDE_DIRECTORIES "${FFMPEG_INCLUDE_DIR}"
+                IMPORTED_LOCATION_RELEASE "${FFMPEG_${_ff_upper}_LIB_RELEASE}"
+                IMPORTED_LOCATION_RELWITHDEBINFO "${FFMPEG_${_ff_upper}_LIB_RELEASE}"
+                IMPORTED_LOCATION_MINSIZEREL "${FFMPEG_${_ff_upper}_LIB_RELEASE}"
+                IMPORTED_LOCATION_DEBUG "${FFMPEG_${_ff_upper}_LIB_DEBUG}"
+            )
+            list(APPEND _ffmpeg_targets FFmpeg::${_ff_comp})
+        endif()
+    endforeach()
+
+    if(FFMPEG_INCLUDE_DIR AND _ffmpeg_libs_ok)
+        set(NOXUI_HAS_FFMPEG ON)
+        add_library(NoxUI_VideoFFmpeg INTERFACE)
+        add_library(NoxUI::VideoFFmpeg ALIAS NoxUI_VideoFFmpeg)
+        target_include_directories(NoxUI_VideoFFmpeg INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${FFMPEG_INCLUDE_DIR}")
+        target_link_libraries(NoxUI_VideoFFmpeg INTERFACE NoxUI::Core ${_ffmpeg_targets})
+        target_compile_definitions(NoxUI_VideoFFmpeg INTERFACE NOXUI_HAS_FFMPEG=1)
+        target_compile_features(NoxUI_VideoFFmpeg INTERFACE cxx_std_20)
+
+        if(WIN32 AND _ffmpeg_prefix)
+            file(GLOB NOXUI_FFMPEG_DLLS_RELEASE
+                "${_ffmpeg_prefix}/bin/avcodec*.dll"
+                "${_ffmpeg_prefix}/bin/avformat*.dll"
+                "${_ffmpeg_prefix}/bin/avutil*.dll"
+                "${_ffmpeg_prefix}/bin/swscale*.dll"
+                "${_ffmpeg_prefix}/bin/swresample*.dll"
+                "${_ffmpeg_prefix}/bin/dav1d*.dll"
+            )
+            file(GLOB NOXUI_FFMPEG_DLLS_DEBUG
+                "${_ffmpeg_prefix}/debug/bin/avcodec*.dll"
+                "${_ffmpeg_prefix}/debug/bin/avformat*.dll"
+                "${_ffmpeg_prefix}/debug/bin/avutil*.dll"
+                "${_ffmpeg_prefix}/debug/bin/swscale*.dll"
+                "${_ffmpeg_prefix}/debug/bin/swresample*.dll"
+                "${_ffmpeg_prefix}/debug/bin/dav1d*.dll"
+            )
+        endif()
+        message(STATUS "NoxUI: FFmpeg (LGPL) video backend enabled (${FFMPEG_INCLUDE_DIR}) — NoxUI::VideoFFmpeg active")
+    endif()
+endif()
+
+function(noxui_copy_ffmpeg_dlls TARGET_NAME)
+    if(WIN32 AND NOXUI_HAS_FFMPEG)
+        foreach(_dll ${NOXUI_FFMPEG_DLLS_RELEASE})
+            get_filename_component(_dll_name "${_dll}" NAME)
+            set(_dbg_dll "${_ffmpeg_prefix}/debug/bin/${_dll_name}")
+            if(NOT EXISTS "${_dbg_dll}")
+                set(_dbg_dll "${_dll}")
+            endif()
+            add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<IF:$<CONFIG:Debug>,${_dbg_dll},${_dll}>"
+                    $<TARGET_FILE_DIR:${TARGET_NAME}>
+            )
+        endforeach()
+    endif()
+endfunction()
+
 # -----------------------------------------------------------------------------
 # Layer 3: Standalone Examples (examples/UIDemo)
 # -----------------------------------------------------------------------------
@@ -226,6 +318,9 @@ if(NOXUI_BUILD_EXAMPLES)
         NoxUI::NoxRHI
         NoxRHI::RenderGraph
     )
+    if(NOXUI_HAS_FFMPEG)
+        target_link_libraries(UIDemo PRIVATE NoxUI::VideoFFmpeg)
+    endif()
 
     if(WIN32)
         if(TARGET NoxRHI AND NOT NRI_STATIC_LIBRARY)
@@ -267,6 +362,7 @@ if(NOXUI_BUILD_EXAMPLES)
             "$<TARGET_FILE_DIR:UIDemo>/shaders"
     )
     noxui_copy_thorvg_dll(UIDemo)
+    noxui_copy_ffmpeg_dlls(UIDemo)
 endif()
 
 # -----------------------------------------------------------------------------
@@ -296,6 +392,9 @@ if(NOXUI_BUILD_EDITOR)
             NoxUI::NoxRHI
             NoxRHI::RenderGraph
         )
+        if(NOXUI_HAS_FFMPEG)
+            target_link_libraries(NoxUIEditor PRIVATE NoxUI::VideoFFmpeg)
+        endif()
         if(WIN32)
             if(TARGET NoxRHI AND NOT NRI_STATIC_LIBRARY)
                 add_custom_command(TARGET NoxUIEditor POST_BUILD
@@ -313,6 +412,7 @@ if(NOXUI_BUILD_EDITOR)
             COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:NoxUIEditor>/shaders"
         )
         noxui_copy_thorvg_dll(NoxUIEditor)
+        noxui_copy_ffmpeg_dlls(NoxUIEditor)
     endif()
 
     # UIDemo hosts the same UI Studio as a dockable tab (the way an engine editor embeds it).
@@ -336,7 +436,11 @@ if(NOXUI_BUILD_TESTS)
 
     add_executable(NoxUITests tests/NoxUITests.cpp)
     target_link_libraries(NoxUITests PRIVATE NoxUI::Core)
+    if(NOXUI_HAS_FFMPEG)
+        target_link_libraries(NoxUITests PRIVATE NoxUI::VideoFFmpeg)
+    endif()
     noxui_copy_thorvg_dll(NoxUITests)
+    noxui_copy_ffmpeg_dlls(NoxUITests)
     if(NOXUI_BUILD_EDITOR)
         target_link_libraries(NoxUITests PRIVATE NoxUI::EditorTools)
         target_compile_definitions(NoxUITests PRIVATE NOXUI_HAS_EDITOR_TESTS=1)

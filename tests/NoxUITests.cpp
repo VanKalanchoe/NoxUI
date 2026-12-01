@@ -6,6 +6,10 @@
 
 #include <NoxUI/NoxUI.h>
 
+#ifdef NOXUI_HAS_FFMPEG
+#include <NoxUI/Backends/noxui_video_ffmpeg.h>
+#endif
+
 #ifdef NOXUI_HAS_EDITOR_TESTS
 #include "NoxUIEditor/StudioTheme.h"
 #include "NoxUIEditor/UIEditorWorkspace.h"
@@ -1710,6 +1714,71 @@ static void TestThorVGAndLottie()
     }
 }
 
+static void TestVideoStreamingAndFFmpeg()
+{
+    // 1. Reusable GPU texture streaming & zero-leak cleanup on UIVideo
+    {
+        struct MockDecoder final : IUIVideoDecoder
+        {
+            int Frame = 0;
+            bool Open(const std::string&, bool) override { Frame = 0; return true; }
+            bool Advance(float, std::vector<uint8_t>& outRgba8, uint32_t& outW, uint32_t& outH) override
+            {
+                outW = 16; outH = 16;
+                outRgba8.assign(16u * 16u * 4u, static_cast<uint8_t>((++Frame * 37) & 0xFF));
+                return true;
+            }
+            void Reset() override { Frame = 0; }
+        };
+
+        int uploadCount = 0;
+        int updateCount = 0;
+        int destroyCount = 0;
+        UIImage::SetTextureUploader([&](uint32_t, uint32_t, const void*, bool) -> UITextureID {
+            ++uploadCount;
+            return static_cast<UITextureID>(100 + uploadCount);
+        });
+        UIImage::SetTextureUpdater([&](UITextureID, uint32_t, uint32_t, const void*) -> bool {
+            ++updateCount;
+            return true;
+        });
+        UIImage::SetTextureDestroyer([&](UITextureID) { ++destroyCount; });
+        UIVideo::SetDecoderFactory([]() { return std::make_unique<MockDecoder>(); });
+
+        {
+            auto vid = MakeUI<UIVideo>("mock.mp4");
+            vid->Playing = true;
+            UIContext ctx;
+            ctx.SetTheme(UITheme::CreateDefault());
+            ctx.SetRoot(vid);
+            UIDrawList dl;
+            for (int i = 0; i < 5; ++i)
+                ctx.UpdateAndRender(dl, { 320.0f, 180.0f }, 1.0f / 60.0f);
+            CHECK(vid->IsDecoded());
+            CHECK(vid->GetDecodedFrameCount() == 5u);
+            CHECK(uploadCount == 1);  // Only 1 GPU texture allocated!
+            CHECK(updateCount == 4);  // Subsequent 4 frames updated in-place!
+            CHECK(destroyCount == 0);
+        }
+        CHECK(destroyCount == 1);     // Destroyed cleanly on ~UIVideo()!
+
+        UIVideo::SetDecoderFactory({});
+        UIImage::SetTextureUploader({});
+        UIImage::SetTextureUpdater({});
+        UIImage::SetTextureDestroyer({});
+    }
+
+#ifdef NOXUI_HAS_FFMPEG
+    // 2. FFmpeg (LGPL) backend init & graceful missing-file handling
+    {
+        NoxUI_VideoFFmpeg_Init(512u);
+        auto vid = MakeUI<UIVideo>("nonexistent_video_file_12345.mp4");
+        CHECK(!vid->IsDecoded());
+        NoxUI_VideoFFmpeg_Shutdown();
+    }
+#endif
+}
+
 int main()
 {
     TestRefAndWeakRef();
@@ -1738,6 +1807,7 @@ int main()
     TestDataContextCommandsRepeaterAndDocument();
     TestNoesisStudio4ParityFeatures();
     TestThorVGAndLottie();
+    TestVideoStreamingAndFFmpeg();
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif

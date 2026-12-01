@@ -6071,6 +6071,8 @@ namespace NoxUI::Editor
             return false;
         if (const auto* lot = dynamic_cast<const UILottie*>(el))
             if (lot->Playing && lot->IsLoaded()) return true;
+        if (const auto* vid = dynamic_cast<const UIVideo*>(el))
+            if (vid->Playing && (vid->IsDecoded() || vid->AmbientSmokeFallback)) return true;
         if (el->NoiseAmount > 0.0f && el->NoiseSeed < 0.0f)
             return true;
         for (const auto& child : el->GetChildren())

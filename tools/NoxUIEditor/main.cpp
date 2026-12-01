@@ -27,6 +27,9 @@
 #include <NoxUI/NoxUI.h>
 #include <NoxUI/Backends/noxui_impl_noxrhi.h>
 #include <NoxUI/Backends/noxui_impl_sdl3.h>
+#ifdef NOXUI_HAS_FFMPEG
+#include <NoxUI/Backends/noxui_video_ffmpeg.h>
+#endif
 #include <NoxUIEditor/StudioTheme.h>
 #include <NoxUIEditor/UIEditorWorkspace.h>
 
@@ -313,6 +316,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
 
         NoxUI::UIFont::SetPathResolver(ResolveAsset);
         NoxUI::UILottie::SetPathResolver(ResolveAsset);
+        NoxUI::UIVideo::SetPathResolver(ResolveAsset);
+#ifdef NOXUI_HAS_FFMPEG
+        NoxUI_VideoFFmpeg_Init();
+#endif
         NoxUI::UIFont::SetDefaultFontPath(ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
         NoxUI::UIFont::RegisterFontPath("Regular",  ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
         NoxUI::UIFont::RegisterFontPath("SemiBold", ResolveAsset("assets/fonts/OpenSans-SemiBold.ttf"));
@@ -664,6 +671,10 @@ void SDL_AppQuit(void* appstate, SDL_AppResult)
     app->uiContext.SetRoot(nullptr);
     NoxUI::UIImage::SetTextureLoader(nullptr);
     NoxUI::UILottie::SetPathResolver({});
+    NoxUI::UIVideo::SetPathResolver({});
+#ifdef NOXUI_HAS_FFMPEG
+    NoxUI_VideoFFmpeg_Shutdown();
+#endif
     app->imageCache.clear();
     NoxUI::UIFont::ReleaseAll();
     NoxUI_ImplSDL3_Shutdown();
