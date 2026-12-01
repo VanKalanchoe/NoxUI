@@ -494,7 +494,10 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             auto* root = app->workspace->GetDocumentRoot().get();
             if (!app->clickTarget.empty())
             {
-                if (auto* el = NoxUI::UIDataContext::FindByName(root, app->clickTarget))
+                auto* el = NoxUI::UIDataContext::FindByName(root, app->clickTarget);
+                if (!el)
+                    el = NoxUI::UIDataContext::FindByName(app->workspace.get(), app->clickTarget);
+                if (el)
                 {
                     const NoxUI::UIVec2 sp = el->LocalToScreen(el->GetBounds().Center());
                     app->uiContext.OnPointerMove(sp);

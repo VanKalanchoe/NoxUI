@@ -901,13 +901,28 @@ namespace
         ws->FocusDockPanel("Properties");
         pump();
 
-        // 3. Click Add Element icon ("Add_Button") -> MUST insert a new UIButton into the document!
+        // 3. Undo/Redo MUST start disabled before any edit, then enable/disable cleanly!
+        UIElement* undoBtn = UIDataContext::FindByName(ws.get(), "BtnUndo");
+        UIElement* redoBtn = UIDataContext::FindByName(ws.get(), "BtnRedo");
+        CHECK(undoBtn != nullptr && !undoBtn->IsEnabled());
+        CHECK(redoBtn != nullptr && !redoBtn->IsEnabled());
+
+        // Click Add Element icon ("Add_Button") -> MUST insert a new UIButton into the document and enable Undo!
         const size_t beforeChildren = ws->GetDocumentRoot()->GetChildren().size();
         UIElement* addBtn = UIDataContext::FindByName(ws.get(), "Add_Button");
         CHECK(addBtn != nullptr);
         clickAt(addBtn->GetBounds().Center());
         CHECK(ws->GetDocumentRoot()->GetChildren().size() == beforeChildren + 1);
         CHECK(dynamic_cast<UIButton*>(ws->GetSelected()) != nullptr);
+        CHECK(undoBtn->IsEnabled() && !redoBtn->IsEnabled());
+        // Selected UIButton MUST expose the Typography Font Family dropdown in Properties!
+        CHECK(UIDataContext::FindByName(ws.get(), "FontDropdown") != nullptr);
+        // Undo -> disables Undo & enables Redo; Redo -> restores button and re-enables Undo!
+        ws->Undo();
+        CHECK(!undoBtn->IsEnabled() && redoBtn->IsEnabled());
+        ws->Redo();
+        CHECK(undoBtn->IsEnabled() && !redoBtn->IsEnabled());
+        pump();
 
         // 4. Click Properties HAlign_Center icon -> MUST change selected element HAlign!
         UIElement* hCenterBtn = UIDataContext::FindByName(ws.get(), "HAlign_Center");

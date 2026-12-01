@@ -4,6 +4,7 @@ tokens:
   Surface0: "#181C26FF"
   Surface1: "#202533FF"
   Surface2: "#2A3144FF"
+  InputBg: "#131620FF"
   Border: "#333C52FF"
   Accent: "#4287F5"
   AccentHover: "#5997F9"
@@ -153,6 +154,41 @@ styles:
   "TextInput:focus":
     fill: "#151A28"
     border_color: "$Accent"
+
+  Dropdown:
+    fill: "$InputBg"
+    border_color: "$Border"
+    border_thickness: 1.0
+    corner_radius: 3
+    padding: [8, 4]
+    text_color: "$Text"
+    font_size: 16
+
+  "Dropdown:hover":
+    fill: "$Surface1"
+    border_color: "$Accent"
+
+  ColorEdit:
+    fill: "$InputBg"
+    border_color: "$Border"
+    border_thickness: 1.0
+    corner_radius: 3
+    padding: [6, 4]
+    text_color: "$Text"
+    font_size: 15.5
+
+  TreeRow:
+    fill: "$Surface1"
+    border_color: "$Border"
+    border_thickness: 0
+    corner_radius: 3
+    padding: [8, 5]
+    text_color: "$Text"
+    font_size: 16.5
+
+  "TreeRow:hover":
+    fill: "$Surface2"
+    border_color: "$Border"
 
   TreeView:
     fill: "$Surface0"

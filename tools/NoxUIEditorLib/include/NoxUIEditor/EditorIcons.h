@@ -399,18 +399,18 @@ namespace NoxUI::Editor
             Focusable = true;
         }
 
-        UICursorShape GetCursorShape(const UIVec2&) const override { return UICursorShape::Hand; }
+        UICursorShape GetCursorShape(const UIVec2&) const override { return IsEnabled() ? UICursorShape::Hand : UICursorShape::Default; }
 
         bool OnPointerDown(const UIPointerEvent& e) override
         {
-            if (e.Button != UIMouseButton::Left) return false;
+            if (!IsEnabled() || e.Button != UIMouseButton::Left) return false;
             m_Pressed = true;
             return true;
         }
 
         bool OnPointerUp(const UIPointerEvent& e) override
         {
-            if (e.Button != UIMouseButton::Left) return false;
+            if (!IsEnabled() || e.Button != UIMouseButton::Left) return false;
             const bool fire = m_Pressed && GetBounds().Contains(e.Position);
             m_Pressed = false;
             if (fire && OnClick) OnClick();
@@ -420,25 +420,28 @@ namespace NoxUI::Editor
         void OnPaint(UIDrawList& dl, const UITheme& theme) override
         {
             const UIRect& b = GetBounds();
-            const bool hovered = HasState(GetState(), UIState::Hovered);
+            const bool enabled = IsEnabled();
+            const bool hovered = enabled && HasState(GetState(), UIState::Hovered);
             const UIColor accent = theme.GetToken("Accent", { 0.216f, 0.580f, 1.0f, 1.0f });
             const UIColor surf2 = theme.GetToken("Surface2", { 0.216f, 0.216f, 0.231f, 1.0f });
             const UIColor text = theme.GetToken("Text", { 0.918f, 0.918f, 0.937f, 1.0f });
             const UIColor muted = theme.GetToken("TextMuted", { 0.650f, 0.650f, 0.690f, 1.0f });
 
-            if (Active)
+            if (enabled && Active)
                 dl.AddRoundedRect(b.Min, b.Max, { accent.r, accent.g, accent.b, 0.24f }, glm::vec4(4.0f), 1.0f, { accent.r, accent.g, accent.b, 0.78f });
             else if (hovered)
                 dl.AddRoundedRect(b.Min, b.Max, surf2, glm::vec4(4.0f));
 
-            const UIColor icCol = Active ? accent : (hovered ? text : muted);
+            const UIColor icCol = !enabled
+                ? UIColor{ muted.r, muted.g, muted.b, 0.30f }
+                : (Active ? accent : (hovered ? text : muted));
             DrawEditorIcon(dl, Icon, b.Center(), std::min(b.Width(), b.Height()) * 0.66f, icCol);
         }
 
         void HashState(UIStateHasher& h) const override
         {
             UIElement::HashState(h);
-            h(static_cast<uint8_t>(Icon), Active, m_Pressed);
+            h(static_cast<uint8_t>(Icon), Active, m_Pressed, IsEnabled());
         }
 
     private:
@@ -461,7 +464,7 @@ namespace NoxUI::Editor
         {
             WidthMode = UISizeMode::Fill;
             HeightMode = UISizeMode::Fixed;
-            FixedSize = { 54.0f, 60.0f };
+            FixedSize = { 54.0f, 62.0f };
             DrawBackground = false;
             HitTestMode = UIHitTestMode::Self;
             Focusable = true;
@@ -507,12 +510,12 @@ namespace NoxUI::Editor
                 dl.AddRoundedRect(b.Min, b.Max, surf2, glm::vec4(6.0f));
 
             const float cx = b.Center().x;
-            DrawEditorIcon(dl, Icon, { cx, b.Min.y + 21.0f }, 28.0f, hovered ? accent : text);
+            DrawEditorIcon(dl, Icon, { cx, b.Min.y + 21.0f }, 27.0f, hovered ? accent : text);
 
-            const float fs = 13.0f;
+            const float fs = 14.5f;
             const UIVec2 tsz = UILabel::MeasureText(Label, nullptr, fs);
             dl.PushClipRect({ b.Min.x + 1.0f, b.Min.y + 36.0f }, { b.Max.x - 1.0f, b.Max.y - 1.0f });
-            dl.AddText(Label, nullptr, { cx - tsz.x * 0.5f, b.Min.y + 41.0f }, fs, hovered ? text : muted);
+            dl.AddText(Label, nullptr, { cx - tsz.x * 0.5f, b.Min.y + 40.0f }, fs, hovered ? text : muted);
             dl.PopClipRect();
         }
 

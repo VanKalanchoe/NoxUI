@@ -108,6 +108,7 @@ namespace NoxUI::Editor
         void SelectSettingsPreset(int presetIndex);
         void ShowPreviewToast(const std::string& msg, const UIColor& accent = { 0.216f, 0.580f, 1.0f, 1.0f });
         void PushUndoSnapshot();
+        void UpdateHistoryButtons();
         void RebuildHierarchy();
         void RebuildInspector();
         void RebuildPalette();
@@ -204,10 +205,19 @@ namespace NoxUI::Editor
         // Toolbar / Chrome controls
         Ref<UIDropdown> m_TemplateDrop;
         Ref<UITextInput> m_PathInput;
+        Ref<StudioIconButton> m_UndoBtn;
+        Ref<StudioIconButton> m_RedoBtn;
         Ref<UIButton> m_PlayBtn;
         Ref<UIButton> m_FullscreenBtn;
         Ref<UILabel> m_ZoomLabel;
         Ref<StudioIconButton> m_ThemeBtn;
+
+        // Data & Resources dynamic containers
+        int m_ActiveDataSet = 0;
+        std::vector<Ref<UIButton>> m_DataSetBtns;
+        Ref<UIStackBox> m_DataCollectionsList;
+        Ref<UIStackBox> m_FontAssetsList;
+        Ref<UIGridBox> m_ImageAssetsGrid;
 
         // Add Element & Navigator
         Ref<UIStackBox> m_PaletteList;

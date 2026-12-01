@@ -688,7 +688,13 @@ inline void NoxUI_ImplNoxRHI_DestroyTexture(NoxUI::UITextureID textureId)
 
     bd->device->waitIdle();
     std::scoped_lock lock(bd->mutex);
-    bd->textures.erase(textureId);
+    if (auto it = bd->textures.find(textureId); it != bd->textures.end())
+    {
+        // Vulkan's TextureVK::~TextureVK() unregisters its slot on deferred destruction; D3D12 does not.
+        if (bd->device->getAPI() == NRI_GRAPHICS_API_D3D12 && bd->resourceHeap)
+            bd->resourceHeap->unregisterTexture(it->second.descriptorSlot);
+        bd->textures.erase(it);
+    }
 }
 
 inline NoxUI::UITextureID NoxUI_ImplNoxRHI_CreateFontTexture(NoxUI::UIFont& font)

@@ -325,7 +325,7 @@ namespace NoxUI::Editor
                 IconLine(dl, { b.Min.x, b.Min.y + kRulerH }, { b.Max.x, b.Min.y + kRulerH }, border, 1.0f);
                 IconLine(dl, { trackX0, b.Min.y }, { trackX0, b.Max.y }, border, 1.0f);
 
-                dl.AddText(Storyboard->Name, nullptr, { b.Min.x + 10.0f, b.Min.y + 5.0f }, 14.5f, text);
+                dl.AddText(Storyboard->Name, nullptr, { b.Min.x + 10.0f, b.Min.y + 6.0f }, 16.0f, text);
 
                 // Time ticks (every 0.5s)
                 const int steps = std::max(2, static_cast<int>(std::ceil(dur / 0.5f)));
@@ -338,7 +338,7 @@ namespace NoxUI::Editor
                     IconLine(dl, { x, b.Min.y + kRulerH }, { x, b.Max.y }, { border.r, border.g, border.b, 0.35f }, 1.0f);
                     char lbl[16];
                     std::snprintf(lbl, sizeof(lbl), "%.1fs", static_cast<double>(t));
-                    dl.AddText(lbl, nullptr, { x + 4.0f, b.Min.y + 5.0f }, 13.5f, muted);
+                    dl.AddText(lbl, nullptr, { x + 4.0f, b.Min.y + 6.0f }, 15.0f, muted);
                 }
 
                 // Tracks + diamond keyframes
@@ -346,7 +346,7 @@ namespace NoxUI::Editor
                 if (Storyboard->Tracks.empty())
                 {
                     dl.AddText("Select an element and click + Keyframe to animate.", nullptr,
-                               { trackX0 + 14.0f, y + 14.0f }, 14.5f, muted);
+                               { trackX0 + 14.0f, y + 14.0f }, 16.0f, muted);
                 }
                 else
                 {
@@ -362,7 +362,7 @@ namespace NoxUI::Editor
                         // Track label
                         const std::string label = tr.TargetName + " . " + UIAnimPropName(tr.Property);
                         dl.PushClipRect({ b.Min.x + 6.0f, y }, { trackX0 - 4.0f, y1 });
-                        dl.AddText(label, nullptr, { b.Min.x + 10.0f, y + 5.0f }, 14.5f, text);
+                        dl.AddText(label, nullptr, { b.Min.x + 10.0f, y + 6.0f }, 15.5f, text);
                         dl.PopClipRect();
 
                         const float cy = (y + y1) * 0.5f;
@@ -416,9 +416,9 @@ namespace NoxUI::Editor
                 if (OnScrub) OnScrub(t);
             }
 
-            static constexpr float kLabelColW = 210.0f;
-            static constexpr float kRulerH = 28.0f;
-            static constexpr float kRowH = 28.0f;
+            static constexpr float kLabelColW = 220.0f;
+            static constexpr float kRulerH = 30.0f;
+            static constexpr float kRowH = 30.0f;
             bool m_Scrubbing = false;
         };
 
@@ -1680,22 +1680,22 @@ namespace NoxUI::Editor
         rootDock->AddChild(m_ActivityRail);
 
         // =====================================================================
-        // 2. Compact 24px Status Bar
+        // 2. Compact 28px Status Bar
         // =====================================================================
         auto statusBar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
         statusBar->Dock = UIDock::Bottom;
         statusBar->HeightMode = UISizeMode::Fixed;
-        statusBar->FixedSize = { 0.0f, 24.0f };
+        statusBar->FixedSize = { 0.0f, 28.0f };
         statusBar->StyleClass = "TopBar";
         statusBar->DrawBackground = true;
-        statusBar->Padding = UIThickness::Symmetric(10.0f, 3.0f);
+        statusBar->Padding = UIThickness::Symmetric(10.0f, 4.0f);
 
-        m_BreadcrumbLabel = MakeUI<UILabel>("SettingsScreen", 14.0f);
+        m_BreadcrumbLabel = MakeUI<UILabel>("SettingsScreen", 15.5f);
         m_BreadcrumbLabel->VAlign = UIAlignment::Center;
         statusBar->AddChild(m_BreadcrumbLabel);
         statusBar->AddChild(MakeUI<UISpacer>(1.0f));
 
-        m_StatusLabel = MakeUI<UILabel>("Click/Drag Add Element  |  Drag handles to resize  |  Drag tabs to dock/float", 14.0f);
+        m_StatusLabel = MakeUI<UILabel>("Click/Drag Add Element  |  Drag handles to resize  |  Drag tabs to dock/float", 15.5f);
         m_StatusLabel->VAlign = UIAlignment::Center;
         m_StatusLabel->InlineStyle.TextToken = "$TextMuted";
         statusBar->AddChild(m_StatusLabel);
@@ -1772,7 +1772,7 @@ namespace NoxUI::Editor
         liveDot->InlineStyle.CornerRadius = UICornerRadius::All(3.5f);
         fsBar->AddChild(liveDot);
 
-        auto liveLbl = MakeUI<UILabel>("LIVE PREVIEW", 11.5f);
+        auto liveLbl = MakeUI<UILabel>("LIVE PREVIEW", 13.5f);
         liveLbl->FontName = "Bold";
         liveLbl->VAlign = UIAlignment::Center;
         liveLbl->InlineStyle.TextColor = UIColor{ 0.86f, 0.89f, 0.94f, 1.0f };
@@ -1814,13 +1814,13 @@ namespace NoxUI::Editor
         m_FullscreenScaleDrop->VAlign = UIAlignment::Center;
         fsBar->AddChild(m_FullscreenScaleDrop);
 
-        m_FullscreenScaleBadge = MakeUI<UILabel>("150%", 11.5f);
+        m_FullscreenScaleBadge = MakeUI<UILabel>("150%", 13.5f);
         m_FullscreenScaleBadge->FontName = "Bold";
         m_FullscreenScaleBadge->VAlign = UIAlignment::Center;
         m_FullscreenScaleBadge->InlineStyle.TextColor = UIColor{ 0.45f, 0.78f, 1.0f, 1.0f };
         fsBar->AddChild(m_FullscreenScaleBadge);
 
-        auto hintLbl = MakeUI<UILabel>("F11: OS Fullscreen  |  Esc: Exit", 12.0f);
+        auto hintLbl = MakeUI<UILabel>("F11: OS Fullscreen  |  Esc: Exit", 13.5f);
         hintLbl->VAlign = UIAlignment::Center;
         hintLbl->Margin = { 6.0f, 0.0f, 0.0f, 0.0f };
         hintLbl->InlineStyle.TextColor = UIColor{ 0.50f, 0.55f, 0.63f, 1.0f };
@@ -1895,7 +1895,7 @@ namespace NoxUI::Editor
         m_PreviewToastAccent->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 1.0f };
         toast->AddChild(m_PreviewToastAccent);
 
-        m_PreviewToastLabel = MakeUI<UILabel>("", 13.0f);
+        m_PreviewToastLabel = MakeUI<UILabel>("", 15.0f);
         m_PreviewToastLabel->FontName = "SemiBold";
         m_PreviewToastLabel->VAlign = UIAlignment::Center;
         m_PreviewToastLabel->InlineStyle.TextColor = UIColor{ 0.95f, 0.96f, 0.98f, 1.0f };
@@ -1927,17 +1927,19 @@ namespace NoxUI::Editor
         m_TemplateDrop->VAlign = UIAlignment::Center;
         bar->AddChild(m_TemplateDrop);
 
-        auto addFlatBtn = [&](const char* name, EditorIcon ic, const char* tip, std::function<void()> fn)
+        auto addFlatBtn = [&](const char* name, EditorIcon ic, const char* tip, std::function<void()> fn) -> Ref<StudioIconButton>
         {
             auto b = MakeUI<StudioIconButton>(ic, tip, std::move(fn), false, 28.0f);
             b->Name = name;
             b->VAlign = UIAlignment::Center;
             bar->AddChild(b);
+            return b;
         };
-        addFlatBtn("BtnUndo",      EditorIcon::Undo,      "Undo (Ctrl+Z)",      [this]() { Undo(); });
-        addFlatBtn("BtnRedo",      EditorIcon::Redo,      "Redo (Ctrl+Y)",      [this]() { Redo(); });
+        m_UndoBtn = addFlatBtn("BtnUndo", EditorIcon::Undo, "Undo (nothing to undo)", [this]() { Undo(); });
+        m_RedoBtn = addFlatBtn("BtnRedo", EditorIcon::Redo, "Redo (nothing to redo)", [this]() { Redo(); });
         addFlatBtn("BtnDuplicate", EditorIcon::Duplicate, "Duplicate (Ctrl+D)", [this]() { DuplicateSelected(); });
         addFlatBtn("BtnDelete",    EditorIcon::Trash,     "Delete (Del)",       [this]() { DeleteSelected(); });
+        UpdateHistoryButtons();
 
         bar->AddChild(MakeUI<UISpacer>(1.0f));
 
@@ -1947,6 +1949,9 @@ namespace NoxUI::Editor
         });
         m_PlayBtn->Name = "BtnPlayMode";
         m_PlayBtn->StyleClasses.push_back("compact");
+        m_PlayBtn->HeightMode = UISizeMode::Fixed;
+        m_PlayBtn->FixedSize = { 0.0f, 26.0f };
+        m_PlayBtn->MinSize = { 54.0f, 26.0f };
         m_PlayBtn->Tooltip = "Play / Stop interactive preview in viewport";
         m_PlayBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_PlayBtn);
@@ -1957,6 +1962,9 @@ namespace NoxUI::Editor
         });
         m_FullscreenBtn->Name = "BtnFullscreen";
         m_FullscreenBtn->StyleClasses.push_back("compact");
+        m_FullscreenBtn->HeightMode = UISizeMode::Fixed;
+        m_FullscreenBtn->FixedSize = { 0.0f, 26.0f };
+        m_FullscreenBtn->MinSize = { 82.0f, 26.0f };
         m_FullscreenBtn->Tooltip = "Fullscreen Live Preview (F5 to toggle, Esc to exit)";
         m_FullscreenBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_FullscreenBtn);
@@ -1980,7 +1988,7 @@ namespace NoxUI::Editor
                 UpdateZoomLabel();
             });
         artDrop->WidthMode = UISizeMode::Fixed;
-        artDrop->FixedSize = { 112.0f, 26.0f };
+        artDrop->FixedSize = { 116.0f, 26.0f };
         artDrop->VAlign = UIAlignment::Center;
         bar->AddChild(artDrop);
 
@@ -1990,7 +1998,7 @@ namespace NoxUI::Editor
             if (auto* ov = dynamic_cast<EditorStageOverlay*>(m_StageInteraction.get())) ov->ApplyStageTransform();
             UpdateZoomLabel();
         });
-        m_ZoomLabel = MakeUI<UILabel>("100%", 14.5f);
+        m_ZoomLabel = MakeUI<UILabel>("100%", 15.5f);
         m_ZoomLabel->VAlign = UIAlignment::Center;
         m_ZoomLabel->InlineStyle.TextToken = "$TextMuted";
         bar->AddChild(m_ZoomLabel);
@@ -2268,7 +2276,7 @@ namespace NoxUI::Editor
         m_TreeView = MakeUI<UITreeView>();
         m_TreeView->WidthMode = UISizeMode::Fill;
         m_TreeView->HeightMode = UISizeMode::Fill;
-        m_TreeView->RowHeight = 29.0f;
+        m_TreeView->RowHeight = 31.0f;
         m_TreeView->ShowTagDots = false;
         m_TreeView->OnSelect = [this](uint64_t id)
         {
@@ -2326,19 +2334,19 @@ namespace NoxUI::Editor
         root->HeightMode = UISizeMode::Fill;
 
         // Transport bar (Noesis Studio Animation Timeline controls)
-        auto bar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        auto bar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 5.0f);
         bar->Dock = UIDock::Top;
         bar->HeightMode = UISizeMode::Fixed;
-        bar->FixedSize = { 0.0f, 32.0f };
+        bar->FixedSize = { 0.0f, 36.0f };
         bar->StyleClass = "TopBar";
         bar->DrawBackground = true;
-        bar->Padding = UIThickness::Symmetric(8.0f, 3.0f);
+        bar->Padding = UIThickness::Symmetric(8.0f, 4.0f);
 
         auto skipBtn = MakeUI<StudioIconButton>(EditorIcon::SkipStart, "Jump to 0.00s", [this]()
         {
             m_Storyboard.CurrentTime = 0.0f;
             EvaluateStoryboardAt(0.0f);
-        }, false, 24.0f);
+        }, false, 26.0f);
         skipBtn->VAlign = UIAlignment::Center;
         bar->AddChild(skipBtn);
 
@@ -2358,7 +2366,7 @@ namespace NoxUI::Editor
                 m_AnimPlayBtn->Icon = EditorIcon::Pause;
                 m_AnimPlayBtn->Active = true;
             }
-        }, false, 24.0f);
+        }, false, 26.0f);
         m_AnimPlayBtn->Name = "BtnAnimPlay";
         m_AnimPlayBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_AnimPlayBtn);
@@ -2368,7 +2376,7 @@ namespace NoxUI::Editor
             m_Storyboard.Stop();
             if (m_AnimPlayBtn) { m_AnimPlayBtn->Icon = EditorIcon::Play; m_AnimPlayBtn->Active = false; }
             EvaluateStoryboardAt(0.0f);
-        }, false, 24.0f);
+        }, false, 26.0f);
         stopBtn->VAlign = UIAlignment::Center;
         bar->AddChild(stopBtn);
 
@@ -2376,11 +2384,11 @@ namespace NoxUI::Editor
         {
             m_Storyboard.Loop = !m_Storyboard.Loop;
             m_AnimLoopBtn->Active = m_Storyboard.Loop;
-        }, m_Storyboard.Loop, 24.0f);
+        }, m_Storyboard.Loop, 26.0f);
         m_AnimLoopBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_AnimLoopBtn);
 
-        m_AnimTimeLabel = MakeUI<UILabel>("0.00s / 2.00s", 14.0f);
+        m_AnimTimeLabel = MakeUI<UILabel>("0.00s / 2.00s", 15.5f);
         m_AnimTimeLabel->VAlign = UIAlignment::Center;
         m_AnimTimeLabel->Margin = { 6.0f, 0.0f, 6.0f, 0.0f };
         bar->AddChild(m_AnimTimeLabel);
@@ -2391,7 +2399,7 @@ namespace NoxUI::Editor
             std::vector<std::string>{ "Opacity", "TranslateX", "TranslateY", "ScaleX", "ScaleY", "Width", "Height" }, 0,
             [this](int idx) { m_SelectedAnimProp = static_cast<UIAnimProp>(idx); });
         propDrop->WidthMode = UISizeMode::Fixed;
-        propDrop->FixedSize = { 108.0f, 24.0f };
+        propDrop->FixedSize = { 120.0f, 26.0f };
         propDrop->VAlign = UIAlignment::Center;
         bar->AddChild(propDrop);
 
@@ -2406,8 +2414,17 @@ namespace NoxUI::Editor
             SetStatus("Keyframed " + sel->Name + "." + UIAnimPropName(m_SelectedAnimProp) + " at " + FormatSec(m_Storyboard.CurrentTime));
         });
         addKfBtn->Name = "BtnAddKeyframe";
-        addKfBtn->StyleVariant = "primary";
         addKfBtn->StyleClasses.push_back("compact");
+        addKfBtn->HeightMode = UISizeMode::Fixed;
+        addKfBtn->FixedSize = { 0.0f, 26.0f };
+        addKfBtn->MinSize = { 96.0f, 26.0f };
+        addKfBtn->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.18f };
+        addKfBtn->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.34f };
+        addKfBtn->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.72f };
+        addKfBtn->InlineStyle.BorderThickness = 1.0f;
+        addKfBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+        addKfBtn->InlineStyle.FontSize = 15.0f;
+        addKfBtn->InlineStyle.TextToken = "$Text";
         addKfBtn->VAlign = UIAlignment::Center;
         bar->AddChild(addKfBtn);
 
@@ -2417,6 +2434,17 @@ namespace NoxUI::Editor
             SetStatus("Cleared animation tracks.");
         });
         clearBtn->StyleClasses.push_back("compact");
+        clearBtn->HeightMode = UISizeMode::Fixed;
+        clearBtn->FixedSize = { 0.0f, 26.0f };
+        clearBtn->MinSize = { 56.0f, 26.0f };
+        clearBtn->InlineStyle.FillToken = "$InputBg";
+        clearBtn->HoverFillColor = UIColor{ 0.835f, 0.310f, 0.333f, 0.22f };
+        clearBtn->HoverBorderColor = UIColor{ 0.835f, 0.310f, 0.333f, 0.75f };
+        clearBtn->InlineStyle.BorderToken = "$Border";
+        clearBtn->InlineStyle.BorderThickness = 1.0f;
+        clearBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+        clearBtn->InlineStyle.FontSize = 15.0f;
+        clearBtn->InlineStyle.TextToken = "$TextMuted";
         clearBtn->VAlign = UIAlignment::Center;
         bar->AddChild(clearBtn);
 
@@ -2454,32 +2482,56 @@ namespace NoxUI::Editor
 
     Ref<UIElement> UIEditorWorkspace::BuildDataPanel()
     {
+        auto scroll = MakeUI<UIScrollView>();
+        scroll->WidthMode = UISizeMode::Fill;
+        scroll->HeightMode = UISizeMode::Fill;
+        scroll->Padding = UIThickness::All(8.0f);
+
         auto root = MakeUI<UIStackBox>(UIOrientation::Vertical, 8.0f);
         root->WidthMode = UISizeMode::Fill;
-        root->HeightMode = UISizeMode::Fill;
-        root->Padding = UIThickness::All(8.0f);
 
-        auto info = MakeUI<UILabel>("Design-Time Data Sets & {Binding} Preview", 13.5f);
-        info->InlineStyle.TextToken = "$TextMuted";
-        root->AddChild(info);
+        // 1. Design-Time Data Sets (Noesis-style live state switcher + JSON/YAML exchange)
+        auto presetSec = MakeUI<UICollapsingHeader>("Design-Time Data Sets", true);
+        auto presetStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        presetStack->WidthMode = UISizeMode::Fill;
 
-        // Noesis-style Design-Time Data Set Switcher (live previews different game states!)
+        m_DataSetBtns.clear();
         auto dsRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        dsRow->WidthMode = UISizeMode::Fill;
         auto addDsBtn = [&](const char* lbl, int idx)
         {
             auto b = MakeUI<UIButton>(lbl, [this, idx]() { ApplyDataSet(idx); });
             b->StyleClasses.push_back("compact");
             b->WidthMode = UISizeMode::Fill;
+            b->HeightMode = UISizeMode::Fixed;
+            b->FixedSize = { 0.0f, 28.0f };
+            b->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            b->InlineStyle.FontSize = 14.5f;
             dsRow->AddChild(b);
+            m_DataSetBtns.push_back(b);
         };
-        addDsBtn("Default State", 0);
-        addDsBtn("Combat / Alt",  1);
-        addDsBtn("Critical / Dev", 2);
-        root->AddChild(dsRow);
+        addDsBtn("Default",  0);
+        addDsBtn("Combat",   1);
+        addDsBtn("Critical", 2);
+        presetStack->AddChild(dsRow);
 
         // Engine data exchange: <screen>.data.json next to the .nui (JSON or YAML; arrays feed <ItemsRepeater>).
         auto ioRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-        auto importBtn = MakeUI<UIButton>("Import .data.json", [this]()
+        ioRow->WidthMode = UISizeMode::Fill;
+        auto styleSubtleBtn = [](const Ref<UIButton>& b)
+        {
+            b->StyleClasses.push_back("compact");
+            b->WidthMode = UISizeMode::Fill;
+            b->HeightMode = UISizeMode::Fixed;
+            b->FixedSize = { 0.0f, 26.0f };
+            b->InlineStyle.FillToken = "$InputBg";
+            b->InlineStyle.BorderToken = "$Border";
+            b->InlineStyle.BorderThickness = 1.0f;
+            b->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            b->InlineStyle.FontSize = 14.5f;
+            b->InlineStyle.TextToken = "$TextMuted";
+        };
+        auto importBtn = MakeUI<UIButton>("Import JSON", [this]()
         {
             const auto p = UIDocument::DataPath(m_CurrentPath);
             std::string err;
@@ -2492,25 +2544,35 @@ namespace NoxUI::Editor
             else
                 SetStatus("Import failed: " + err);
         });
-        auto exportBtn = MakeUI<UIButton>("Export .data.json", [this]()
+        importBtn->Tooltip = "Load <screen>.data.json / .yaml into ViewModel";
+        styleSubtleBtn(importBtn);
+
+        auto exportBtn = MakeUI<UIButton>("Export JSON", [this]()
         {
             const auto p = UIDocument::DataPath(m_CurrentPath);
             SetStatus(m_DataContext.SaveToFile(p) ? "Exported data to '" + p.string() + "'" : "Export failed: '" + p.string() + "'");
         });
-        for (auto& b : { importBtn, exportBtn })
-        {
-            b->StyleClasses.push_back("compact");
-            b->WidthMode = UISizeMode::Fill;
-            ioRow->AddChild(b);
-        }
-        root->AddChild(ioRow);
+        exportBtn->Tooltip = "Save ViewModel snapshot to <screen>.data.json";
+        styleSubtleBtn(exportBtn);
+
+        ioRow->AddChild(importBtn);
+        ioRow->AddChild(exportBtn);
+        presetStack->AddChild(ioRow);
+        presetSec->AddContent(presetStack);
+        root->AddChild(presetSec);
+
+        // 2. ViewModel Properties ({Binding Key})
+        auto propsSec = MakeUI<UICollapsingHeader>("Properties ({Binding})", true);
+        auto propsStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        propsStack->WidthMode = UISizeMode::Fill;
 
         auto addRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        addRow->WidthMode = UISizeMode::Fill;
         auto keyIn = MakeUI<UITextInput>("", "Key (e.g. Score)");
         keyIn->WidthMode = UISizeMode::Fill;
         auto valIn = MakeUI<UITextInput>("", "Value");
         valIn->WidthMode = UISizeMode::Fill;
-        auto addBtn = MakeUI<UIButton>("Add", [this, keyIn, valIn]()
+        auto addBtn = MakeUI<UIButton>("+ Add", [this, keyIn, valIn]()
         {
             if (keyIn->Text.empty()) return;
             m_DataContext.Set(keyIn->Text, valIn->Text);
@@ -2519,23 +2581,37 @@ namespace NoxUI::Editor
             ApplyDataContext();
             RebuildDataPanel();
         });
-        addBtn->StyleVariant = "primary";
         addBtn->StyleClasses.push_back("compact");
+        addBtn->HeightMode = UISizeMode::Fixed;
+        addBtn->FixedSize = { 60.0f, 28.0f };
+        addBtn->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.18f };
+        addBtn->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.34f };
+        addBtn->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.72f };
+        addBtn->InlineStyle.BorderThickness = 1.0f;
+        addBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+        addBtn->InlineStyle.FontSize = 14.5f;
+        addBtn->InlineStyle.TextToken = "$Text";
         addRow->AddChild(keyIn);
         addRow->AddChild(valIn);
         addRow->AddChild(addBtn);
-        root->AddChild(addRow);
+        propsStack->AddChild(addRow);
 
-        auto scroll = MakeUI<UIScrollView>();
-        scroll->WidthMode = UISizeMode::Fill;
-        scroll->HeightMode = UISizeMode::Fill;
-        m_DataList = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        m_DataList = MakeUI<UIStackBox>(UIOrientation::Vertical, 5.0f);
         m_DataList->WidthMode = UISizeMode::Fill;
-        scroll->AddChild(m_DataList);
-        root->AddChild(scroll);
+        propsStack->AddChild(m_DataList);
+        propsSec->AddContent(propsStack);
+        root->AddChild(propsSec);
 
+        // 3. Collections (ItemsRepeater sources)
+        auto colSec = MakeUI<UICollapsingHeader>("Collections (ItemsSource)", true);
+        m_DataCollectionsList = MakeUI<UIStackBox>(UIOrientation::Vertical, 5.0f);
+        m_DataCollectionsList->WidthMode = UISizeMode::Fill;
+        colSec->AddContent(m_DataCollectionsList);
+        root->AddChild(colSec);
+
+        scroll->AddChild(root);
         RebuildDataPanel();
-        return root;
+        return scroll;
     }
 
     Ref<UIElement> UIEditorWorkspace::BuildResourcesPanel()
@@ -2548,86 +2624,37 @@ namespace NoxUI::Editor
         auto stack = MakeUI<UIStackBox>(UIOrientation::Vertical, 8.0f);
         stack->WidthMode = UISizeMode::Fill;
 
+        // 1. Font Assets browser (live typography specimen cards rendered in each actual font!)
+        auto fontSec = MakeUI<UICollapsingHeader>("Font Assets", true);
+        m_FontAssetsList = MakeUI<UIStackBox>(UIOrientation::Vertical, 5.0f);
+        m_FontAssetsList->WidthMode = UISizeMode::Fill;
+        fontSec->AddContent(m_FontAssetsList);
+        stack->AddChild(fontSec);
+
+        // 2. Visual Image Assets browser (2-column thumbnail grid with real bitmap previews!)
+        auto imgSec = MakeUI<UICollapsingHeader>("Image Assets", true);
+        m_ImageAssetsGrid = MakeUI<UIGridBox>(2, 6.0f, 6.0f);
+        m_ImageAssetsGrid->MinColumnWidth = 96.0f;
+        m_ImageAssetsGrid->WidthMode = UISizeMode::Fill;
+        imgSec->AddContent(m_ImageAssetsGrid);
+        stack->AddChild(imgSec);
+
+        // 3. Color Resources ($Tokens)
         auto tokSec = MakeUI<UICollapsingHeader>("Color Resources ($Tokens)", true);
         m_ThemeList = MakeUI<UIStackBox>(UIOrientation::Vertical, 5.0f);
         m_ThemeList->WidthMode = UISizeMode::Fill;
         tokSec->AddContent(m_ThemeList);
         stack->AddChild(tokSec);
 
-        // Font Assets browser (click to apply registered SIL OFL fonts to selected element)
-        auto fontSec = MakeUI<UICollapsingHeader>("Font Assets (.ttf)", true);
-        auto fontRow = MakeUI<UIWrapBox>(4.0f, 4.0f);
-        fontRow->WidthMode = UISizeMode::Fill;
-        for (const char* fname : { "Regular", "SemiBold", "Bold", "Fantasy", "Pixel" })
-        {
-            auto fb = MakeUI<UIButton>(fname, [this, fn = std::string(fname)]()
-            {
-                if (Ref<UIElement> sel = m_Selected.Lock())
-                {
-                    PushUndoSnapshot();
-                    sel->FontName = fn;
-                    RebuildInspector();
-                    RefreshCodeView();
-                    SetStatus("Applied font '" + fn + "' to " + (sel->Name.empty() ? "element" : sel->Name));
-                }
-            });
-            fb->StyleClasses.push_back("compact");
-            fb->FontName = fname;
-            fontRow->AddChild(fb);
-        }
-        fontSec->AddContent(fontRow);
-        stack->AddChild(fontSec);
-
-        // Bitmap Image Assets browser (click to insert <Image Src="..." /> onto canvas)
-        auto imgSec = MakeUI<UICollapsingHeader>("Image Assets (click to insert)", false);
-        auto imgCol = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
-        imgCol->WidthMode = UISizeMode::Fill;
-        for (const char* asset : {
-            "assets/templates/hytale_world.jpg",
-            "assets/templates/minecraft_keyart.jpg",
-            "assets/templates/fantasy_backdrop.jpg",
-            "assets/templates/ombras_1.jpg",
-            "assets/templates/mc_grass.png",
-            "assets/templates/mc_steve.png",
-            "assets/templates/item_sword.png",
-            "assets/templates/item_potion.png"
-        })
-        {
-            const std::string label = std::filesystem::path(asset).filename().string();
-            auto ib = MakeUI<UIButton>(label, [this, src = std::string(asset)]()
-            {
-                PushUndoSnapshot();
-                auto img = CreateRef<UIImage>();
-                img->SetSource(src);
-                img->Stretch = UIImageStretch::UniformToFill;
-                img->WidthMode = UISizeMode::Fixed;
-                img->HeightMode = UISizeMode::Fixed;
-                img->FixedSize = { 128.0f, 96.0f };
-                UIElement* target = m_DocRoot.get();
-                if (Ref<UIElement> sel = m_Selected.Lock(); sel && IsContainerTag(UIRegistry::Get().GetTagName(*sel)))
-                    target = sel.get();
-                if (target)
-                {
-                    target->AddChild(img);
-                    SelectElement(img.get());
-                    RebuildHierarchy();
-                    RefreshCodeView();
-                    SetStatus("Inserted Image '" + src + "'");
-                }
-            });
-            ib->StyleClasses.push_back("compact");
-            ib->WidthMode = UISizeMode::Fill;
-            imgCol->AddChild(ib);
-        }
-        imgSec->AddContent(imgCol);
-        stack->AddChild(imgSec);
-
-        auto cssSec = MakeUI<UICollapsingHeader>("Stylesheet (.nstyle CSS)", true);
-        m_CssEditor = MakeUI<UITextArea>(m_CustomCss, ".my-class { background: #2B2B2E; }");
+        // 4. Live Stylesheet (.nstyle CSS)
+        auto cssSec = MakeUI<UICollapsingHeader>("Stylesheet (.nstyle CSS)", false);
+        auto cssStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        cssStack->WidthMode = UISizeMode::Fill;
+        m_CssEditor = MakeUI<UITextArea>(m_CustomCss, ".my-class {\n  background: #2B2B2E;\n}");
         m_CssEditor->WidthMode = UISizeMode::Fill;
         m_CssEditor->HeightMode = UISizeMode::Fixed;
         m_CssEditor->FixedSize = { 0.0f, 150.0f };
-        cssSec->AddContent(m_CssEditor);
+        cssStack->AddChild(m_CssEditor);
         auto applyCss = MakeUI<UIButton>("Apply CSS Rules", [this]()
         {
             UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
@@ -2640,9 +2667,19 @@ namespace NoxUI::Editor
                     SetStatus("CSS syntax error.");
             }
         });
-        applyCss->StyleVariant = "primary";
         applyCss->StyleClasses.push_back("compact");
-        cssSec->AddContent(applyCss);
+        applyCss->WidthMode = UISizeMode::Fill;
+        applyCss->HeightMode = UISizeMode::Fixed;
+        applyCss->FixedSize = { 0.0f, 28.0f };
+        applyCss->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.18f };
+        applyCss->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.34f };
+        applyCss->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.72f };
+        applyCss->InlineStyle.BorderThickness = 1.0f;
+        applyCss->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+        applyCss->InlineStyle.FontSize = 15.0f;
+        applyCss->InlineStyle.TextToken = "$Text";
+        cssStack->AddChild(applyCss);
+        cssSec->AddContent(cssStack);
         stack->AddChild(cssSec);
 
         root->AddChild(stack);
@@ -2695,6 +2732,7 @@ namespace NoxUI::Editor
 
     void UIEditorWorkspace::ApplyDataSet(int presetIndex)
     {
+        m_ActiveDataSet = presetIndex;
         if (m_CurrentTemplate == 0)
         {
             if (presetIndex == 0)
@@ -3572,6 +3610,8 @@ namespace NoxUI::Editor
         m_HasWatchedFile = false;
         m_UndoStack.clear();
         m_RedoStack.clear();
+        UpdateHistoryButtons();
+        m_ActiveDataSet = 0;
         std::string err;
         Ref<UIElement> doc = UIMarkup::LoadXmlString(kTemplates[templateIndex], &err);
         if (!doc) doc = MakeUI<UICanvas>();
@@ -3598,6 +3638,7 @@ namespace NoxUI::Editor
         }
         m_UndoStack.clear();
         m_RedoStack.clear();
+        UpdateHistoryButtons();
         AttachDocument(loaded);
 
         // Sidecars: timeline (.anim.json), CSS (.nstyle), design-time data (.data.json).
@@ -3663,12 +3704,31 @@ namespace NoxUI::Editor
         return out.good();
     }
 
+    void UIEditorWorkspace::UpdateHistoryButtons()
+    {
+        if (m_UndoBtn)
+        {
+            m_UndoBtn->SetEnabled(!m_UndoStack.empty());
+            m_UndoBtn->Tooltip = m_UndoStack.empty()
+                ? "Undo (nothing to undo)"
+                : ("Undo (" + std::to_string(m_UndoStack.size()) + (m_UndoStack.size() == 1 ? " step" : " steps") + ") - Ctrl+Z");
+        }
+        if (m_RedoBtn)
+        {
+            m_RedoBtn->SetEnabled(!m_RedoStack.empty());
+            m_RedoBtn->Tooltip = m_RedoStack.empty()
+                ? "Redo (nothing to redo)"
+                : ("Redo (" + std::to_string(m_RedoStack.size()) + (m_RedoStack.size() == 1 ? " step" : " steps") + ") - Ctrl+Y");
+        }
+    }
+
     void UIEditorWorkspace::PushUndoSnapshot()
     {
         if (!m_DocRoot) return;
         m_UndoStack.push_back(UIMarkup::SaveXmlString(*m_DocRoot));
         if (m_UndoStack.size() > 40) m_UndoStack.erase(m_UndoStack.begin());
         m_RedoStack.clear();
+        UpdateHistoryButtons();
     }
 
     void UIEditorWorkspace::Undo()
@@ -3678,6 +3738,7 @@ namespace NoxUI::Editor
         const std::string snap = std::move(m_UndoStack.back());
         m_UndoStack.pop_back();
         if (Ref<UIElement> restored = UIMarkup::LoadXmlString(snap)) AttachDocument(restored);
+        UpdateHistoryButtons();
         SetStatus("Undo");
     }
 
@@ -3688,6 +3749,7 @@ namespace NoxUI::Editor
         const std::string snap = std::move(m_RedoStack.back());
         m_RedoStack.pop_back();
         if (Ref<UIElement> restored = UIMarkup::LoadXmlString(snap)) AttachDocument(restored);
+        UpdateHistoryButtons();
         SetStatus("Redo");
     }
 
@@ -3740,6 +3802,7 @@ namespace NoxUI::Editor
         }
         RebuildHierarchy();
         RebuildInspector();
+        RebuildResourcesPanel();
     }
 
     void UIEditorWorkspace::SetLightTheme(bool light)
@@ -3848,7 +3911,9 @@ namespace NoxUI::Editor
         Ref<UIElement> sel = m_Selected.Lock();
         if (!sel)
         {
-            m_InspectorList->AddChild(MakeUI<UILabel>("Select an element to edit its properties.", 13.0f));
+            auto emptyLbl = MakeUI<UILabel>("Select an element to edit its properties.", 15.0f);
+            emptyLbl->InlineStyle.TextToken = "$TextMuted";
+            m_InspectorList->AddChild(emptyLbl);
             return;
         }
 
@@ -3866,7 +3931,7 @@ namespace NoxUI::Editor
         ic->VAlign = UIAlignment::Center;
         hdr->AddChild(ic);
 
-        auto tagLbl = MakeUI<UILabel>(std::string(tag), 15.0f);
+        auto tagLbl = MakeUI<UILabel>(std::string(tag), 16.5f);
         tagLbl->VAlign = UIAlignment::Center;
         tagLbl->InlineStyle.TextToken = "$TextMuted";
         hdr->AddChild(tagLbl);
@@ -3888,11 +3953,11 @@ namespace NoxUI::Editor
         auto makeRow = [](const std::string& label, const Ref<UIElement>& control) -> Ref<UIGrid>
         {
             auto row = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{ UIGridLength::Px(84.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{ UIGridLength::Px(92.0f), UIGridLength::Star(1.0f) },
                 std::vector<UIGridLength>{}, 8.0f, 2.0f);
             row->AutoFlow = true;
             row->WidthMode = UISizeMode::Fill;
-            auto lbl = MakeUI<UILabel>(label, 14.5f);
+            auto lbl = MakeUI<UILabel>(label, 16.0f);
             lbl->InlineStyle.TextToken = "$TextMuted";
             lbl->VAlign = UIAlignment::Center;
             row->AddChild(lbl);
@@ -3920,12 +3985,6 @@ namespace NoxUI::Editor
                 auto ti = MakeUI<UITextInput>(l->Text, "Text"); ti->WidthMode = UISizeMode::Fill;
                 ti->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->Text = v; };
                 contentSec->AddContent(makeRow("Text", ti));
-            }
-            if (matchProp("Font Size"))
-            {
-                hasContent = true;
-                contentSec->AddContent(makeRow("Font Size", makeDrag(l->FontSizeOverride, 0.5f, 0.0f, 96.0f, "{:.0f} px",
-                    [weakSel](float v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->FontSizeOverride = v; })));
             }
         }
         else if (auto* b = dynamic_cast<UIButton*>(sel.get()))
@@ -3972,6 +4031,27 @@ namespace NoxUI::Editor
             contentSec->AddContent(makeRow("Checked", MakeUI<UIToggleSwitch>("", cb->Checked,
                 [weakSel](bool v) { if (auto t = weakSel.Lock()) static_cast<UICheckBox*>(t.get())->Checked = v; })));
         }
+        else if (auto* img = dynamic_cast<UIImage*>(sel.get()))
+        {
+            hasContent = true;
+            auto srcIn = MakeUI<UITextInput>(img->GetSource(), "assets/...");
+            srcIn->WidthMode = UISizeMode::Fill;
+            srcIn->OnChanged = [weakSel](const std::string& v)
+            {
+                if (auto t = weakSel.Lock()) static_cast<UIImage*>(t.get())->SetSource(v);
+            };
+            contentSec->AddContent(makeRow("Source", srcIn));
+            auto stretchDrop = MakeUI<UIDropdown>(ctx,
+                std::vector<std::string>{ "Fill", "Uniform", "UniformToFill", "None" },
+                static_cast<int>(img->Stretch),
+                [weakSel](int idx)
+                {
+                    if (auto t = weakSel.Lock())
+                        static_cast<UIImage*>(t.get())->Stretch = static_cast<UIImageStretch>(idx);
+                });
+            stretchDrop->WidthMode = UISizeMode::Fill;
+            contentSec->AddContent(makeRow("Stretch", stretchDrop));
+        }
         else if (auto* stack = dynamic_cast<UIStackBox*>(sel.get()))
         {
             hasContent = true;
@@ -3989,6 +4069,113 @@ namespace NoxUI::Editor
                 [weakSel](float v) { if (auto t = weakSel.Lock()) { auto* g = static_cast<UIGrid*>(t.get()); g->ColumnSpacing = v; g->RowSpacing = v; } })));
         }
         if (hasContent) m_InspectorList->AddChild(contentSec);
+
+        // --- 1b. Typography (Font Family + Live Specimen Preview + Size + Text Color) ---
+        const bool isTextWidget =
+            dynamic_cast<UILabel*>(sel.get()) != nullptr ||
+            dynamic_cast<UIButton*>(sel.get()) != nullptr ||
+            dynamic_cast<UITextInput*>(sel.get()) != nullptr ||
+            dynamic_cast<UICheckBox*>(sel.get()) != nullptr ||
+            dynamic_cast<UIBadge*>(sel.get()) != nullptr ||
+            dynamic_cast<UIProgressBar*>(sel.get()) != nullptr ||
+            !sel->FontName.empty();
+        if ((isTextWidget && matchProp("Typography Font Family Size Text Color")) ||
+            (!filterLow.empty() && matchProp("Typography Font Family")))
+        {
+            auto typoSec = MakeUI<UICollapsingHeader>("Typography", true);
+
+            // Build available font list from UIFont registry (Default + registered names)
+            std::vector<std::string> fontChoices{ "Default" };
+            std::vector<std::string> registered = UIFont::GetRegisteredFontNames();
+            if (registered.empty())
+                registered = { "Regular", "SemiBold", "Bold", "Fantasy", "Pixel" };
+            for (const char* preferred : { "Regular", "SemiBold", "Bold", "Fantasy", "Pixel" })
+            {
+                if (std::find(registered.begin(), registered.end(), preferred) != registered.end() &&
+                    std::find(fontChoices.begin(), fontChoices.end(), preferred) == fontChoices.end())
+                    fontChoices.push_back(preferred);
+            }
+            std::sort(registered.begin(), registered.end());
+            for (const std::string& fn : registered)
+            {
+                if (std::find(fontChoices.begin(), fontChoices.end(), fn) == fontChoices.end())
+                    fontChoices.push_back(fn);
+            }
+
+            int activeFontIdx = 0;
+            if (!sel->FontName.empty())
+            {
+                auto it = std::find(fontChoices.begin(), fontChoices.end(), sel->FontName);
+                if (it != fontChoices.end())
+                    activeFontIdx = static_cast<int>(it - fontChoices.begin());
+                else
+                {
+                    fontChoices.push_back(sel->FontName);
+                    activeFontIdx = static_cast<int>(fontChoices.size() - 1);
+                }
+            }
+
+            auto fontDrop = MakeUI<UIDropdown>(ctx, fontChoices, activeFontIdx,
+                [this, weakSel, fontChoices](int idx)
+                {
+                    if (Ref<UIElement> t = weakSel.Lock(); t && idx >= 0 && idx < static_cast<int>(fontChoices.size()))
+                    {
+                        PushUndoSnapshot();
+                        t->FontName = (idx == 0) ? std::string() : fontChoices[static_cast<size_t>(idx)];
+                        RebuildInspector();
+                        RebuildResourcesPanel();
+                        RefreshCodeView();
+                        SetStatus("Font set to '" + fontChoices[static_cast<size_t>(idx)] + "'");
+                    }
+                });
+            fontDrop->Name = "FontDropdown";
+            fontDrop->WidthMode = UISizeMode::Fill;
+            typoSec->AddContent(makeRow("Font", fontDrop));
+
+            // Live font face specimen rendered in the ACTUAL chosen font!
+            auto previewBox = MakeUI<UIStackBox>(UIOrientation::Vertical, 2.0f);
+            previewBox->WidthMode = UISizeMode::Fill;
+            previewBox->DrawBackground = true;
+            previewBox->InlineStyle.FillToken = "$InputBg";
+            previewBox->InlineStyle.BorderToken = "$Border";
+            previewBox->InlineStyle.BorderThickness = 1.0f;
+            previewBox->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            previewBox->Padding = UIThickness::Symmetric(8.0f, 5.0f);
+            previewBox->ClipChildren = true;
+            auto previewLbl = MakeUI<UILabel>("Aa Bb Cc  0123456789", 16.5f);
+            previewLbl->FontName = sel->FontName;
+            previewLbl->InlineStyle.TextToken = "$Text";
+            previewBox->AddChild(previewLbl);
+            typoSec->AddContent(makeRow("Preview", previewBox));
+
+            if (auto* l = dynamic_cast<UILabel*>(sel.get()))
+            {
+                typoSec->AddContent(makeRow("Size", makeDrag(l->FontSizeOverride, 0.5f, 0.0f, 96.0f, "{:.0f} px",
+                    [weakSel](float v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->FontSizeOverride = v; })));
+            }
+            else
+            {
+                const float curFs = sel->InlineStyle.FontSize.value_or(0.0f);
+                typoSec->AddContent(makeRow("Size", makeDrag(curFs, 0.5f, 0.0f, 96.0f, "{:.0f} px",
+                    [weakSel](float v)
+                    {
+                        if (auto t = weakSel.Lock())
+                        {
+                            if (v > 0.5f) t->InlineStyle.FontSize = v;
+                            else t->InlineStyle.FontSize.reset();
+                        }
+                    })));
+            }
+
+            const UIColor initTxt = sel->InlineStyle.TextColor.value_or(
+                (ctx && ctx->GetTheme()) ? ctx->GetTheme()->GetToken("Text", { 0.918f, 0.918f, 0.937f, 1.0f }) : UIColor{ 0.918f, 0.918f, 0.937f, 1.0f });
+            typoSec->AddContent(makeRow("Text Color", MakeUI<UIColorEdit>(ctx, initTxt, [weakSel](const UIColor& c)
+            {
+                if (auto t = weakSel.Lock()) { t->InlineStyle.TextToken.clear(); t->InlineStyle.TextColor = c; }
+            })));
+
+            m_InspectorList->AddChild(typoSec);
+        }
 
         // --- 2. Layout ---
         auto layoutSec = MakeUI<UICollapsingHeader>("Layout", true);
@@ -4264,13 +4451,41 @@ namespace NoxUI::Editor
             m_InspectorList->AddChild(xSec);
         }
 
-        // --- 5. Styling ---
-        if (matchProp("Classes Styling"))
+        // --- 5. Styling & Visual States (Noesis-style StyleClass, Variant, Modifiers, Hover States) ---
+        if (matchProp("Classes Styling Variant Hover State"))
         {
-            auto stySec = MakeUI<UICollapsingHeader>("Styling", true);
-            auto chips = MakeUI<UIWrapBox>(4.0f, 4.0f);
-            chips->WidthMode = UISizeMode::Fill;
-            for (const char* cls : { "primary", "danger", "success", "warning", "compact", "pill", "elevated", "glow" })
+            auto stySec = MakeUI<UICollapsingHeader>("Styling & States", true);
+
+            auto clsIn = MakeUI<UITextInput>(sel->StyleClass, "e.g. Button, Panel, Card");
+            clsIn->WidthMode = UISizeMode::Fill;
+            clsIn->OnChanged = [this, weakSel](const std::string& v)
+            {
+                if (Ref<UIElement> t = weakSel.Lock()) { t->StyleClass = v; RefreshCodeView(); }
+            };
+            stySec->AddContent(makeRow("Style Key", clsIn));
+
+            static const std::vector<std::string> kVariants = { "Default", "primary", "danger", "success", "warning" };
+            int varIdx = 0;
+            for (size_t i = 1; i < kVariants.size(); ++i)
+                if (sel->StyleVariant == kVariants[i]) varIdx = static_cast<int>(i);
+            auto varDrop = MakeUI<UIDropdown>(ctx, kVariants, varIdx, [this, weakSel](int idx)
+            {
+                if (Ref<UIElement> t = weakSel.Lock())
+                {
+                    PushUndoSnapshot();
+                    t->StyleVariant = (idx > 0 && idx < static_cast<int>(kVariants.size())) ? kVariants[static_cast<size_t>(idx)] : std::string();
+                    RefreshCodeView();
+                }
+            });
+            varDrop->WidthMode = UISizeMode::Fill;
+            stySec->AddContent(makeRow("Variant", varDrop));
+
+            auto modGrid = MakeUI<UIGrid>(
+                std::vector<UIGridLength>{ UIGridLength::Star(1.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{}, 4.0f, 4.0f);
+            modGrid->AutoFlow = true;
+            modGrid->WidthMode = UISizeMode::Fill;
+            for (const char* cls : { "compact", "pill", "elevated", "glow" })
             {
                 const bool active = std::find(sel->StyleClasses.begin(), sel->StyleClasses.end(), cls) != sel->StyleClasses.end();
                 auto chip = MakeUI<UIButton>(cls, [this, weakSel, c = std::string(cls)]()
@@ -4282,19 +4497,82 @@ namespace NoxUI::Editor
                         if (it != t->StyleClasses.end()) t->StyleClasses.erase(it);
                         else t->StyleClasses.push_back(c);
                         RebuildInspector();
+                        RefreshCodeView();
                     }
                 });
                 chip->StyleClasses.push_back("compact");
-                if (active) chip->StyleVariant = "primary";
-                chips->AddChild(chip);
+                chip->WidthMode = UISizeMode::Fill;
+                chip->HeightMode = UISizeMode::Fixed;
+                chip->FixedSize = { 0.0f, 26.0f };
+                chip->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                chip->InlineStyle.FontSize = 14.5f;
+                chip->InlineStyle.BorderThickness = 1.0f;
+                if (active)
+                {
+                    chip->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.22f };
+                    chip->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.80f };
+                    chip->InlineStyle.TextToken = "$Text";
+                }
+                else
+                {
+                    chip->InlineStyle.FillToken = "$InputBg";
+                    chip->InlineStyle.BorderToken = "$Border";
+                    chip->InlineStyle.TextToken = "$TextMuted";
+                }
+                modGrid->AddChild(chip);
             }
-            stySec->AddContent(makeRow("Classes", chips));
+            stySec->AddContent(makeRow("Modifiers", modGrid));
+
+            // Interactive Hover State overrides (Noesis Visual States)
+            const UIColor initHoverFill = sel->HoverFillColor.value_or(UIColor{ 0.216f, 0.216f, 0.231f, 1.0f });
+            stySec->AddContent(makeRow("Hover Fill", MakeUI<UIColorEdit>(ctx, initHoverFill, [weakSel](const UIColor& c)
+            {
+                if (auto t = weakSel.Lock()) { t->Interactive = true; t->HoverFillColor = c; }
+            })));
+
+            const UIColor initHoverBrd = sel->HoverBorderColor.value_or(UIColor{ 0.216f, 0.580f, 1.0f, 1.0f });
+            stySec->AddContent(makeRow("Hover Brd", MakeUI<UIColorEdit>(ctx, initHoverBrd, [weakSel](const UIColor& c)
+            {
+                if (auto t = weakSel.Lock()) { t->Interactive = true; t->HoverBorderColor = c; }
+            })));
+
+            stySec->AddContent(makeRow("Hover Scale", makeDrag(sel->HoverScale, 0.01f, 0.80f, 1.35f, "{:.2f}x",
+                [weakSel](float v)
+                {
+                    if (auto t = weakSel.Lock())
+                    {
+                        if (std::abs(v - 1.0f) > 0.005f) t->Interactive = true;
+                        t->HoverScale = v;
+                    }
+                })));
+
             m_InspectorList->AddChild(stySec);
         }
     }
 
     void UIEditorWorkspace::RebuildDataPanel()
     {
+        // Sync active preset highlight
+        for (size_t i = 0; i < m_DataSetBtns.size(); ++i)
+        {
+            const bool active = (static_cast<int>(i) == m_ActiveDataSet);
+            auto& b = m_DataSetBtns[i];
+            if (!b) continue;
+            b->InlineStyle.BorderThickness = 1.0f;
+            if (active)
+            {
+                b->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.22f };
+                b->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.80f };
+                b->InlineStyle.TextToken = "$Text";
+            }
+            else
+            {
+                b->InlineStyle.FillToken = "$InputBg";
+                b->InlineStyle.BorderToken = "$Border";
+                b->InlineStyle.TextToken = "$TextMuted";
+            }
+        }
+
         if (!m_DataList) return;
         m_DataList->ClearChildren();
 
@@ -4303,25 +4581,39 @@ namespace NoxUI::Editor
         for (const auto& [k, _] : m_DataContext.GetValues()) keys.push_back(k);
         std::sort(keys.begin(), keys.end());
 
+        if (keys.empty())
+        {
+            auto empty = MakeUI<UILabel>("No properties yet. Add a Key/Value above.", 14.5f);
+            empty->InlineStyle.TextToken = "$TextMuted";
+            m_DataList->AddChild(empty);
+        }
+
         for (const std::string& k : keys)
         {
-            auto row = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
-            row->WidthMode = UISizeMode::Fill;
+            auto card = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
+            card->WidthMode = UISizeMode::Fill;
+            card->DrawBackground = true;
+            card->InlineStyle.FillToken = "$Surface1";
+            card->InlineStyle.BorderToken = "$Border";
+            card->InlineStyle.BorderThickness = 1.0f;
+            card->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            card->Padding = UIThickness::Symmetric(8.0f, 5.0f);
 
-            auto lbl = MakeUI<UILabel>(k, 12.5f);
-            lbl->WidthMode = UISizeMode::Fixed;
-            lbl->FixedSize = { 92.0f, 24.0f };
+            auto topRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            topRow->WidthMode = UISizeMode::Fill;
+
+            auto braceLbl = MakeUI<UILabel>("{}", 13.5f);
+            braceLbl->FontName = "Bold";
+            braceLbl->InlineStyle.TextToken = "$Accent";
+            braceLbl->VAlign = UIAlignment::Center;
+            topRow->AddChild(braceLbl);
+
+            auto lbl = MakeUI<UILabel>(k, 15.0f);
+            lbl->FontName = "SemiBold";
             lbl->VAlign = UIAlignment::Center;
-            row->AddChild(lbl);
+            topRow->AddChild(lbl);
 
-            auto valIn = MakeUI<UITextInput>(m_DataContext.Get(k), "value");
-            valIn->WidthMode = UISizeMode::Fill;
-            valIn->OnChanged = [this, key = k](const std::string& v)
-            {
-                m_DataContext.Set(key, v);
-                ApplyDataContext();
-            };
-            row->AddChild(valIn);
+            topRow->AddChild(MakeUI<UISpacer>(1.0f));
 
             auto bindBtn = MakeUI<UIButton>("Bind", [this, key = k]()
             {
@@ -4338,29 +4630,322 @@ namespace NoxUI::Editor
                 SetStatus("Bound " + sel->Name + "." + prop + " -> {Binding " + key + "}");
             });
             bindBtn->StyleClasses.push_back("compact");
-            bindBtn->Tooltip = "Bind selected element's value to this key";
-            row->AddChild(bindBtn);
+            bindBtn->HeightMode = UISizeMode::Fixed;
+            bindBtn->FixedSize = { 50.0f, 22.0f };
+            bindBtn->InlineStyle.FillToken = "$InputBg";
+            bindBtn->InlineStyle.BorderToken = "$Border";
+            bindBtn->InlineStyle.BorderThickness = 1.0f;
+            bindBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            bindBtn->InlineStyle.FontSize = 13.5f;
+            bindBtn->InlineStyle.TextToken = "$TextMuted";
+            bindBtn->Tooltip = "Bind selected element's property to {Binding " + k + "}";
+            bindBtn->VAlign = UIAlignment::Center;
+            topRow->AddChild(bindBtn);
 
-            m_DataList->AddChild(row);
+            card->AddChild(topRow);
+
+            auto valIn = MakeUI<UITextInput>(m_DataContext.Get(k), "value");
+            valIn->WidthMode = UISizeMode::Fill;
+            valIn->OnChanged = [this, key = k](const std::string& v)
+            {
+                m_DataContext.Set(key, v);
+                ApplyDataContext();
+            };
+            card->AddChild(valIn);
+
+            m_DataList->AddChild(card);
+        }
+
+        // Populate Collections (ItemsRepeater list sources)
+        if (m_DataCollectionsList)
+        {
+            m_DataCollectionsList->ClearChildren();
+            const auto& allItems = m_DataContext.GetAllItems();
+            if (allItems.empty())
+            {
+                auto noneLbl = MakeUI<UILabel>("No array collections (import .data.json or add ItemsRepeater).", 14.0f);
+                noneLbl->WordWrap = true;
+                noneLbl->InlineStyle.TextToken = "$TextMuted";
+                m_DataCollectionsList->AddChild(noneLbl);
+            }
+            else
+            {
+                for (const auto& [name, rows] : allItems)
+                {
+                    auto rowCard = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
+                    rowCard->WidthMode = UISizeMode::Fill;
+                    rowCard->DrawBackground = true;
+                    rowCard->InlineStyle.FillToken = "$Surface1";
+                    rowCard->InlineStyle.BorderToken = "$Border";
+                    rowCard->InlineStyle.BorderThickness = 1.0f;
+                    rowCard->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                    rowCard->Padding = UIThickness::Symmetric(8.0f, 6.0f);
+
+                    auto nLbl = MakeUI<UILabel>(name, 15.0f);
+                    nLbl->FontName = "SemiBold";
+                    nLbl->VAlign = UIAlignment::Center;
+                    rowCard->AddChild(nLbl);
+
+                    rowCard->AddChild(MakeUI<UISpacer>(1.0f));
+
+                    auto countBadge = MakeUI<UIBadge>(std::to_string(rows.size()) + " rows");
+                    countBadge->VAlign = UIAlignment::Center;
+                    rowCard->AddChild(countBadge);
+
+                    m_DataCollectionsList->AddChild(rowCard);
+                }
+            }
         }
     }
 
     void UIEditorWorkspace::RebuildResourcesPanel()
     {
+        UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
+        const Ref<UIElement> sel = m_Selected.Lock();
+        const std::string activeFont = sel ? sel->FontName : std::string();
+
+        // 1. Font Assets: real rendered typography specimen cards!
+        if (m_FontAssetsList)
+        {
+            m_FontAssetsList->ClearChildren();
+            std::vector<std::string> fontNames;
+            std::vector<std::string> registered = UIFont::GetRegisteredFontNames();
+            if (registered.empty())
+                registered = { "Regular", "SemiBold", "Bold", "Fantasy", "Pixel" };
+            for (const char* preferred : { "Regular", "SemiBold", "Bold", "Fantasy", "Pixel" })
+            {
+                if (std::find(registered.begin(), registered.end(), preferred) != registered.end() &&
+                    std::find(fontNames.begin(), fontNames.end(), preferred) == fontNames.end())
+                    fontNames.push_back(preferred);
+            }
+            std::sort(registered.begin(), registered.end());
+            for (const std::string& fn : registered)
+                if (std::find(fontNames.begin(), fontNames.end(), fn) == fontNames.end())
+                    fontNames.push_back(fn);
+
+            for (const std::string& fn : fontNames)
+            {
+                const bool isActive = (!activeFont.empty() && activeFont == fn);
+                auto card = MakeUI<UIStackBox>(UIOrientation::Vertical, 3.0f);
+                card->WidthMode = UISizeMode::Fill;
+                card->DrawBackground = true;
+                card->Interactive = true;
+                card->HitTestMode = UIHitTestMode::Self;
+                card->Padding = UIThickness::Symmetric(10.0f, 7.0f);
+                card->InlineStyle.FillToken = isActive ? "$Surface2" : "$Surface1";
+                card->InlineStyle.BorderToken = isActive ? "$Accent" : "$Border";
+                card->InlineStyle.BorderThickness = isActive ? 1.5f : 1.0f;
+                card->InlineStyle.CornerRadius = UICornerRadius::All(4.0f);
+                card->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.14f };
+                card->HoverBorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.85f };
+                card->Tooltip = "Click to apply font '" + fn + "' to selected element";
+                card->OnMouseDown = [](const UIPointerEvent& e) { return e.Button == UIMouseButton::Left; };
+                card->OnMouseUp = [this, fn, weakCard = WeakRef<UIElement>(card)](const UIPointerEvent& e)
+                {
+                    if (e.Button != UIMouseButton::Left) return false;
+                    if (Ref<UIElement> c = weakCard.Lock(); c && !c->GetBounds().Contains(e.Position)) return false;
+                    if (Ref<UIElement> cur = m_Selected.Lock())
+                    {
+                        PushUndoSnapshot();
+                        cur->FontName = fn;
+                        RebuildInspector();
+                        RebuildResourcesPanel();
+                        RefreshCodeView();
+                        SetStatus("Applied font '" + fn + "' to " + (cur->Name.empty() ? "element" : cur->Name));
+                    }
+                    else
+                    {
+                        SetStatus("Select an element first to apply font '" + fn + "'.");
+                    }
+                    return true;
+                };
+
+                auto topRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 8.0f);
+                topRow->WidthMode = UISizeMode::Fill;
+                topRow->HitTestMode = UIHitTestMode::PassThrough;
+
+                auto glyphBox = MakeUI<UIOverlayBox>();
+                glyphBox->WidthMode = UISizeMode::Fixed;
+                glyphBox->HeightMode = UISizeMode::Fixed;
+                glyphBox->FixedSize = { 38.0f, 32.0f };
+                glyphBox->DrawBackground = true;
+                glyphBox->InlineStyle.FillToken = "$InputBg";
+                glyphBox->InlineStyle.BorderToken = "$Border";
+                glyphBox->InlineStyle.BorderThickness = 1.0f;
+                glyphBox->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                glyphBox->HitTestMode = UIHitTestMode::PassThrough;
+                auto aa = MakeUI<UILabel>("Aa", 20.0f);
+                aa->FontName = fn;
+                aa->HAlign = UIAlignment::Center;
+                aa->VAlign = UIAlignment::Center;
+                aa->InlineStyle.TextToken = "$Text";
+                aa->HitTestMode = UIHitTestMode::None;
+                glyphBox->AddChild(aa);
+                topRow->AddChild(glyphBox);
+
+                auto metaCol = MakeUI<UIStackBox>(UIOrientation::Vertical, 1.0f);
+                metaCol->WidthMode = UISizeMode::Fill;
+                metaCol->VAlign = UIAlignment::Center;
+                metaCol->HitTestMode = UIHitTestMode::PassThrough;
+
+                auto nameRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
+                nameRow->WidthMode = UISizeMode::Fill;
+                nameRow->HitTestMode = UIHitTestMode::PassThrough;
+                auto titleLbl = MakeUI<UILabel>(fn, 15.5f);
+                titleLbl->FontName = "SemiBold";
+                titleLbl->InlineStyle.TextToken = "$Text";
+                titleLbl->HitTestMode = UIHitTestMode::None;
+                nameRow->AddChild(titleLbl);
+                nameRow->AddChild(MakeUI<UISpacer>(1.0f));
+                auto tagLbl = MakeUI<UILabel>(isActive ? "Active" : "Apply", 13.0f);
+                tagLbl->InlineStyle.TextToken = isActive ? "$Accent" : "$TextMuted";
+                tagLbl->VAlign = UIAlignment::Center;
+                tagLbl->HitTestMode = UIHitTestMode::None;
+                nameRow->AddChild(tagLbl);
+                metaCol->AddChild(nameRow);
+
+                auto sampleLbl = MakeUI<UILabel>("The quick brown fox 0123", 14.0f);
+                sampleLbl->FontName = fn;
+                sampleLbl->InlineStyle.TextToken = "$TextMuted";
+                sampleLbl->HitTestMode = UIHitTestMode::None;
+                metaCol->AddChild(sampleLbl);
+
+                topRow->AddChild(metaCol);
+                card->AddChild(topRow);
+                m_FontAssetsList->AddChild(card);
+            }
+        }
+
+        // 2. Image Assets: 2-column visual thumbnail browser (like Noesis Studio / Unreal Content Browser!)
+        if (m_ImageAssetsGrid && m_ImageAssetsGrid->GetChildren().empty())
+        {
+            struct AssetEntry { const char* Path; const char* Display; bool IsIcon; };
+            static constexpr AssetEntry kImageAssets[] = {
+                { "assets/templates/hytale_world.jpg",     "hytale_world",     false },
+                { "assets/templates/minecraft_keyart.jpg", "minecraft_keyart", false },
+                { "assets/templates/fantasy_backdrop.jpg", "fantasy_backdrop", false },
+                { "assets/templates/ombras_1.jpg",         "ombras_paladin",   false },
+                { "assets/templates/ombras_2.jpg",         "ombras_ranger",    false },
+                { "assets/templates/ombras_3.jpg",         "ombras_necro",     false },
+                { "assets/templates/ombras_4.jpg",         "ombras_oracle",    false },
+                { "assets/templates/mc_grass.png",         "mc_grass",         true  },
+                { "assets/templates/mc_steve.png",         "mc_steve",         true  },
+                { "assets/templates/item_sword.png",       "item_sword",       true  },
+                { "assets/templates/item_potion.png",      "item_potion",      true  },
+                { "assets/templates/item_shield.png",      "item_shield",      true  }
+            };
+
+            for (const auto& entry : kImageAssets)
+            {
+                const std::string ext = entry.IsIcon ? "PNG" : "JPG";
+                auto tile = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
+                tile->WidthMode = UISizeMode::Fill;
+                tile->DrawBackground = true;
+                tile->Interactive = true;
+                tile->HitTestMode = UIHitTestMode::Self;
+                tile->Padding = UIThickness::All(5.0f);
+                tile->InlineStyle.FillToken = "$Surface1";
+                tile->InlineStyle.BorderToken = "$Border";
+                tile->InlineStyle.BorderThickness = 1.0f;
+                tile->InlineStyle.CornerRadius = UICornerRadius::All(4.0f);
+                tile->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.14f };
+                tile->HoverBorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.85f };
+                tile->Tooltip = std::string(entry.Path) + "  (click to apply to selected Image or insert)";
+                tile->OnMouseDown = [](const UIPointerEvent& e) { return e.Button == UIMouseButton::Left; };
+                tile->OnMouseUp = [this, src = std::string(entry.Path), isIcon = entry.IsIcon, weakTile = WeakRef<UIElement>(tile)](const UIPointerEvent& e)
+                {
+                    if (e.Button != UIMouseButton::Left) return false;
+                    if (Ref<UIElement> t = weakTile.Lock(); t && !t->GetBounds().Contains(e.Position)) return false;
+                    if (Ref<UIElement> selEl = m_Selected.Lock())
+                    {
+                        if (auto* existingImg = dynamic_cast<UIImage*>(selEl.get()))
+                        {
+                            PushUndoSnapshot();
+                            existingImg->SetSource(src);
+                            RebuildInspector();
+                            RefreshCodeView();
+                            SetStatus("Applied image '" + src + "'");
+                            return true;
+                        }
+                    }
+                    PushUndoSnapshot();
+                    auto img = CreateRef<UIImage>();
+                    img->SetSource(src);
+                    img->Stretch = isIcon ? UIImageStretch::Uniform : UIImageStretch::UniformToFill;
+                    img->WidthMode = UISizeMode::Fixed;
+                    img->HeightMode = UISizeMode::Fixed;
+                    img->FixedSize = isIcon ? UIVec2{ 64.0f, 64.0f } : UIVec2{ 160.0f, 100.0f };
+                    UIElement* target = m_DocRoot.get();
+                    if (Ref<UIElement> selEl = m_Selected.Lock(); selEl && IsContainerTag(UIRegistry::Get().GetTagName(*selEl)))
+                        target = selEl.get();
+                    if (target)
+                    {
+                        target->AddChild(img);
+                        SelectElement(img.get());
+                        RebuildHierarchy();
+                        RefreshCodeView();
+                        SetStatus("Inserted Image '" + src + "'");
+                    }
+                    return true;
+                };
+
+                // Real bitmap thumbnail frame
+                auto thumbFrame = MakeUI<UIOverlayBox>();
+                thumbFrame->WidthMode = UISizeMode::Fill;
+                thumbFrame->HeightMode = UISizeMode::Fixed;
+                thumbFrame->FixedSize = { 0.0f, 64.0f };
+                thumbFrame->DrawBackground = true;
+                thumbFrame->ClipChildren = true;
+                thumbFrame->InlineStyle.FillToken = "$InputBg";
+                thumbFrame->InlineStyle.BorderToken = "$Border";
+                thumbFrame->InlineStyle.BorderThickness = 1.0f;
+                thumbFrame->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                thumbFrame->HitTestMode = UIHitTestMode::None;
+
+                auto thumb = CreateRef<UIImage>();
+                thumb->SetSource(entry.Path);
+                thumb->Stretch = entry.IsIcon ? UIImageStretch::Uniform : UIImageStretch::UniformToFill;
+                thumb->WidthMode = UISizeMode::Fill;
+                thumb->HeightMode = UISizeMode::Fill;
+                thumb->Padding = entry.IsIcon ? UIThickness::All(8.0f) : UIThickness::All(0.0f);
+                thumb->HitTestMode = UIHitTestMode::None;
+                thumbFrame->AddChild(thumb);
+                tile->AddChild(thumbFrame);
+
+                // Clean caption + format tag
+                auto capRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+                capRow->WidthMode = UISizeMode::Fill;
+                capRow->HitTestMode = UIHitTestMode::None;
+                auto nameLbl = MakeUI<UILabel>(entry.Display, 13.5f);
+                nameLbl->InlineStyle.TextToken = "$Text";
+                nameLbl->HitTestMode = UIHitTestMode::None;
+                capRow->AddChild(nameLbl);
+                capRow->AddChild(MakeUI<UISpacer>(1.0f));
+                auto extLbl = MakeUI<UILabel>(ext, 12.0f);
+                extLbl->InlineStyle.TextToken = "$TextMuted";
+                extLbl->VAlign = UIAlignment::Center;
+                extLbl->HitTestMode = UIHitTestMode::None;
+                capRow->AddChild(extLbl);
+                tile->AddChild(capRow);
+
+                m_ImageAssetsGrid->AddChild(tile);
+            }
+        }
+
+        // 3. Theme Color Resources ($Tokens)
         if (!m_ThemeList) return;
         m_ThemeList->ClearChildren();
-        UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
         if (!ctx || !ctx->GetTheme()) return;
 
         const Ref<UITheme> theme = ctx->GetTheme();
         for (const char* tok : { "Background", "Surface0", "Surface1", "Surface2", "Border", "Accent", "Success", "Warning", "Danger", "Text", "TextMuted" })
         {
             auto row = MakeUI<UIGrid>(
-                std::vector<UIGridLength>{ UIGridLength::Px(84.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{ UIGridLength::Px(96.0f), UIGridLength::Star(1.0f) },
                 std::vector<UIGridLength>{}, 6.0f, 2.0f);
             row->AutoFlow = true;
             row->WidthMode = UISizeMode::Fill;
-            auto lbl = MakeUI<UILabel>(tok, 12.5f);
+            auto lbl = MakeUI<UILabel>(tok, 15.0f);
             lbl->VAlign = UIAlignment::Center;
             lbl->InlineStyle.TextToken = "$TextMuted";
             row->AddChild(lbl);

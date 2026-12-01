@@ -1159,25 +1159,47 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             state->height = 720;
             state->needsResize = true;
         }
-        if (state->tabCycleTest && (state->frameNumber == 5 || state->frameNumber == 10 || state->frameNumber == 15 || state->frameNumber == 20))
+        if (state->tabCycleTest)
         {
-            const char* seq[] = { "Modern UI & MVVM", "UI Studio", "NoxUI Component Gallery", "UI Studio" };
-            const char* want = seq[(state->frameNumber / 5) - 1];
-            std::vector<NoxUI::UIElement*> open{ state->dockSpace.get() };
-            while (!open.empty())
+            auto selectTab = [&](const char* want)
             {
-                NoxUI::UIElement* element = open.back();
-                open.pop_back();
-                if (auto* tabs = dynamic_cast<NoxUI::UITabPanel*>(element))
-                    for (size_t i = 0; i < tabs->GetTabCount(); ++i)
-                        if (tabs->GetTabTitle(i) == want)
-                        {
-                            tabs->SetActiveTab(i);
-                            state->uiContext.RequestRedraw();
-                        }
-                for (const auto& ch : element->GetChildren())
-                    open.push_back(ch.get());
+                std::vector<NoxUI::UIElement*> open{ state->dockSpace.get() };
+                while (!open.empty())
+                {
+                    NoxUI::UIElement* element = open.back();
+                    open.pop_back();
+                    if (auto* tabs = dynamic_cast<NoxUI::UITabPanel*>(element))
+                        for (size_t i = 0; i < tabs->GetTabCount(); ++i)
+                            if (tabs->GetTabTitle(i) == want)
+                                tabs->SetActiveTab(i);
+                    for (const auto& ch : element->GetChildren())
+                        open.push_back(ch.get());
+                }
+                state->uiContext.RequestRedraw();
+            };
+            if (state->frameNumber == 5)
+                selectTab("Modern UI & MVVM");
+            else if (state->frameNumber == 10)
+                selectTab("UI Studio");
+            else if (state->frameNumber == 14)
+            {
+#ifdef NOXUI_DEMO_HAS_STUDIO
+                if (state->studio)
+                    state->studio->LoadTemplate(2);
+#endif
+                state->uiContext.RequestRedraw();
             }
+            else if (state->frameNumber == 18)
+            {
+                SDL_SetWindowSize(state->window, 1216, 720);
+                state->width = 1216;
+                state->height = 720;
+                state->needsResize = true;
+            }
+            else if (state->frameNumber == 22)
+                selectTab("NoxUI Component Gallery");
+            else if (state->frameNumber == 26)
+                selectTab("UI Studio");
         }
 
         const bool minimized = (SDL_GetWindowFlags(state->window) & SDL_WINDOW_MINIMIZED) != 0;
@@ -1310,7 +1332,13 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             state->device.waitIdle(); // (the old texture may still be read by a frame in flight)
             if (state->uiCache.handle())
             {
-                state->resourceHeap.unregisterTexture(state->uiCacheSlot);
+                // Vulkan's TextureVK::~TextureVK() automatically unregisters its descriptor slot when NoxRHI's
+                // deferred deletion queue destroys the old texture on a later frame. Calling unregisterTexture()
+                // manually here on Vulkan frees the slot early so the new uiCache reclaims it, and then the
+                // deferred ~TextureVK() frees the live slot again (causing subsequent textures to collide with
+                // uiCache). D3D12's TextureD3D12 destructor does not unregister slots, so D3D12 unregisters here.
+                if (state->api == NRI_GRAPHICS_API_D3D12)
+                    state->resourceHeap.unregisterTexture(state->uiCacheSlot);
                 state->uiCache.reset();
             }
             state->uiCache = state->device.createTexture({
