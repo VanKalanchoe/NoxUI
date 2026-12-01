@@ -55,6 +55,7 @@ namespace NoxUI::Editor
             case UIAnimProp::ScaleY:     return el.RenderTransform.Scale.y;
             case UIAnimProp::Width:      return el.FixedSize.x > 0.0f ? el.FixedSize.x : el.GetBounds().Width();
             case UIAnimProp::Height:     return el.FixedSize.y > 0.0f ? el.FixedSize.y : el.GetBounds().Height();
+            case UIAnimProp::Rotation:   return el.RenderTransform.Rotation;
             }
             return 1.0f;
         }
@@ -241,16 +242,19 @@ namespace NoxUI::Editor
             int m_SelectedCell = 4;
         };
 
-        // Interactive Noesis-style Animation Timeline canvas: tracks, time ruler, diamond keyframes, orange playhead scrub.
+        // Interactive Noesis-style Animation Timeline canvas: tracks, time ruler, selectable/draggable diamond keyframes, orange playhead scrub.
         class TimelineCanvasWidget final : public UIElement
         {
         public:
             const std::type_info& StateHashClass() const override { return typeid(TimelineCanvasWidget); }
             UIStoryboard* Storyboard = nullptr;
             std::function<void(float)> OnScrub;
+            std::function<void(int, int)> OnSelectKeyframe;
+            int SelectedTrack = -1;
+            int SelectedKey = -1;
 
-            TimelineCanvasWidget(UIStoryboard* sb, std::function<void(float)> onScrub)
-                : Storyboard(sb), OnScrub(std::move(onScrub))
+            TimelineCanvasWidget(UIStoryboard* sb, std::function<void(float)> onScrub, std::function<void(int, int)> onSelectKf = {})
+                : Storyboard(sb), OnScrub(std::move(onScrub)), OnSelectKeyframe(std::move(onSelectKf))
             {
                 WidthMode = UISizeMode::Fill;
                 HeightMode = UISizeMode::Fill;
@@ -268,7 +272,34 @@ namespace NoxUI::Editor
             bool OnPointerDown(const UIPointerEvent& e) override
             {
                 if (e.Button != UIMouseButton::Left || !Storyboard) return false;
-                if (e.Position.x >= GetBounds().Min.x + kLabelColW)
+                const UIRect& b = GetBounds();
+                const float trackX0 = b.Min.x + kLabelColW;
+                const float trackW = std::max(40.0f, b.Max.x - trackX0 - 32.0f);
+                const float dur = std::max(0.25f, Storyboard->Duration);
+
+                // First check if user clicked a keyframe diamond (to select & drag-retime it!)
+                if (e.Position.x >= trackX0 && e.Position.y >= b.Min.y + kRulerH)
+                {
+                    const int rowIdx = static_cast<int>((e.Position.y - (b.Min.y + kRulerH)) / kRowH);
+                    if (rowIdx >= 0 && rowIdx < static_cast<int>(Storyboard->Tracks.size()))
+                    {
+                        const auto& kfs = Storyboard->Tracks[static_cast<size_t>(rowIdx)].Keyframes;
+                        for (int ki = 0; ki < static_cast<int>(kfs.size()); ++ki)
+                        {
+                            const float kx = trackX0 + std::clamp(kfs[static_cast<size_t>(ki)].Time / dur, 0.0f, 1.0f) * trackW;
+                            if (std::abs(e.Position.x - kx) <= 9.0f)
+                            {
+                                SelectedTrack = rowIdx;
+                                SelectedKey = ki;
+                                m_DraggingKf = true;
+                                if (OnSelectKeyframe) OnSelectKeyframe(SelectedTrack, SelectedKey);
+                                return true;
+                            }
+                        }
+                    }
+                }
+
+                if (e.Position.x >= trackX0)
                 {
                     m_Scrubbing = true;
                     ScrubToX(e.Position.x);
@@ -279,6 +310,33 @@ namespace NoxUI::Editor
 
             bool OnPointerMove(const UIPointerEvent& e) override
             {
+                if (m_DraggingKf && Storyboard && SelectedTrack >= 0 && SelectedTrack < static_cast<int>(Storyboard->Tracks.size()))
+                {
+                    auto& kfs = Storyboard->Tracks[static_cast<size_t>(SelectedTrack)].Keyframes;
+                    if (SelectedKey >= 0 && SelectedKey < static_cast<int>(kfs.size()))
+                    {
+                        const UIRect& b = GetBounds();
+                        const float trackX0 = b.Min.x + kLabelColW;
+                        const float trackW = std::max(40.0f, b.Max.x - trackX0 - 32.0f);
+                        const float dur = std::max(0.25f, Storyboard->Duration);
+                        const float t = std::clamp((e.Position.x - trackX0) / trackW, 0.0f, 1.0f) * dur;
+                        kfs[static_cast<size_t>(SelectedKey)].Time = std::round(t * 20.0f) / 20.0f;
+                        // Keep sorted while tracking moved keyframe
+                        const float movedT = kfs[static_cast<size_t>(SelectedKey)].Time;
+                        const float movedV = kfs[static_cast<size_t>(SelectedKey)].Value;
+                        std::sort(kfs.begin(), kfs.end(), [](const UIKeyframe& a, const UIKeyframe& b) { return a.Time < b.Time; });
+                        for (int i = 0; i < static_cast<int>(kfs.size()); ++i)
+                        {
+                            if (std::abs(kfs[static_cast<size_t>(i)].Time - movedT) < 1e-4f && std::abs(kfs[static_cast<size_t>(i)].Value - movedV) < 1e-4f)
+                            {
+                                SelectedKey = i;
+                                break;
+                            }
+                        }
+                        if (OnScrub) OnScrub(Storyboard->CurrentTime);
+                        return true;
+                    }
+                }
                 if (m_Scrubbing)
                 {
                     ScrubToX(e.Position.x);
@@ -289,11 +347,8 @@ namespace NoxUI::Editor
 
             bool OnPointerUp(const UIPointerEvent&) override
             {
-                if (m_Scrubbing)
-                {
-                    m_Scrubbing = false;
-                    return true;
-                }
+                if (m_DraggingKf) { m_DraggingKf = false; return true; }
+                if (m_Scrubbing) { m_Scrubbing = false; return true; }
                 return false;
             }
 
@@ -373,11 +428,14 @@ namespace NoxUI::Editor
                             const float xB = trackX0 + std::clamp(tr.Keyframes.back().Time / dur, 0.0f, 1.0f) * trackW;
                             IconRect(dl, { xA, cy - 2.0f }, { xB, cy + 2.0f }, { accent.r, accent.g, accent.b, 0.45f });
                         }
-                        // Diamond keyframe markers
-                        for (const UIKeyframe& kf : tr.Keyframes)
+                        // Diamond keyframe markers (gold highlight on selected keyframe!)
+                        for (size_t ki = 0; ki < tr.Keyframes.size(); ++ki)
                         {
+                            const UIKeyframe& kf = tr.Keyframes[ki];
                             const float kx = trackX0 + std::clamp(kf.Time / dur, 0.0f, 1.0f) * trackW;
-                            DrawEditorIcon(dl, EditorIcon::Keyframe, { kx, cy }, 11.0f, accent);
+                            const bool selKf = (static_cast<int>(i) == SelectedTrack && static_cast<int>(ki) == SelectedKey);
+                            DrawEditorIcon(dl, EditorIcon::Keyframe, { kx, cy }, selKf ? 13.5f : 11.0f,
+                                selKf ? UIColor{ 1.0f, 0.78f, 0.22f, 1.0f } : accent);
                         }
                         y = y1;
                     }
@@ -394,12 +452,16 @@ namespace NoxUI::Editor
             void HashState(UIStateHasher& h) const override
             {
                 UIElement::HashState(h);
-                h(m_Scrubbing);
+                h(m_Scrubbing, m_DraggingKf, SelectedTrack, SelectedKey);
                 if (Storyboard)
                 {
-                    h(Storyboard->CurrentTime, Storyboard->Duration, Storyboard->Playing, Storyboard->Tracks.size());
+                    h(Storyboard->Name, Storyboard->CurrentTime, Storyboard->Duration, Storyboard->Playing, Storyboard->AutoReverse, Storyboard->Tracks.size());
                     for (const auto& tr : Storyboard->Tracks)
+                    {
                         h(tr.TargetName, static_cast<uint8_t>(tr.Property), tr.Keyframes.size());
+                        for (const auto& kf : tr.Keyframes)
+                            h(kf.Time, kf.Value, static_cast<uint8_t>(kf.Easing));
+                    }
                 }
             }
 
@@ -420,6 +482,7 @@ namespace NoxUI::Editor
             static constexpr float kRulerH = 30.0f;
             static constexpr float kRowH = 30.0f;
             bool m_Scrubbing = false;
+            bool m_DraggingKf = false;
         };
 
         // Interactive Viewport Overlay:
@@ -495,7 +558,7 @@ namespace NoxUI::Editor
 
             static UIElement* FindDeepestEditableAt(UIElement* node, const UIVec2& layoutPos)
             {
-                if (!node || !node->IsPaintVisible()) return nullptr;
+                if (!node || !node->IsPaintVisible() || node->Locked) return nullptr;
                 const std::string_view tag = UIRegistry::Get().GetTagName(*node);
                 if (IsContainerTag(tag))
                 {
@@ -1156,61 +1219,73 @@ namespace NoxUI::Editor
     </DockPanel>
 </DockPanel>
 )NUI",
-            // 2: 1:1 Noesis Studio "Ombras" Dark Fantasy Character Select (Interactive card selection + smooth hover zoom + atmospheric background crossfade!)
+            // 2: Upgraded Original "Ombras Select" Dark Fantasy Character Select (Uses our original assets + Vignette, Screen Portrait Glow, TextGlow, Multiply Film Grain, Ambient Mist!)
             R"NUI(
-<Canvas Name="OmbrasScreen" Bg="#0C1117" ClipChildren="true">
+<Canvas Name="OmbrasScreen" Bg="#090B12" ClipChildren="true">
     <Image Name="CathedralBackdrop" Src="assets/templates/fantasy_backdrop.jpg" Anchor="FullRect" Stretch="UniformToFill" />
-    <Box Name="BackdropTint" Anchor="FullRect" Bg="#090F1748" BgBottom="#070B10A8" />
+    <Video Name="AmbientMist" Src="" Anchor="FullRect" BlendMode="Additive" Tint="#6A78A866" Playing="false" HitTest="None" />
+    <Box Name="BackdropTint" Anchor="FullRect" Bg="#0B0F1A48" BgBottom="#070912B4" HitTest="None" />
+    <Box Name="SceneVignette" Anchor="FullRect" DrawBackground="false" VignetteStrength="56" VignetteSize="0.26" VignetteColor="#05060CE8" HitTest="None" />
 
     <!-- Top Sculpted Title + Divider Line -->
     <VStack Name="Header" Anchor="TopWide" AnchorOffsets="24, 16, 24, 0" Spacing="8">
         <HStack>
-            <Label Name="Title" Text="{Binding ScreenTitle}" Font="Fantasy" FontSize="26" TextColor="#C4CCD8" ShadowColor="#000000D0" ShadowOffset="0, 2" VAlign="Center" />
+            <Box Padding="10, 2" Bg="#262838CC" Radius="1">
+                <Label Name="Title" Text="{Binding ScreenTitle}" Font="Fantasy" FontSize="26" TextColor="#E6ECF8" TextGlowColor="#8794B8CC" TextGlowBlur="10" VAlign="Center" />
+            </Box>
             <Spacer />
             <HStack Spacing="8" VAlign="Center">
-                <Label Name="UserHandle" Text="{Binding Username}" Font="SemiBold" FontSize="14.5" TextColor="#98A5B5" VAlign="Center" />
-                <Path Data="M 12 2 L 21 12 L 12 22 L 3 12 Z M 12 6 L 17 12 L 12 18 L 7 12 Z" ViewBox="0, 0, 24, 24" Size="18" Stroke="#98A5B5" StrokeWidth="1.6" VAlign="Center" />
+                <Label Name="UserHandle" Text="{Binding Username}" Font="SemiBold" FontSize="14.5" TextColor="#9BA6C4" TextGlowColor="#6B78A099" TextGlowBlur="6" VAlign="Center" />
+                <Path Data="M 12 2 L 21 12 L 12 22 L 3 12 Z M 12 6 L 17 12 L 12 18 L 7 12 Z" ViewBox="0, 0, 24, 24" Size="18" Fill="#9BA6C4" Stroke="#DCE5F8" StrokeWidth="0.8" VAlign="Center" />
             </HStack>
         </HStack>
-        <Box Height="1" Bg="#8DA0B844" />
+        <Box Height="1.5" Bg="#8B96B888" />
     </VStack>
 
     <!-- 4 Interactive Atmospheric Vertical Portrait Cards (Click any card in Start / Fullscreen!) -->
     <HStack Name="CardGallery" Anchor="Center" AnchorOffsets="0, 8, 0, 0" Spacing="14">
-        <Overlay Name="Card1" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#9AB4D4" BorderThickness="2" Radius="3" ShadowColor="#7AA6D658" ShadowBlur="18" ShadowOffset="0, 0" ClipChildren="true">
+        <Overlay Name="Card1" Interactive="true" HoverScale="1.045" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101420" BorderColor="#9AB4D4" BorderThickness="2" Radius="2" ShadowColor="#000000CC" ShadowBlur="22" ShadowOffset="0, 8" ClipChildren="true">
             <Image Name="Card1Img" Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" />
-            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
-            <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Name="Card1Title" Text="despair" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#EDF3FC" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Name="Card1Div" Height="1" Bg="#9AB4D488" />
-                <Label Name="Card1Num" Text="01" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#9EB4CE" />
+            <Image Src="assets/templates/ombras_1.jpg" Anchor="FullRect" Stretch="UniformToFill" BlurRadius="36" Opacity="0.28" BlendMode="Screen" HitTest="None" />
+            <Box Anchor="FullRect" DrawBackground="false" VignetteStrength="24" VignetteSize="0.30" VignetteColor="#070910CC" HitTest="None" />
+            <Box VAlign="End" Height="112" Bg="#0A0E1800" BgBottom="#070910F4" HitTest="None" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5" HitTest="None">
+                <Label Name="Card1Title" Text="despair" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#EDF3FC" TextGlowColor="#8DA6D4CC" TextGlowBlur="9" />
+                <Box Name="Card1Div" Height="1.5" Bg="#9AB4D488" />
+                <Label Name="Card1Num" Text="(01)" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#9EB4CE" />
             </VStack>
         </Overlay>
-        <Overlay Name="Card2" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#465970B8" BorderThickness="1.5" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
+        <Overlay Name="Card2" Interactive="true" HoverScale="1.045" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101420" BorderColor="#46526EB8" BorderThickness="1.5" Radius="2" ShadowColor="#000000B0" ShadowBlur="18" ShadowOffset="0, 6" ClipChildren="true">
             <Image Name="Card2Img" Src="assets/templates/ombras_2.jpg" Tint="#B4BECA" Anchor="FullRect" Stretch="UniformToFill" />
-            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
-            <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Name="Card2Title" Text="fear" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Name="Card2Div" Height="1" Bg="#64788E44" />
-                <Label Name="Card2Num" Text="02" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+            <Image Src="assets/templates/ombras_2.jpg" Anchor="FullRect" Stretch="UniformToFill" BlurRadius="36" Opacity="0.22" BlendMode="Screen" HitTest="None" />
+            <Box Anchor="FullRect" DrawBackground="false" VignetteStrength="24" VignetteSize="0.30" VignetteColor="#070910CC" HitTest="None" />
+            <Box VAlign="End" Height="112" Bg="#0A0E1800" BgBottom="#070910F4" HitTest="None" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5" HitTest="None">
+                <Label Name="Card2Title" Text="fear" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#C2CCE0" TextGlowColor="#7A8AB8AA" TextGlowBlur="8" />
+                <Box Name="Card2Div" Height="1.5" Bg="#64748E55" />
+                <Label Name="Card2Num" Text="(02)" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#7A88A2" />
             </VStack>
         </Overlay>
-        <Overlay Name="Card3" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#465970B8" BorderThickness="1.5" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
+        <Overlay Name="Card3" Interactive="true" HoverScale="1.045" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101420" BorderColor="#46526EB8" BorderThickness="1.5" Radius="2" ShadowColor="#000000B0" ShadowBlur="18" ShadowOffset="0, 6" ClipChildren="true">
             <Image Name="Card3Img" Src="assets/templates/ombras_3.jpg" Tint="#B4BECA" Anchor="FullRect" Stretch="UniformToFill" />
-            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
-            <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Name="Card3Title" Text="regret" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Name="Card3Div" Height="1" Bg="#64788E44" />
-                <Label Name="Card3Num" Text="03" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+            <Image Src="assets/templates/ombras_3.jpg" Anchor="FullRect" Stretch="UniformToFill" BlurRadius="36" Opacity="0.22" BlendMode="Screen" HitTest="None" />
+            <Box Anchor="FullRect" DrawBackground="false" VignetteStrength="24" VignetteSize="0.30" VignetteColor="#070910CC" HitTest="None" />
+            <Box VAlign="End" Height="112" Bg="#0A0E1800" BgBottom="#070910F4" HitTest="None" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5" HitTest="None">
+                <Label Name="Card3Title" Text="regret" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#C2CCE0" TextGlowColor="#7A8AB8AA" TextGlowBlur="8" />
+                <Box Name="Card3Div" Height="1.5" Bg="#64748E55" />
+                <Label Name="Card3Num" Text="(03)" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#7A88A2" />
             </VStack>
         </Overlay>
-        <Overlay Name="Card4" Interactive="true" HoverScale="1.035" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101822" BorderColor="#465970B8" BorderThickness="1.5" Radius="3" ShadowOffset="0, 0" ClipChildren="true">
+        <Overlay Name="Card4" Interactive="true" HoverScale="1.045" HoverBorderColor="#DCEBFC" Width="156" Height="286" Bg="#101420" BorderColor="#46526EB8" BorderThickness="1.5" Radius="2" ShadowColor="#000000B0" ShadowBlur="18" ShadowOffset="0, 6" ClipChildren="true">
             <Image Name="Card4Img" Src="assets/templates/ombras_4.jpg" Tint="#B4BECA" Anchor="FullRect" Stretch="UniformToFill" />
-            <Box VAlign="End" Height="108" Bg="#0A101800" BgBottom="#080D14F2" />
-            <VStack VAlign="End" Padding="12, 10" Spacing="5">
-                <Label Name="Card4Title" Text="greed" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#B6C2D2" ShadowColor="#000000EE" ShadowOffset="0, 2" />
-                <Box Name="Card4Div" Height="1" Bg="#64788E44" />
-                <Label Name="Card4Num" Text="04" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#6F8096" />
+            <Image Src="assets/templates/ombras_4.jpg" Anchor="FullRect" Stretch="UniformToFill" BlurRadius="36" Opacity="0.22" BlendMode="Screen" HitTest="None" />
+            <Box Anchor="FullRect" DrawBackground="false" VignetteStrength="24" VignetteSize="0.30" VignetteColor="#070910CC" HitTest="None" />
+            <Box VAlign="End" Height="112" Bg="#0A0E1800" BgBottom="#070910F4" HitTest="None" />
+            <VStack VAlign="End" Padding="12, 10" Spacing="5" HitTest="None">
+                <Label Name="Card4Title" Text="greed" Font="Fantasy" FontSize="19" HAlign="Center" TextColor="#C2CCE0" TextGlowColor="#7A8AB8AA" TextGlowBlur="8" />
+                <Box Name="Card4Div" Height="1.5" Bg="#64748E55" />
+                <Label Name="Card4Num" Text="(04)" Font="SemiBold" FontSize="12" HAlign="Center" TextColor="#7A88A2" />
             </VStack>
         </Overlay>
     </HStack>
@@ -1218,12 +1293,15 @@ namespace NoxUI::Editor
     <!-- Bottom Action Strip -->
     <HStack Name="FooterBar" Anchor="BottomWide" AnchorOffsets="24, 0, 24, 16">
         <VStack Spacing="1" VAlign="Center">
-            <Label Name="SelectedClass" Text="{Binding SelectedClass}" Font="Fantasy" FontSize="14.5" TextColor="#DCE5F2" />
+            <Label Name="SelectedClass" Text="{Binding SelectedClass}" Font="Fantasy" FontSize="14.5" TextColor="#DCE5F2" TextGlowColor="#7A8AB888" TextGlowBlur="6" />
             <Label Name="SelectedLore" Text="{Binding SelectedLore}" Font="Regular" FontSize="12.5" TextColor="#8999AD" />
         </VStack>
         <Spacer />
         <Button Name="EnterBtn" Text="ENTER SANCTUM" Font="Fantasy" FontSize="14" Height="36" Bg="#1C2736E6" BgBottom="#111924F2" HoverBg="#283A52F0" PressBg="#121A26F5" BorderColor="#9AB4D4" HoverBorderColor="#DCEBFC" BorderThickness="1.2" Radius="3" TextColor="#EDF3FA" ShadowColor="#7AA6D644" ShadowBlur="12" ShadowOffset="0, 0" VAlign="Center" />
     </HStack>
+
+    <!-- Subtle Multiply Film Grain Finish -->
+    <Box Name="OmbrasGrain" Anchor="FullRect" DrawBackground="false" NoiseAmount="0.35" NoiseMonochromatic="true" BlendMode="Multiply" Opacity="0.12" HitTest="None" />
 </Canvas>
 )NUI",
             // 3: Modern Editorial AAA Game Settings (Matte Obsidian + Single Tactical Coral Accent + Custom Architectural Square ON/OFF Toggles & Vertical Blade Sliders + Live Multi-Page Navigation!)
@@ -1418,6 +1496,13 @@ namespace NoxUI::Editor
         };
     }
 
+    UIStoryboard& UIEditorWorkspace::ActiveStoryboard()
+    {
+        if (m_ActiveStoryboardIdx > 0 && static_cast<size_t>(m_ActiveStoryboardIdx - 1) < m_ExtraStoryboards.size())
+            return m_ExtraStoryboards[static_cast<size_t>(m_ActiveStoryboardIdx - 1)];
+        return m_Storyboard;
+    }
+
     UIEditorWorkspace::UIEditorWorkspace(UIContext* context)
         : m_Context(context)
     {
@@ -1427,30 +1512,69 @@ namespace NoxUI::Editor
         DrawBackground = true;
         Focusable = true;
         BuildChrome();
+
+        // Hook declarative Trigger PlayStoryboard / StopStoryboard & InvokeCommand actions to this workspace
+        WeakRef<UIEditorWorkspace> weakSelf(this);
+        SetGlobalStoryboardActionHandler([weakSelf](std::string_view sbName, bool play)
+        {
+            Ref<UIEditorWorkspace> self = weakSelf.Lock();
+            if (!self) return;
+            UIStoryboard* target = nullptr;
+            if (sbName.empty() || self->m_Storyboard.Name == sbName)
+                target = &self->m_Storyboard;
+            else
+            {
+                for (auto& sb : self->m_ExtraStoryboards)
+                    if (sb.Name == sbName) { target = &sb; break; }
+            }
+            if (!target) return;
+            if (play) { target->CurrentTime = 0.0f; target->Reversing = false; target->Play(); }
+            else target->Stop();
+        });
+        SetGlobalCommandActionHandler([weakSelf](std::string_view cmdName, std::string_view param)
+        {
+            Ref<UIEditorWorkspace> self = weakSelf.Lock();
+            if (!self) return;
+            if (!self->m_DataContext.ExecuteCommand(cmdName, std::string(param)))
+                self->ShowPreviewToast("Command '" + std::string(cmdName) + "'" + (param.empty() ? "" : (" (" + std::string(param) + ")")));
+        });
+
         LoadTemplate(0);
     }
 
     void UIEditorWorkspace::OnUpdate(float dt)
     {
         UIElement::OnUpdate(dt);
-        if (m_Storyboard.Playing && m_DocRoot)
+        if (m_DocRoot)
         {
-            m_Storyboard.Update(dt, [this](const std::string& targetName, UIAnimProp prop, float val)
+            auto applyAnim = [this](const std::string& targetName, UIAnimProp prop, float val)
             {
                 if (UIElement* el = UIDataContext::FindByName(m_DocRoot.get(), targetName))
                     ApplyAnimValueToElement(*el, prop, val);
-            });
-            UpdateTimelineTimeLabel();
-            if (!m_Storyboard.Playing && m_AnimPlayBtn)
+            };
+            bool anyActivePlaying = false;
+            if (m_Storyboard.Playing)
             {
-                m_AnimPlayBtn->Icon = EditorIcon::Play;
-                m_AnimPlayBtn->Active = false;
+                m_Storyboard.Update(dt, applyAnim);
+                anyActivePlaying = true;
             }
-        }
-        else if (m_AnimPlayBtn && m_AnimPlayBtn->Active)
-        {
-            m_AnimPlayBtn->Icon = EditorIcon::Play;
-            m_AnimPlayBtn->Active = false;
+            for (auto& sb : m_ExtraStoryboards)
+            {
+                if (sb.Playing)
+                {
+                    sb.Update(dt, applyAnim);
+                    anyActivePlaying = true;
+                }
+            }
+            if (anyActivePlaying)
+                UpdateTimelineTimeLabel();
+
+            const bool curPlaying = ActiveStoryboard().Playing;
+            if (m_AnimPlayBtn && m_AnimPlayBtn->Active != curPlaying)
+            {
+                m_AnimPlayBtn->Icon = curPlaying ? EditorIcon::Pause : EditorIcon::Play;
+                m_AnimPlayBtn->Active = curPlaying;
+            }
         }
 
         // Smooth Ombras atmospheric background mood crossfade
@@ -1656,12 +1780,13 @@ namespace NoxUI::Editor
             return b;
         };
 
-        addRailBtn("RailAdd",       EditorIcon::Plus,      "Add Element Panel",       [this]() { FocusDockPanel("Add Element"); });
-        addRailBtn("RailNavigator", EditorIcon::Layers,    "Navigator Hierarchy",     [this]() { FocusDockPanel("Navigator"); });
-        addRailBtn("RailAnimation", EditorIcon::Animation, "Animation Timeline",      [this]() { FocusDockPanel("Animation"); });
-        addRailBtn("RailData",      EditorIcon::Data,      "Design-Time Data Panel",  [this]() { FocusDockPanel("Data"); });
-        addRailBtn("RailResources", EditorIcon::Resources, "Resources & Styles CSS",  [this]() { FocusDockPanel("Resources"); });
-        addRailBtn("RailCode",      EditorIcon::Code,      "XML Code Panel",          [this]() { FocusDockPanel("XML Code"); });
+        addRailBtn("RailAdd",           EditorIcon::Plus,          "Add Element Panel",             [this]() { FocusDockPanel("Add Element"); });
+        addRailBtn("RailNavigator",     EditorIcon::Layers,        "Navigator Hierarchy",           [this]() { FocusDockPanel("Navigator"); });
+        addRailBtn("RailAnimation",     EditorIcon::Animation,     "Animation Timeline",            [this]() { FocusDockPanel("Animation"); });
+        addRailBtn("RailInteractivity", EditorIcon::Interactivity, "Interactivity (States & Triggers)", [this]() { FocusDockPanel("Interactivity"); });
+        addRailBtn("RailData",          EditorIcon::Data,          "Design-Time Data Panel",        [this]() { FocusDockPanel("Data"); });
+        addRailBtn("RailResources",     EditorIcon::Resources,     "Resources & Assets Browser",    [this]() { FocusDockPanel("Resources"); });
+        addRailBtn("RailCode",          EditorIcon::Code,          "XML Code Panel",                [this]() { FocusDockPanel("XML Code"); });
 
         m_ActivityRail->AddChild(MakeUI<UISpacer>(1.0f));
 
@@ -1709,9 +1834,10 @@ namespace NoxUI::Editor
         m_AddElementPanel = BuildAddElementPanel();
         m_NavigatorPanel  = BuildNavigatorPanel();
         m_TimelinePanel   = BuildTimelinePanel();
-        m_PropertiesPanel = BuildPropertiesPanel();
-        m_DataPanel       = BuildDataPanel();
-        m_ResourcesPanel  = BuildResourcesPanel();
+        m_PropertiesPanel    = BuildPropertiesPanel();
+        m_InteractivityPanel = BuildInteractivityPanel();
+        m_DataPanel          = BuildDataPanel();
+        m_ResourcesPanel     = BuildResourcesPanel();
 
         m_DockSpace = MakeUI<UIDockSpace>();
         m_DockSpace->SetContext(m_Context);
@@ -1721,15 +1847,16 @@ namespace NoxUI::Editor
         // Default Noesis Studio layout:
         // Left-Top: Add Element | Left-Bottom: Navigator
         // Center-Top: Viewport + XML Code | Center-Bottom: Animation Timeline
-        // Right: Properties + Data + Resources
-        m_DockSpace->AddPanel("Viewport",    m_ViewportPanel,   UIDockDropZone::Center, "", 1.0f);
-        m_DockSpace->AddPanel("XML Code",    m_CodePanel,       UIDockDropZone::Center, "Viewport", 1.0f);
-        m_DockSpace->AddPanel("Animation",   m_TimelinePanel,   UIDockDropZone::Bottom, "Viewport", 0.24f);
-        m_DockSpace->AddPanel("Add Element", m_AddElementPanel, UIDockDropZone::OuterLeft, "", 0.21f);
-        m_DockSpace->AddPanel("Navigator",   m_NavigatorPanel,  UIDockDropZone::Bottom, "Add Element", 0.48f);
-        m_DockSpace->AddPanel("Properties",  m_PropertiesPanel, UIDockDropZone::OuterRight, "", 0.24f);
-        m_DockSpace->AddPanel("Data",        m_DataPanel,       UIDockDropZone::Center, "Properties", 1.0f);
-        m_DockSpace->AddPanel("Resources",   m_ResourcesPanel,  UIDockDropZone::Center, "Properties", 1.0f);
+        // Right: Properties + Interactivity + Data + Resources
+        m_DockSpace->AddPanel("Viewport",      m_ViewportPanel,      UIDockDropZone::Center, "", 1.0f);
+        m_DockSpace->AddPanel("XML Code",      m_CodePanel,          UIDockDropZone::Center, "Viewport", 1.0f);
+        m_DockSpace->AddPanel("Animation",     m_TimelinePanel,      UIDockDropZone::Bottom, "Viewport", 0.24f);
+        m_DockSpace->AddPanel("Add Element",   m_AddElementPanel,    UIDockDropZone::OuterLeft, "", 0.21f);
+        m_DockSpace->AddPanel("Navigator",     m_NavigatorPanel,     UIDockDropZone::Bottom, "Add Element", 0.48f);
+        m_DockSpace->AddPanel("Properties",    m_PropertiesPanel,    UIDockDropZone::OuterRight, "", 0.24f);
+        m_DockSpace->AddPanel("Interactivity", m_InteractivityPanel, UIDockDropZone::Center, "Properties", 1.0f);
+        m_DockSpace->AddPanel("Data",          m_DataPanel,          UIDockDropZone::Center, "Properties", 1.0f);
+        m_DockSpace->AddPanel("Resources",     m_ResourcesPanel,     UIDockDropZone::Center, "Properties", 1.0f);
 
         if (auto vpNode = m_DockSpace->FindNodeByPanelTitle("Viewport"); vpNode && vpNode->TabPanel)
             vpNode->TabPanel->SetActiveTab(0);
@@ -2251,6 +2378,7 @@ namespace NoxUI::Editor
             { EditorIcon::WidgetProgress, "ProgressBar",  "Progress" },
             { EditorIcon::WidgetBadge,    "Badge",        "Badge" },
             { EditorIcon::Palette,        "Image",        "Image" },
+            { EditorIcon::Video,          "Video",        "Video" },
             { EditorIcon::Animation,      "Path",         "Path" },
             { EditorIcon::Resources,      "Icon",         "Icon" },
             { EditorIcon::LayoutCanvas,   "Box",          "Box" }
@@ -2327,14 +2455,43 @@ namespace NoxUI::Editor
         return pane;
     }
 
+    void UIEditorWorkspace::RefreshStoryboardSelector()
+    {
+        if (auto* tc = dynamic_cast<TimelineCanvasWidget*>(m_TimelineCanvas.get()))
+        {
+            tc->Storyboard = &ActiveStoryboard();
+            tc->SelectedTrack = -1;
+            tc->SelectedKey = -1;
+        }
+        if (m_StoryboardDrop)
+        {
+            std::vector<std::string> names;
+            names.push_back(m_Storyboard.Name.empty() ? "Main" : m_Storyboard.Name);
+            for (const auto& sb : m_ExtraStoryboards)
+                names.push_back(sb.Name.empty() ? "Storyboard" : sb.Name);
+            m_ActiveStoryboardIdx = std::clamp(m_ActiveStoryboardIdx, 0, static_cast<int>(names.size()) - 1);
+            m_StoryboardDrop->SetItems(names);
+            m_StoryboardDrop->SetSelectedIndex(m_ActiveStoryboardIdx, false);
+        }
+        if (m_AnimLoopBtn) m_AnimLoopBtn->Active = ActiveStoryboard().Loop;
+        if (m_AnimDurDrag) m_AnimDurDrag->Value = ActiveStoryboard().Duration;
+        if (m_AnimAutoRevBtn)
+        {
+            const bool ar = ActiveStoryboard().AutoReverse;
+            m_AnimAutoRevBtn->InlineStyle.FillColor = ar ? UIColor{ 0.216f, 0.580f, 1.0f, 0.24f } : UIColor{ 0.078f, 0.078f, 0.086f, 1.0f };
+            m_AnimAutoRevBtn->InlineStyle.BorderColor = ar ? UIColor{ 0.216f, 0.580f, 1.0f, 0.80f } : UIColor{ 0.220f, 0.220f, 0.239f, 1.0f };
+        }
+        UpdateTimelineTimeLabel();
+    }
+
     Ref<UIElement> UIEditorWorkspace::BuildTimelinePanel()
     {
         auto root = MakeUI<UIDockPanel>(true, 0.0f);
         root->WidthMode = UISizeMode::Fill;
         root->HeightMode = UISizeMode::Fill;
 
-        // Transport bar (Noesis Studio Animation Timeline controls)
-        auto bar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 5.0f);
+        // Transport bar (Noesis Studio 4.0 Multi-Storyboard Animation Timeline controls)
+        auto bar = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
         bar->Dock = UIDock::Top;
         bar->HeightMode = UISizeMode::Fixed;
         bar->FixedSize = { 0.0f, 36.0f };
@@ -2342,9 +2499,61 @@ namespace NoxUI::Editor
         bar->DrawBackground = true;
         bar->Padding = UIThickness::Symmetric(8.0f, 4.0f);
 
+        auto stylePillBtn = [](const Ref<UIButton>& b, bool accent = false)
+        {
+            b->StyleClasses.push_back("compact");
+            b->HeightMode = UISizeMode::Fixed;
+            b->FixedSize = { 0.0f, 26.0f };
+            b->InlineStyle.BorderThickness = 1.0f;
+            b->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            b->InlineStyle.FontSize = 14.0f;
+            b->VAlign = UIAlignment::Center;
+            if (accent)
+            {
+                b->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.18f };
+                b->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.34f };
+                b->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.72f };
+                b->InlineStyle.TextToken = "$Text";
+            }
+            else
+            {
+                b->InlineStyle.FillToken = "$InputBg";
+                b->InlineStyle.BorderToken = "$Border";
+                b->InlineStyle.TextToken = "$TextMuted";
+            }
+        };
+
+        // Multi-Storyboard selector + "+ New" button
+        m_StoryboardDrop = MakeUI<UIDropdown>(m_Context, std::vector<std::string>{ "HUDIntro" }, 0, [this](int idx)
+        {
+            m_ActiveStoryboardIdx = idx;
+            RefreshStoryboardSelector();
+        });
+        m_StoryboardDrop->WidthMode = UISizeMode::Fixed;
+        m_StoryboardDrop->FixedSize = { 116.0f, 26.0f };
+        m_StoryboardDrop->VAlign = UIAlignment::Center;
+        m_StoryboardDrop->Tooltip = "Switch active Storyboard";
+        bar->AddChild(m_StoryboardDrop);
+
+        auto newSbBtn = MakeUI<UIButton>("+SB", [this]()
+        {
+            UIStoryboard sb;
+            sb.Name = "Storyboard_" + std::to_string(m_ExtraStoryboards.size() + 2);
+            sb.Duration = 1.5f;
+            m_ExtraStoryboards.push_back(std::move(sb));
+            m_ActiveStoryboardIdx = static_cast<int>(m_ExtraStoryboards.size());
+            RefreshStoryboardSelector();
+            SetStatus("Created storyboard '" + ActiveStoryboard().Name + "'");
+        });
+        newSbBtn->Tooltip = "Create new Storyboard";
+        newSbBtn->MinSize = { 38.0f, 26.0f };
+        stylePillBtn(newSbBtn, false);
+        bar->AddChild(newSbBtn);
+
         auto skipBtn = MakeUI<StudioIconButton>(EditorIcon::SkipStart, "Jump to 0.00s", [this]()
         {
-            m_Storyboard.CurrentTime = 0.0f;
+            ActiveStoryboard().CurrentTime = 0.0f;
+            ActiveStoryboard().Reversing = false;
             EvaluateStoryboardAt(0.0f);
         }, false, 26.0f);
         skipBtn->VAlign = UIAlignment::Center;
@@ -2352,17 +2561,21 @@ namespace NoxUI::Editor
 
         m_AnimPlayBtn = MakeUI<StudioIconButton>(EditorIcon::Play, "Play / Pause Animation", [this]()
         {
-            if (m_Storyboard.Playing)
+            UIStoryboard& sb = ActiveStoryboard();
+            if (sb.Playing)
             {
-                m_Storyboard.Pause();
+                sb.Pause();
                 m_AnimPlayBtn->Icon = EditorIcon::Play;
                 m_AnimPlayBtn->Active = false;
             }
             else
             {
-                if (m_Storyboard.CurrentTime >= m_Storyboard.Duration - 0.01f)
-                    m_Storyboard.CurrentTime = 0.0f;
-                m_Storyboard.Play();
+                if (sb.CurrentTime >= sb.Duration - 0.01f)
+                {
+                    sb.CurrentTime = 0.0f;
+                    sb.Reversing = false;
+                }
+                sb.Play();
                 m_AnimPlayBtn->Icon = EditorIcon::Pause;
                 m_AnimPlayBtn->Active = true;
             }
@@ -2373,7 +2586,7 @@ namespace NoxUI::Editor
 
         auto stopBtn = MakeUI<StudioIconButton>(EditorIcon::Stop, "Stop & Reset", [this]()
         {
-            m_Storyboard.Stop();
+            ActiveStoryboard().Stop();
             if (m_AnimPlayBtn) { m_AnimPlayBtn->Icon = EditorIcon::Play; m_AnimPlayBtn->Active = false; }
             EvaluateStoryboardAt(0.0f);
         }, false, 26.0f);
@@ -2382,26 +2595,81 @@ namespace NoxUI::Editor
 
         m_AnimLoopBtn = MakeUI<StudioIconButton>(EditorIcon::Loop, "Toggle Loop", [this]()
         {
-            m_Storyboard.Loop = !m_Storyboard.Loop;
-            m_AnimLoopBtn->Active = m_Storyboard.Loop;
+            UIStoryboard& sb = ActiveStoryboard();
+            sb.Loop = !sb.Loop;
+            m_AnimLoopBtn->Active = sb.Loop;
         }, m_Storyboard.Loop, 26.0f);
         m_AnimLoopBtn->VAlign = UIAlignment::Center;
         bar->AddChild(m_AnimLoopBtn);
 
-        m_AnimTimeLabel = MakeUI<UILabel>("0.00s / 2.00s", 15.5f);
+        m_AnimAutoRevBtn = MakeUI<UIButton>("Rev", [this]()
+        {
+            UIStoryboard& sb = ActiveStoryboard();
+            sb.AutoReverse = !sb.AutoReverse;
+            RefreshStoryboardSelector();
+            SetStatus(sb.AutoReverse ? "AutoReverse enabled." : "AutoReverse disabled.");
+        });
+        m_AnimAutoRevBtn->Tooltip = "Toggle AutoReverse (ping-pong playback)";
+        m_AnimAutoRevBtn->MinSize = { 38.0f, 26.0f };
+        stylePillBtn(m_AnimAutoRevBtn, false);
+        bar->AddChild(m_AnimAutoRevBtn);
+
+        m_AnimDurDrag = MakeUI<UIDragScalar>(1.4f, 0.05f, [this](float v)
+        {
+            ActiveStoryboard().Duration = std::clamp(v, 0.2f, 20.0f);
+            UpdateTimelineTimeLabel();
+        });
+        m_AnimDurDrag->Min = 0.2f; m_AnimDurDrag->Max = 20.0f; m_AnimDurDrag->Format = "{:.1f}s";
+        m_AnimDurDrag->WidthMode = UISizeMode::Fixed;
+        m_AnimDurDrag->FixedSize = { 50.0f, 26.0f };
+        m_AnimDurDrag->VAlign = UIAlignment::Center;
+        m_AnimDurDrag->Tooltip = "Storyboard Duration (seconds)";
+        bar->AddChild(m_AnimDurDrag);
+
+        m_AnimTimeLabel = MakeUI<UILabel>("0.00 / 2.00s", 14.0f);
         m_AnimTimeLabel->VAlign = UIAlignment::Center;
-        m_AnimTimeLabel->Margin = { 6.0f, 0.0f, 6.0f, 0.0f };
+        m_AnimTimeLabel->Margin = { 4.0f, 0.0f, 4.0f, 0.0f };
         bar->AddChild(m_AnimTimeLabel);
 
         bar->AddChild(MakeUI<UISpacer>(1.0f));
 
         auto propDrop = MakeUI<UIDropdown>(m_Context,
-            std::vector<std::string>{ "Opacity", "TranslateX", "TranslateY", "ScaleX", "ScaleY", "Width", "Height" }, 0,
+            std::vector<std::string>{ "Opacity", "TranslateX", "TranslateY", "ScaleX", "ScaleY", "Width", "Height", "Rotation" }, 0,
             [this](int idx) { m_SelectedAnimProp = static_cast<UIAnimProp>(idx); });
         propDrop->WidthMode = UISizeMode::Fixed;
-        propDrop->FixedSize = { 120.0f, 26.0f };
+        propDrop->FixedSize = { 104.0f, 26.0f };
         propDrop->VAlign = UIAlignment::Center;
         bar->AddChild(propDrop);
+
+        static constexpr UIEasing kEaseChoices[] = {
+            UIEasing::Linear, UIEasing::EaseOutQuad, UIEasing::EaseOutCubic,
+            UIEasing::EaseOutExpo, UIEasing::EaseOutBack, UIEasing::EaseInOutBounce
+        };
+        auto easeDrop = MakeUI<UIDropdown>(m_Context,
+            std::vector<std::string>{ "Linear", "OutQuad", "OutCubic", "OutExpo", "OutBack", "Bounce" }, 2,
+            [this](int idx)
+            {
+                if (idx >= 0 && idx < static_cast<int>(std::size(kEaseChoices)))
+                {
+                    m_SelectedEasing = kEaseChoices[idx];
+                    // Also update currently selected keyframe's easing if one is selected!
+                    UIStoryboard& sb = ActiveStoryboard();
+                    if (m_SelectedKfTrack >= 0 && m_SelectedKfTrack < static_cast<int>(sb.Tracks.size()))
+                    {
+                        auto& kfs = sb.Tracks[static_cast<size_t>(m_SelectedKfTrack)].Keyframes;
+                        if (m_SelectedKfIndex >= 0 && m_SelectedKfIndex < static_cast<int>(kfs.size()))
+                        {
+                            kfs[static_cast<size_t>(m_SelectedKfIndex)].Easing = m_SelectedEasing;
+                            EvaluateStoryboardAt(sb.CurrentTime);
+                        }
+                    }
+                }
+            });
+        easeDrop->WidthMode = UISizeMode::Fixed;
+        easeDrop->FixedSize = { 90.0f, 26.0f };
+        easeDrop->VAlign = UIAlignment::Center;
+        easeDrop->Tooltip = "Keyframe Easing curve";
+        bar->AddChild(easeDrop);
 
         auto addKfBtn = MakeUI<UIButton>("+ Keyframe", [this]()
         {
@@ -2409,53 +2677,348 @@ namespace NoxUI::Editor
             if (!sel) return;
             if (sel->Name.empty())
                 sel->Name = std::string(UIRegistry::Get().GetTagName(*sel)) + "_" + std::to_string(sel->GetId() % 1000);
+            UIStoryboard& sb = ActiveStoryboard();
             const float v = ReadAnimValueFromElement(*sel, m_SelectedAnimProp);
-            m_Storyboard.FindOrAddTrack(sel->Name, m_SelectedAnimProp).SetKeyframe(m_Storyboard.CurrentTime, v);
-            SetStatus("Keyframed " + sel->Name + "." + UIAnimPropName(m_SelectedAnimProp) + " at " + FormatSec(m_Storyboard.CurrentTime));
+            sb.FindOrAddTrack(sel->Name, m_SelectedAnimProp).SetKeyframe(sb.CurrentTime, v, m_SelectedEasing);
+            SetStatus("Keyframed " + sel->Name + "." + UIAnimPropName(m_SelectedAnimProp) + " (" + UIEasingName(m_SelectedEasing) + ") at " + FormatSec(sb.CurrentTime));
         });
         addKfBtn->Name = "BtnAddKeyframe";
-        addKfBtn->StyleClasses.push_back("compact");
-        addKfBtn->HeightMode = UISizeMode::Fixed;
-        addKfBtn->FixedSize = { 0.0f, 26.0f };
-        addKfBtn->MinSize = { 96.0f, 26.0f };
-        addKfBtn->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.18f };
-        addKfBtn->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.34f };
-        addKfBtn->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.72f };
-        addKfBtn->InlineStyle.BorderThickness = 1.0f;
-        addKfBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
-        addKfBtn->InlineStyle.FontSize = 15.0f;
-        addKfBtn->InlineStyle.TextToken = "$Text";
-        addKfBtn->VAlign = UIAlignment::Center;
+        addKfBtn->MinSize = { 92.0f, 26.0f };
+        stylePillBtn(addKfBtn, true);
         bar->AddChild(addKfBtn);
+
+        auto delKfBtn = MakeUI<UIButton>("Del Key", [this]()
+        {
+            UIStoryboard& sb = ActiveStoryboard();
+            if (m_SelectedKfTrack >= 0 && m_SelectedKfTrack < static_cast<int>(sb.Tracks.size()))
+            {
+                auto& kfs = sb.Tracks[static_cast<size_t>(m_SelectedKfTrack)].Keyframes;
+                if (m_SelectedKfIndex >= 0 && m_SelectedKfIndex < static_cast<int>(kfs.size()))
+                {
+                    kfs.erase(kfs.begin() + m_SelectedKfIndex);
+                    if (kfs.empty())
+                        sb.Tracks.erase(sb.Tracks.begin() + m_SelectedKfTrack);
+                    m_SelectedKfTrack = m_SelectedKfIndex = -1;
+                    if (auto* tc = dynamic_cast<TimelineCanvasWidget*>(m_TimelineCanvas.get()))
+                    {
+                        tc->SelectedTrack = -1;
+                        tc->SelectedKey = -1;
+                    }
+                    EvaluateStoryboardAt(sb.CurrentTime);
+                    SetStatus("Deleted selected keyframe.");
+                    return;
+                }
+            }
+            SetStatus("Click a keyframe diamond first to delete it.");
+        });
+        delKfBtn->MinSize = { 62.0f, 26.0f };
+        stylePillBtn(delKfBtn, false);
+        bar->AddChild(delKfBtn);
 
         auto clearBtn = MakeUI<UIButton>("Clear", [this]()
         {
-            m_Storyboard.Tracks.clear();
+            ActiveStoryboard().Tracks.clear();
+            m_SelectedKfTrack = m_SelectedKfIndex = -1;
             SetStatus("Cleared animation tracks.");
         });
-        clearBtn->StyleClasses.push_back("compact");
-        clearBtn->HeightMode = UISizeMode::Fixed;
-        clearBtn->FixedSize = { 0.0f, 26.0f };
-        clearBtn->MinSize = { 56.0f, 26.0f };
-        clearBtn->InlineStyle.FillToken = "$InputBg";
+        clearBtn->MinSize = { 52.0f, 26.0f };
+        stylePillBtn(clearBtn, false);
         clearBtn->HoverFillColor = UIColor{ 0.835f, 0.310f, 0.333f, 0.22f };
         clearBtn->HoverBorderColor = UIColor{ 0.835f, 0.310f, 0.333f, 0.75f };
-        clearBtn->InlineStyle.BorderToken = "$Border";
-        clearBtn->InlineStyle.BorderThickness = 1.0f;
-        clearBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
-        clearBtn->InlineStyle.FontSize = 15.0f;
-        clearBtn->InlineStyle.TextToken = "$TextMuted";
-        clearBtn->VAlign = UIAlignment::Center;
         bar->AddChild(clearBtn);
 
         root->AddChild(bar);
 
-        m_TimelineCanvas = MakeUI<TimelineCanvasWidget>(&m_Storyboard, [this](float t)
-        {
-            EvaluateStoryboardAt(t);
-        });
+        m_TimelineCanvas = MakeUI<TimelineCanvasWidget>(&m_Storyboard,
+            [this](float t) { EvaluateStoryboardAt(t); },
+            [this](int tr, int kf)
+            {
+                m_SelectedKfTrack = tr;
+                m_SelectedKfIndex = kf;
+            });
         root->AddChild(m_TimelineCanvas);
         return root;
+    }
+
+    Ref<UIElement> UIEditorWorkspace::BuildInteractivityPanel()
+    {
+        auto scroll = MakeUI<UIScrollView>();
+        scroll->WidthMode = UISizeMode::Fill;
+        scroll->HeightMode = UISizeMode::Fill;
+        scroll->Padding = UIThickness::All(8.0f);
+        m_InteractivityList = MakeUI<UIStackBox>(UIOrientation::Vertical, 8.0f);
+        m_InteractivityList->WidthMode = UISizeMode::Fill;
+        scroll->AddChild(m_InteractivityList);
+        return scroll;
+    }
+
+    void UIEditorWorkspace::RebuildInteractivityPanel()
+    {
+        if (!m_InteractivityList) return;
+        m_InteractivityList->ClearChildren();
+
+        Ref<UIElement> sel = m_Selected.Lock();
+        if (!sel)
+        {
+            auto lbl = MakeUI<UILabel>("Select an element to edit Visual States & Triggers.", 14.5f);
+            lbl->WordWrap = true;
+            lbl->InlineStyle.TextToken = "$TextMuted";
+            m_InteractivityList->AddChild(lbl);
+            return;
+        }
+
+        UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
+        WeakRef<UIElement> weakSel(sel);
+
+        auto styleBtn = [](const Ref<UIButton>& b, bool accent = false)
+        {
+            b->StyleClasses.push_back("compact");
+            b->HeightMode = UISizeMode::Fixed;
+            b->FixedSize = { 0.0f, 26.0f };
+            b->InlineStyle.BorderThickness = 1.0f;
+            b->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            b->InlineStyle.FontSize = 14.0f;
+            if (accent)
+            {
+                b->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.20f };
+                b->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.35f };
+                b->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.78f };
+                b->InlineStyle.TextToken = "$Text";
+            }
+            else
+            {
+                b->InlineStyle.FillToken = "$InputBg";
+                b->InlineStyle.BorderToken = "$Border";
+                b->InlineStyle.TextToken = "$TextMuted";
+            }
+        };
+
+        // --- 1. Visual State Groups (Noesis Studio States Panel!) ---
+        auto vsSec = MakeUI<UICollapsingHeader>("Visual States", true);
+        auto vsStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        vsStack->WidthMode = UISizeMode::Fill;
+
+        auto vsTop = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+        vsTop->WidthMode = UISizeMode::Fill;
+        auto addCommonBtn = MakeUI<UIButton>("+ CommonStates", [this, weakSel]()
+        {
+            if (Ref<UIElement> t = weakSel.Lock())
+            {
+                PushUndoSnapshot();
+                UIVisualStateGroup grp;
+                grp.Name = "CommonStates";
+                grp.ActiveState = "Normal";
+                grp.States.push_back({ "Normal", { { "", "Opacity", "1" }, { "", "ScaleX", "1" }, { "", "ScaleY", "1" } }, "" });
+                grp.States.push_back({ "MouseOver", { { "", "Opacity", "1" }, { "", "ScaleX", "1.04" }, { "", "ScaleY", "1.04" } }, "" });
+                grp.States.push_back({ "Pressed", { { "", "Opacity", "0.85" }, { "", "ScaleX", "0.98" }, { "", "ScaleY", "0.98" } }, "" });
+                grp.States.push_back({ "Selected", { { "", "Opacity", "1" } }, "" });
+                t->Interactive = true;
+                t->HitTestMode = UIHitTestMode::Self;
+                t->VisualStateGroups.push_back(std::move(grp));
+                RebuildInteractivityPanel();
+                RefreshCodeView();
+                SetStatus("Added CommonStates visual state group.");
+            }
+        });
+        addCommonBtn->Name = "BtnAddCommonStates";
+        addCommonBtn->WidthMode = UISizeMode::Fill;
+        styleBtn(addCommonBtn, true);
+        vsTop->AddChild(addCommonBtn);
+        vsStack->AddChild(vsTop);
+
+        if (sel->VisualStateGroups.empty())
+        {
+            auto empty = MakeUI<UILabel>("No VisualStateGroups on this element yet.", 14.0f);
+            empty->InlineStyle.TextToken = "$TextMuted";
+            vsStack->AddChild(empty);
+        }
+        else
+        {
+            for (size_t gi = 0; gi < sel->VisualStateGroups.size(); ++gi)
+            {
+                const UIVisualStateGroup& grp = sel->VisualStateGroups[gi];
+                auto card = MakeUI<UIStackBox>(UIOrientation::Vertical, 5.0f);
+                card->WidthMode = UISizeMode::Fill;
+                card->DrawBackground = true;
+                card->InlineStyle.FillToken = "$Surface1";
+                card->InlineStyle.BorderToken = "$Border";
+                card->InlineStyle.BorderThickness = 1.0f;
+                card->InlineStyle.CornerRadius = UICornerRadius::All(4.0f);
+                card->Padding = UIThickness::All(7.0f);
+
+                auto hdrRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+                hdrRow->WidthMode = UISizeMode::Fill;
+                auto gLbl = MakeUI<UILabel>(grp.Name + "  (" + grp.ActiveState + ")", 14.5f);
+                gLbl->FontName = "SemiBold";
+                gLbl->VAlign = UIAlignment::Center;
+                hdrRow->AddChild(gLbl);
+                hdrRow->AddChild(MakeUI<UISpacer>(1.0f));
+                auto delGrp = MakeUI<UIButton>("x", [this, weakSel, gi]()
+                {
+                    if (Ref<UIElement> t = weakSel.Lock(); t && gi < t->VisualStateGroups.size())
+                    {
+                        PushUndoSnapshot();
+                        t->VisualStateGroups.erase(t->VisualStateGroups.begin() + static_cast<ptrdiff_t>(gi));
+                        RebuildInteractivityPanel();
+                        RefreshCodeView();
+                    }
+                });
+                delGrp->WidthMode = UISizeMode::Fixed;
+                delGrp->FixedSize = { 24.0f, 22.0f };
+                styleBtn(delGrp, false);
+                hdrRow->AddChild(delGrp);
+                card->AddChild(hdrRow);
+
+                // Clickable state preview switcher chips!
+                auto chipGrid = MakeUI<UIGridBox>(2, 4.0f, 4.0f);
+                chipGrid->MinColumnWidth = 76.0f;
+                chipGrid->WidthMode = UISizeMode::Fill;
+                for (const UIVisualState& st : grp.States)
+                {
+                    const bool active = (grp.ActiveState == st.Name);
+                    auto chip = MakeUI<UIButton>(st.Name, [this, weakSel, gName = grp.Name, sName = st.Name]()
+                    {
+                        if (Ref<UIElement> t = weakSel.Lock())
+                        {
+                            GoToVisualState(*t, sName, gName);
+                            RebuildInteractivityPanel();
+                            RebuildInspector();
+                            SetStatus("Activated VisualState '" + sName + "'");
+                        }
+                    });
+                    chip->WidthMode = UISizeMode::Fill;
+                    styleBtn(chip, active);
+                    chipGrid->AddChild(chip);
+                }
+                card->AddChild(chipGrid);
+
+                // Quick add setter to active state
+                auto setRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 3.0f);
+                setRow->WidthMode = UISizeMode::Fill;
+                auto propIn = MakeUI<UITextInput>("", "Prop (Opacity)");
+                propIn->WidthMode = UISizeMode::Fill;
+                auto valIn = MakeUI<UITextInput>("", "Val");
+                valIn->WidthMode = UISizeMode::Fill;
+                auto addSetBtn = MakeUI<UIButton>("+Set", [this, weakSel, gi, propIn, valIn]()
+                {
+                    if (propIn->Text.empty()) return;
+                    if (Ref<UIElement> t = weakSel.Lock(); t && gi < t->VisualStateGroups.size())
+                    {
+                        PushUndoSnapshot();
+                        auto& g = t->VisualStateGroups[gi];
+                        for (auto& st : g.States)
+                        {
+                            if (st.Name == g.ActiveState)
+                            {
+                                st.Setters.push_back({ "", propIn->Text, valIn->Text });
+                                GoToVisualState(*t, g.ActiveState, g.Name);
+                                break;
+                            }
+                        }
+                        RebuildInteractivityPanel();
+                        RefreshCodeView();
+                    }
+                });
+                addSetBtn->FixedSize = { 44.0f, 26.0f };
+                styleBtn(addSetBtn, false);
+                setRow->AddChild(propIn); setRow->AddChild(valIn); setRow->AddChild(addSetBtn);
+                card->AddChild(setRow);
+
+                vsStack->AddChild(card);
+            }
+        }
+        vsSec->AddContent(vsStack);
+        m_InteractivityList->AddChild(vsSec);
+
+        // --- 2. Triggers & Actions (Noesis Studio Interactivity Panel!) ---
+        auto trSec = MakeUI<UICollapsingHeader>("Triggers & Actions", true);
+        auto trStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        trStack->WidthMode = UISizeMode::Fill;
+
+        // Add-Trigger builder row
+        auto evDrop = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "Click", "MouseEnter", "MouseLeave", "Loaded", "DataEquals" }, 0);
+        evDrop->WidthMode = UISizeMode::Fill;
+        auto actDrop = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "GoToState", "PlayStoryboard", "SetProperty", "InvokeCommand" }, 0);
+        actDrop->WidthMode = UISizeMode::Fill;
+        auto tgtIn = MakeUI<UITextInput>("", "Target (blank=self / Storyboard)");
+        tgtIn->WidthMode = UISizeMode::Fill;
+        auto argIn = MakeUI<UITextInput>("", "State / Property");
+        argIn->WidthMode = UISizeMode::Fill;
+        auto valArgIn = MakeUI<UITextInput>("", "Value (for SetProperty)");
+        valArgIn->WidthMode = UISizeMode::Fill;
+
+        auto addTrBtn = MakeUI<UIButton>("+ Add Trigger", [this, weakSel, evDrop, actDrop, tgtIn, argIn, valArgIn]()
+        {
+            if (Ref<UIElement> t = weakSel.Lock())
+            {
+                PushUndoSnapshot();
+                static constexpr UITriggerEvent kEvs[] = { UITriggerEvent::Click, UITriggerEvent::MouseEnter, UITriggerEvent::MouseLeave, UITriggerEvent::Loaded, UITriggerEvent::DataEquals };
+                static constexpr UIActionKind kActs[] = { UIActionKind::GoToState, UIActionKind::PlayStoryboard, UIActionKind::SetProperty, UIActionKind::InvokeCommand };
+                UITrigger tr;
+                tr.Event = kEvs[std::clamp(evDrop->GetSelectedIndex(), 0, 4)];
+                UITriggerAction act;
+                act.Kind = kActs[std::clamp(actDrop->GetSelectedIndex(), 0, 3)];
+                act.TargetName = tgtIn->Text;
+                act.Property = argIn->Text.empty() ? (act.Kind == UIActionKind::GoToState ? "MouseOver" : "Opacity") : argIn->Text;
+                act.Value = valArgIn->Text;
+                tr.Actions.push_back(std::move(act));
+                t->Interactive = true;
+                t->HitTestMode = UIHitTestMode::Self;
+                t->Triggers.push_back(std::move(tr));
+                RebuildInteractivityPanel();
+                RefreshCodeView();
+                SetStatus("Added Trigger to " + (t->Name.empty() ? "element" : t->Name));
+            }
+        });
+        addTrBtn->Name = "BtnAddTrigger";
+        addTrBtn->WidthMode = UISizeMode::Fill;
+        styleBtn(addTrBtn, true);
+
+        trStack->AddChild(evDrop);
+        trStack->AddChild(actDrop);
+        trStack->AddChild(tgtIn);
+        trStack->AddChild(argIn);
+        trStack->AddChild(valArgIn);
+        trStack->AddChild(addTrBtn);
+
+        for (size_t ti = 0; ti < sel->Triggers.size(); ++ti)
+        {
+            const UITrigger& tr = sel->Triggers[ti];
+            auto card = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
+            card->WidthMode = UISizeMode::Fill;
+            card->DrawBackground = true;
+            card->InlineStyle.FillToken = "$Surface1";
+            card->InlineStyle.BorderToken = "$Border";
+            card->InlineStyle.BorderThickness = 1.0f;
+            card->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            card->Padding = UIThickness::Symmetric(8.0f, 5.0f);
+
+            std::string desc = std::string(TriggerEventName(tr.Event));
+            if (!tr.Actions.empty())
+                desc += std::string(" -> ") + ActionKindName(tr.Actions[0].Kind) + "(" + tr.Actions[0].Property + ")";
+            auto lbl = MakeUI<UILabel>(desc, 14.0f);
+            lbl->VAlign = UIAlignment::Center;
+            card->AddChild(lbl);
+            card->AddChild(MakeUI<UISpacer>(1.0f));
+            auto delBtn = MakeUI<UIButton>("x", [this, weakSel, ti]()
+            {
+                if (Ref<UIElement> t = weakSel.Lock(); t && ti < t->Triggers.size())
+                {
+                    PushUndoSnapshot();
+                    t->Triggers.erase(t->Triggers.begin() + static_cast<ptrdiff_t>(ti));
+                    RebuildInteractivityPanel();
+                    RefreshCodeView();
+                }
+            });
+            delBtn->WidthMode = UISizeMode::Fixed;
+            delBtn->FixedSize = { 24.0f, 22.0f };
+            styleBtn(delBtn, false);
+            card->AddChild(delBtn);
+            trStack->AddChild(card);
+        }
+
+        trSec->AddContent(trStack);
+        m_InteractivityList->AddChild(trSec);
     }
 
     Ref<UIElement> UIEditorWorkspace::BuildPropertiesPanel()
@@ -2631,13 +3194,20 @@ namespace NoxUI::Editor
         fontSec->AddContent(m_FontAssetsList);
         stack->AddChild(fontSec);
 
-        // 2. Visual Image Assets browser (2-column thumbnail grid with real bitmap previews!)
-        auto imgSec = MakeUI<UICollapsingHeader>("Image Assets", true);
+        // 2. Live Visual Image & SVG Assets Browser (scans assets/ dynamically!)
+        auto imgSec = MakeUI<UICollapsingHeader>("Assets Browser (Images & SVG)", true);
         m_ImageAssetsGrid = MakeUI<UIGridBox>(2, 6.0f, 6.0f);
         m_ImageAssetsGrid->MinColumnWidth = 96.0f;
         m_ImageAssetsGrid->WidthMode = UISizeMode::Fill;
         imgSec->AddContent(m_ImageAssetsGrid);
         stack->AddChild(imgSec);
+
+        // 2b. Brush & Style Presets (1-click apply to selected element!)
+        auto presetSec = MakeUI<UICollapsingHeader>("Brush & Style Presets", true);
+        m_PresetsList = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
+        m_PresetsList->WidthMode = UISizeMode::Fill;
+        presetSec->AddContent(m_PresetsList);
+        stack->AddChild(presetSec);
 
         // 3. Color Resources ($Tokens)
         auto tokSec = MakeUI<UICollapsingHeader>("Color Resources ($Tokens)", true);
@@ -2712,10 +3282,11 @@ namespace NoxUI::Editor
 
     void UIEditorWorkspace::EvaluateStoryboardAt(float timeSeconds)
     {
-        m_Storyboard.CurrentTime = std::clamp(timeSeconds, 0.0f, std::max(0.1f, m_Storyboard.Duration));
+        UIStoryboard& sb = ActiveStoryboard();
+        sb.CurrentTime = std::clamp(timeSeconds, 0.0f, std::max(0.1f, sb.Duration));
         if (m_DocRoot)
         {
-            m_Storyboard.Evaluate(m_Storyboard.CurrentTime, [this](const std::string& targetName, UIAnimProp prop, float val)
+            sb.Evaluate(sb.CurrentTime, [this](const std::string& targetName, UIAnimProp prop, float val)
             {
                 if (UIElement* el = UIDataContext::FindByName(m_DocRoot.get(), targetName))
                     ApplyAnimValueToElement(*el, prop, val);
@@ -2726,8 +3297,9 @@ namespace NoxUI::Editor
 
     void UIEditorWorkspace::UpdateTimelineTimeLabel()
     {
+        const UIStoryboard& sb = ActiveStoryboard();
         if (m_AnimTimeLabel)
-            m_AnimTimeLabel->Text = FormatSec(m_Storyboard.CurrentTime) + " / " + FormatSec(m_Storyboard.Duration);
+            m_AnimTimeLabel->Text = FormatSec(sb.CurrentTime) + " / " + FormatSec(sb.Duration);
     }
 
     void UIEditorWorkspace::ApplyDataSet(int presetIndex)
@@ -2832,6 +3404,8 @@ namespace NoxUI::Editor
         m_ActiveSettingsPreset = 3;
 
         m_Storyboard = UIStoryboard{};
+        m_ExtraStoryboards.clear();
+        m_ActiveStoryboardIdx = 0;
         m_Storyboard.Name = "HUDIntro";
         m_Storyboard.Duration = 1.4f;
         m_Storyboard.Loop = false;
@@ -2946,7 +3520,7 @@ namespace NoxUI::Editor
             m_Storyboard.CurrentTime = 1.0f;
         }
         ApplyDataContext();
-        UpdateTimelineTimeLabel();
+        RefreshStoryboardSelector();
         RebuildDataPanel();
     }
 
@@ -3643,12 +4217,17 @@ namespace NoxUI::Editor
 
         // Sidecars: timeline (.anim.json), CSS (.nstyle), design-time data (.data.json).
         int sidecars = 0;
-        if (!doc.Storyboard.Tracks.empty())
+        m_ExtraStoryboards.clear();
+        m_ActiveStoryboardIdx = 0;
+        if (!doc.Storyboard.Tracks.empty() || !doc.Storyboards.empty())
         {
             m_Storyboard = doc.Storyboard;
             m_Storyboard.Playing = false;
+            m_ExtraStoryboards = doc.Storyboards;
+            for (auto& sb : m_ExtraStoryboards) sb.Playing = false;
             ++sidecars;
         }
+        RefreshStoryboardSelector();
         if (!doc.Css.empty())
         {
             m_CustomCss = doc.Css;
@@ -3676,6 +4255,8 @@ namespace NoxUI::Editor
         doc.Root = m_DocRoot;
         doc.Storyboard = m_Storyboard;
         doc.Storyboard.Playing = false;
+        doc.Storyboards = m_ExtraStoryboards;
+        for (auto& sb : doc.Storyboards) sb.Playing = false;
         doc.Css = m_CssEditor ? m_CssEditor->Text : m_CustomCss;
         for (const auto& [k, v] : m_DataContext.GetValues()) doc.SampleData.Set(k, v);
         for (const auto& [k, rows] : m_DataContext.GetAllItems()) doc.SampleData.SetItems(k, rows);
@@ -3802,6 +4383,7 @@ namespace NoxUI::Editor
         }
         RebuildHierarchy();
         RebuildInspector();
+        RebuildInteractivityPanel();
         RebuildResourcesPanel();
     }
 
@@ -3861,7 +4443,7 @@ namespace NoxUI::Editor
 
             UITreeNode node{};
             node.Id = id;
-            node.Label = el->Name.empty() ? std::string(tag) : el->Name;
+            node.Label = (el->Name.empty() ? std::string(tag) : el->Name) + (el->Locked ? "  [Lock]" : "");
             const EditorIcon ic = IconForTag(tag);
             node.OnPaintIcon = [ic](UIDrawList& dl, UIVec2 center, float size, UIColor col)
             {
@@ -3943,6 +4525,21 @@ namespace NoxUI::Editor
             if (Ref<UIElement> t = weakSel.Lock()) { t->Name = v; RebuildHierarchy(); }
         };
         hdr->AddChild(nameField);
+
+        auto lockBtn = MakeUI<StudioIconButton>(EditorIcon::Lock, sel->Locked ? "Unlock element on canvas" : "Lock element on canvas",
+            [this, weakSel]()
+            {
+                if (Ref<UIElement> t = weakSel.Lock())
+                {
+                    PushUndoSnapshot();
+                    t->Locked = !t->Locked;
+                    RebuildHierarchy();
+                    RebuildInspector();
+                    RefreshCodeView();
+                }
+            }, sel->Locked, 26.0f);
+        lockBtn->VAlign = UIAlignment::Center;
+        hdr->AddChild(lockBtn);
         m_InspectorList->AddChild(hdr);
 
         auto matchProp = [&](std::string_view name) -> bool
@@ -3965,6 +4562,56 @@ namespace NoxUI::Editor
             return row;
         };
 
+        // Wraps a property control with a Noesis-style "{}" binding button that toggles/sets {Binding Key}
+        auto withBindBtn = [this, weakSel](const std::string& propName, const Ref<UIElement>& control) -> Ref<UIElement>
+        {
+            auto h = MakeUI<UIStackBox>(UIOrientation::Horizontal, 3.0f);
+            h->WidthMode = UISizeMode::Fill;
+            h->AddChild(control);
+            std::string existingKey;
+            if (Ref<UIElement> t = weakSel.Lock())
+            {
+                for (const auto& [pk, dk] : t->PropertyBindings)
+                    if (pk == propName) { existingKey = dk; break; }
+            }
+            const bool bound = !existingKey.empty();
+            auto bb = MakeUI<UIButton>("{}", [this, weakSel, propName, bound]()
+            {
+                Ref<UIElement> t = weakSel.Lock();
+                if (!t) return;
+                PushUndoSnapshot();
+                if (bound)
+                {
+                    t->PropertyBindings.erase(std::remove_if(t->PropertyBindings.begin(), t->PropertyBindings.end(),
+                        [&](const auto& kv) { return kv.first == propName; }), t->PropertyBindings.end());
+                    SetStatus("Removed binding on " + propName);
+                }
+                else
+                {
+                    std::string firstKey = !m_DataContext.GetValues().empty() ? m_DataContext.GetValues().begin()->first : propName;
+                    t->PropertyBindings.emplace_back(propName, firstKey);
+                    ApplyDataContext();
+                    SetStatus("Bound " + propName + " -> {Binding " + firstKey + "}");
+                }
+                RebuildInspector();
+                RefreshCodeView();
+            });
+            bb->StyleClasses.push_back("compact");
+            bb->WidthMode = UISizeMode::Fixed;
+            bb->HeightMode = UISizeMode::Fixed;
+            bb->FixedSize = { 26.0f, 26.0f };
+            bb->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+            bb->InlineStyle.BorderThickness = 1.0f;
+            bb->InlineStyle.FontSize = 13.0f;
+            bb->InlineStyle.FillColor = bound ? UIColor{ 0.216f, 0.580f, 1.0f, 0.24f } : UIColor{ 0.078f, 0.078f, 0.086f, 1.0f };
+            bb->InlineStyle.BorderColor = bound ? UIColor{ 0.216f, 0.580f, 1.0f, 0.85f } : UIColor{ 0.220f, 0.220f, 0.239f, 1.0f };
+            bb->InlineStyle.TextToken = bound ? "$Accent" : "$TextMuted";
+            bb->Tooltip = bound ? ("Bound to {Binding " + existingKey + "} (click to clear)") : ("Bind " + propName + " to DataContext");
+            bb->VAlign = UIAlignment::Center;
+            h->AddChild(bb);
+            return h;
+        };
+
         auto makeDrag = [](float value, float speed, float minV, float maxV, const char* fmt, std::function<void(float)> fn) -> Ref<UIDragScalar>
         {
             auto ds = MakeUI<UIDragScalar>(value, speed, std::move(fn));
@@ -3984,7 +4631,7 @@ namespace NoxUI::Editor
                 hasContent = true;
                 auto ti = MakeUI<UITextInput>(l->Text, "Text"); ti->WidthMode = UISizeMode::Fill;
                 ti->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UILabel*>(t.get())->Text = v; };
-                contentSec->AddContent(makeRow("Text", ti));
+                contentSec->AddContent(makeRow("Text", withBindBtn("Text", ti)));
             }
         }
         else if (auto* b = dynamic_cast<UIButton*>(sel.get()))
@@ -4040,7 +4687,7 @@ namespace NoxUI::Editor
             {
                 if (auto t = weakSel.Lock()) static_cast<UIImage*>(t.get())->SetSource(v);
             };
-            contentSec->AddContent(makeRow("Source", srcIn));
+            contentSec->AddContent(makeRow("Source", withBindBtn("Src", srcIn)));
             auto stretchDrop = MakeUI<UIDropdown>(ctx,
                 std::vector<std::string>{ "Fill", "Uniform", "UniformToFill", "None" },
                 static_cast<int>(img->Stretch),
@@ -4051,6 +4698,24 @@ namespace NoxUI::Editor
                 });
             stretchDrop->WidthMode = UISizeMode::Fill;
             contentSec->AddContent(makeRow("Stretch", stretchDrop));
+        }
+        else if (auto* vid = dynamic_cast<UIVideo*>(sel.get()))
+        {
+            hasContent = true;
+            auto srcIn = MakeUI<UITextInput>(vid->GetSource(), "assets/...mp4");
+            srcIn->WidthMode = UISizeMode::Fill;
+            srcIn->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UIVideo*>(t.get())->SetSource(v); };
+            contentSec->AddContent(makeRow("Source", srcIn));
+            auto posterIn = MakeUI<UITextInput>(vid->GetPoster(), "poster.png");
+            posterIn->WidthMode = UISizeMode::Fill;
+            posterIn->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UIVideo*>(t.get())->SetPoster(v); };
+            contentSec->AddContent(makeRow("Poster", posterIn));
+            contentSec->AddContent(makeRow("Loop", MakeUI<UIToggleSwitch>("", vid->Loop,
+                [weakSel](bool v) { if (auto t = weakSel.Lock()) static_cast<UIVideo*>(t.get())->Loop = v; })));
+            contentSec->AddContent(makeRow("Playing", MakeUI<UIToggleSwitch>("", vid->Playing,
+                [weakSel](bool v) { if (auto t = weakSel.Lock()) static_cast<UIVideo*>(t.get())->Playing = v; })));
+            contentSec->AddContent(makeRow("Tint", MakeUI<UIColorEdit>(ctx, vid->Tint,
+                [weakSel](const UIColor& c) { if (auto t = weakSel.Lock()) static_cast<UIVideo*>(t.get())->Tint = c; })));
         }
         else if (auto* stack = dynamic_cast<UIStackBox*>(sel.get()))
         {
@@ -4311,6 +4976,36 @@ namespace NoxUI::Editor
             });
             layoutSec->AddContent(makeRow("Anchor", anchorGrid));
         }
+        if (sel->GetParent() && dynamic_cast<UIGrid*>(sel->GetParent()) != nullptr && matchProp("Grid Row Column Span"))
+        {
+            hasLayout = true;
+            auto gGrid = MakeUI<UIGrid>(
+                std::vector<UIGridLength>{ UIGridLength::Star(1.0f), UIGridLength::Star(1.0f) },
+                std::vector<UIGridLength>{}, 4.0f, 4.0f);
+            gGrid->AutoFlow = true; gGrid->WidthMode = UISizeMode::Fill;
+            auto gR = makeDrag(static_cast<float>(sel->GridRow), 0.2f, 0.0f, 32.0f, "Row {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->GridRow = static_cast<uint32_t>(std::max(0.0f, std::round(v))); });
+            auto gC = makeDrag(static_cast<float>(sel->GridColumn), 0.2f, 0.0f, 32.0f, "Col {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->GridColumn = static_cast<uint32_t>(std::max(0.0f, std::round(v))); });
+            auto gRS = makeDrag(static_cast<float>(sel->GridRowSpan), 0.2f, 1.0f, 32.0f, "RSpan {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->GridRowSpan = static_cast<uint32_t>(std::max(1.0f, std::round(v))); });
+            auto gCS = makeDrag(static_cast<float>(sel->GridColumnSpan), 0.2f, 1.0f, 32.0f, "CSpan {:.0f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->GridColumnSpan = static_cast<uint32_t>(std::max(1.0f, std::round(v))); });
+            for (auto* d : { gR.get(), gC.get(), gRS.get(), gCS.get() }) d->WidthMode = UISizeMode::Fill;
+            gGrid->AddChild(gR); gGrid->AddChild(gC); gGrid->AddChild(gRS); gGrid->AddChild(gCS);
+            layoutSec->AddContent(makeRow("Grid Cell", gGrid));
+        }
+        if (matchProp("Min Size Max Size"))
+        {
+            hasLayout = true;
+            auto mnRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            mnRow->WidthMode = UISizeMode::Fill;
+            auto mnW = makeDrag(sel->MinSize.x, 1.0f, 0.0f, 2000.0f, "W {:.0f}", [weakSel](float v) { if (auto t = weakSel.Lock()) t->MinSize.x = v; });
+            auto mnH = makeDrag(sel->MinSize.y, 1.0f, 0.0f, 2000.0f, "H {:.0f}", [weakSel](float v) { if (auto t = weakSel.Lock()) t->MinSize.y = v; });
+            mnW->WidthMode = UISizeMode::Fill; mnH->WidthMode = UISizeMode::Fill;
+            mnRow->AddChild(mnW); mnRow->AddChild(mnH);
+            layoutSec->AddContent(makeRow("Min Size", mnRow));
+        }
         if (hasLayout) m_InspectorList->AddChild(layoutSec);
 
         // --- 3. Appearance (Brush: None / Solid / Gradient, Border, Radius, Shadow) ---
@@ -4330,40 +5025,81 @@ namespace NoxUI::Editor
             appSec->AddContent(makeRow("Opacity", MakeUI<UISlider>(sel->Opacity, 0.0f, 1.0f,
                 [weakSel](float v) { if (auto t = weakSel.Lock()) t->Opacity = v; })));
         }
-        if (matchProp("Brush Fill Gradient"))
+        if (matchProp("Brush Fill Gradient Image"))
         {
             hasApp = true;
-            const int brushMode = !sel->DrawBackground ? 0 : (sel->InlineStyle.UseGradient.value_or(false) ? 2 : 1);
-            auto brushDrop = MakeUI<UIDropdown>(ctx, std::vector<std::string>{ "None", "Solid Brush", "Linear Gradient" }, brushMode,
+            const int brushMode = !sel->FillImage.empty() ? 4
+                : (!sel->DrawBackground ? 0
+                : (sel->UseRadialGradient ? 3
+                : (sel->InlineStyle.UseGradient.value_or(false) ? 2 : 1)));
+            auto brushDrop = MakeUI<UIDropdown>(ctx,
+                std::vector<std::string>{ "None", "Solid Brush", "Linear Gradient", "Radial Gradient", "Image Brush" },
+                brushMode,
                 [this, weakSel](int idx)
                 {
                     if (auto t = weakSel.Lock())
                     {
-                        t->DrawBackground = (idx > 0);
-                        t->InlineStyle.UseGradient = (idx == 2);
-                        if (idx == 2 && !t->InlineStyle.FillColorBottom)
+                        PushUndoSnapshot();
+                        t->DrawBackground = (idx >= 1 && idx <= 3);
+                        t->InlineStyle.UseGradient = (idx == 2 || idx == 3);
+                        t->UseRadialGradient = (idx == 3);
+                        if (idx != 4) t->FillImage.clear();
+                        else if (t->FillImage.empty()) t->FillImage = "assets/templates/fantasy_backdrop.jpg";
+                        if ((idx == 2 || idx == 3) && !t->InlineStyle.FillColorBottom)
                             t->InlineStyle.FillColorBottom = UIColor{ 0.12f, 0.25f, 0.48f, 1.0f };
                         RebuildInspector();
+                        RefreshCodeView();
                     }
                 });
+            brushDrop->WidthMode = UISizeMode::Fill;
             appSec->AddContent(makeRow("Brush", brushDrop));
         }
         if (matchProp("Background Color"))
         {
             hasApp = true;
+            if (!sel->FillImage.empty())
+            {
+                auto imgIn = MakeUI<UITextInput>(sel->FillImage, "assets/...");
+                imgIn->WidthMode = UISizeMode::Fill;
+                imgIn->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) t->FillImage = v; };
+                appSec->AddContent(makeRow("Image", imgIn));
+            }
             const UIColor initFill = sel->InlineStyle.FillColor.value_or(UIColor{ 0.169f, 0.169f, 0.180f, 1.0f });
             appSec->AddContent(makeRow("Color", MakeUI<UIColorEdit>(ctx, initFill, [weakSel](const UIColor& c)
             {
                 if (auto t = weakSel.Lock()) { t->DrawBackground = true; t->InlineStyle.FillToken.clear(); t->InlineStyle.FillColor = c; }
             })));
-            if (sel->InlineStyle.UseGradient.value_or(false))
+            if (sel->InlineStyle.UseGradient.value_or(false) || sel->UseRadialGradient)
             {
                 const UIColor initBot = sel->InlineStyle.FillColorBottom.value_or(UIColor{ 0.12f, 0.25f, 0.48f, 1.0f });
                 appSec->AddContent(makeRow("Grad End", MakeUI<UIColorEdit>(ctx, initBot, [weakSel](const UIColor& c)
                 {
                     if (auto t = weakSel.Lock()) { t->DrawBackground = true; t->InlineStyle.UseGradient = true; t->InlineStyle.FillColorBottom = c; }
                 })));
+                if (!sel->UseRadialGradient)
+                {
+                    appSec->AddContent(makeRow("Angle", makeDrag(sel->GradientAngle, 1.0f, -360.0f, 360.0f, "{:.0f} deg",
+                        [weakSel](float v) { if (auto t = weakSel.Lock()) t->GradientAngle = v; })));
+                }
             }
+        }
+        if (matchProp("Blend Mode"))
+        {
+            hasApp = true;
+            auto blendDrop = MakeUI<UIDropdown>(ctx,
+                std::vector<std::string>{ "Normal", "Additive", "Screen", "Multiply" },
+                static_cast<int>(sel->BlendMode),
+                [this, weakSel](int idx)
+                {
+                    if (auto t = weakSel.Lock())
+                    {
+                        PushUndoSnapshot();
+                        t->BlendMode = static_cast<UIBlendMode>(std::clamp(idx, 0, 3));
+                        RefreshCodeView();
+                    }
+                });
+            blendDrop->WidthMode = UISizeMode::Fill;
+            appSec->AddContent(makeRow("Blend Mode", blendDrop));
         }
         if (matchProp("Tokens Swatches"))
         {
@@ -4425,8 +5161,38 @@ namespace NoxUI::Editor
         }
         if (hasApp) m_InspectorList->AddChild(appSec);
 
-        // --- 4. Transform (Noesis Studio Render Transform!) ---
-        if (matchProp("Transform Translate Scale"))
+        // --- 4. Effects (Noesis Studio Blur, Vignette, Noise, Text Glow!) ---
+        if (matchProp("Effects Blur Vignette Noise Glow"))
+        {
+            const bool anyEffectActive = sel->BlurRadius > 0.01f || sel->VignetteStrength > 0.01f || sel->NoiseAmount > 0.01f || sel->TextGlowBlur > 0.01f;
+            auto fxSec = MakeUI<UICollapsingHeader>("Effects", anyEffectActive);
+            fxSec->AddContent(makeRow("Blur", makeDrag(sel->BlurRadius, 0.5f, 0.0f, 96.0f, "{:.1f} px",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->BlurRadius = v; })));
+            fxSec->AddContent(makeRow("Vignette", makeDrag(sel->VignetteStrength, 0.5f, 0.0f, 64.0f, "Str {:.1f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->VignetteStrength = v; })));
+            fxSec->AddContent(makeRow("Vig Size", makeDrag(sel->VignetteSize, 0.01f, 0.01f, 1.2f, "{:.2f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->VignetteSize = v; })));
+            fxSec->AddContent(makeRow("Vig Color", MakeUI<UIColorEdit>(ctx, sel->VignetteColor,
+                [weakSel](const UIColor& c) { if (auto t = weakSel.Lock()) t->VignetteColor = c; })));
+            fxSec->AddContent(makeRow("Noise", makeDrag(sel->NoiseAmount, 0.01f, 0.0f, 1.0f, "{:.2f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->NoiseAmount = v; })));
+            fxSec->AddContent(makeRow("Text Glow", makeDrag(sel->TextGlowBlur, 0.25f, 0.0f, 32.0f, "{:.1f} px",
+                [weakSel](float v)
+                {
+                    if (auto t = weakSel.Lock())
+                    {
+                        t->TextGlowBlur = v;
+                        if (v > 0.0f && t->TextGlowColor.a < 0.01f)
+                            t->TextGlowColor = UIColor{ 0.60f, 0.60f, 0.75f, 0.85f };
+                    }
+                })));
+            fxSec->AddContent(makeRow("Glow Col", MakeUI<UIColorEdit>(ctx, sel->TextGlowColor.a > 0.01f ? sel->TextGlowColor : UIColor{ 0.60f, 0.60f, 0.75f, 0.85f },
+                [weakSel](const UIColor& c) { if (auto t = weakSel.Lock()) t->TextGlowColor = c; })));
+            m_InspectorList->AddChild(fxSec);
+        }
+
+        // --- 5. Transform (Noesis Studio 2D Render Transform: Translate, Scale, Rotation, Skew, Origin!) ---
+        if (matchProp("Transform Translate Scale Rotation Skew Origin"))
         {
             auto xSec = MakeUI<UICollapsingHeader>("Transform", false);
             auto trRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
@@ -4448,6 +5214,30 @@ namespace NoxUI::Editor
             sx->WidthMode = UISizeMode::Fill; sy->WidthMode = UISizeMode::Fill;
             scRow->AddChild(sx); scRow->AddChild(sy);
             xSec->AddContent(makeRow("Scale", scRow));
+
+            xSec->AddContent(makeRow("Rotation", makeDrag(sel->RenderTransform.Rotation, 1.0f, -360.0f, 360.0f, "{:.1f} deg",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->RenderTransform.Rotation = v; })));
+
+            auto skRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            skRow->WidthMode = UISizeMode::Fill;
+            auto skx = makeDrag(sel->RenderTransform.Skew.x, 0.5f, -75.0f, 75.0f, "X {:.1f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->RenderTransform.Skew.x = v; });
+            auto sky = makeDrag(sel->RenderTransform.Skew.y, 0.5f, -75.0f, 75.0f, "Y {:.1f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->RenderTransform.Skew.y = v; });
+            skx->WidthMode = UISizeMode::Fill; sky->WidthMode = UISizeMode::Fill;
+            skRow->AddChild(skx); skRow->AddChild(sky);
+            xSec->AddContent(makeRow("Skew", skRow));
+
+            auto ogRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+            ogRow->WidthMode = UISizeMode::Fill;
+            auto ogx = makeDrag(sel->RenderTransform.Pivot.x, 0.02f, 0.0f, 1.0f, "X {:.2f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->RenderTransform.Pivot.x = v; });
+            auto ogy = makeDrag(sel->RenderTransform.Pivot.y, 0.02f, 0.0f, 1.0f, "Y {:.2f}",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) t->RenderTransform.Pivot.y = v; });
+            ogx->WidthMode = UISizeMode::Fill; ogy->WidthMode = UISizeMode::Fill;
+            ogRow->AddChild(ogx); ogRow->AddChild(ogy);
+            xSec->AddContent(makeRow("Origin", ogRow));
+
             m_InspectorList->AddChild(xSec);
         }
 
@@ -4656,7 +5446,7 @@ namespace NoxUI::Editor
             m_DataList->AddChild(card);
         }
 
-        // Populate Collections (ItemsRepeater list sources)
+        // Populate Collections (ItemsRepeater list sources) with Inline Collection Row Editor!
         if (m_DataCollectionsList)
         {
             m_DataCollectionsList->ClearChildren();
@@ -4672,27 +5462,125 @@ namespace NoxUI::Editor
             {
                 for (const auto& [name, rows] : allItems)
                 {
-                    auto rowCard = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
-                    rowCard->WidthMode = UISizeMode::Fill;
-                    rowCard->DrawBackground = true;
-                    rowCard->InlineStyle.FillToken = "$Surface1";
-                    rowCard->InlineStyle.BorderToken = "$Border";
-                    rowCard->InlineStyle.BorderThickness = 1.0f;
-                    rowCard->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
-                    rowCard->Padding = UIThickness::Symmetric(8.0f, 6.0f);
+                    auto colCard = MakeUI<UIStackBox>(UIOrientation::Vertical, 5.0f);
+                    colCard->WidthMode = UISizeMode::Fill;
+                    colCard->DrawBackground = true;
+                    colCard->InlineStyle.FillToken = "$Surface1";
+                    colCard->InlineStyle.BorderToken = "$Border";
+                    colCard->InlineStyle.BorderThickness = 1.0f;
+                    colCard->InlineStyle.CornerRadius = UICornerRadius::All(4.0f);
+                    colCard->Padding = UIThickness::All(7.0f);
 
-                    auto nLbl = MakeUI<UILabel>(name, 15.0f);
+                    auto hdr = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
+                    hdr->WidthMode = UISizeMode::Fill;
+                    auto nLbl = MakeUI<UILabel>(name + " [" + std::to_string(rows.size()) + "]", 15.0f);
                     nLbl->FontName = "SemiBold";
                     nLbl->VAlign = UIAlignment::Center;
-                    rowCard->AddChild(nLbl);
+                    hdr->AddChild(nLbl);
+                    hdr->AddChild(MakeUI<UISpacer>(1.0f));
+                    auto addRowBtn = MakeUI<UIButton>("+ Row", [this, colName = name]()
+                    {
+                        std::vector<UIDataContext::DataRow> updated;
+                        if (const auto* cur = m_DataContext.GetItems(colName)) updated = *cur;
+                        UIDataContext::DataRow newRow;
+                        if (!updated.empty())
+                        {
+                            for (const auto& [rk, rv] : updated.front())
+                                newRow[rk] = (rk == "Index") ? std::to_string(updated.size()) : (rk + "_" + std::to_string(updated.size() + 1));
+                        }
+                        else
+                            newRow["Value"] = "Item 1";
+                        updated.push_back(std::move(newRow));
+                        m_DataContext.SetItems(colName, std::move(updated));
+                        ApplyDataContext();
+                        RebuildDataPanel();
+                        SetStatus("Added row to collection '" + colName + "'");
+                    });
+                    addRowBtn->StyleClasses.push_back("compact");
+                    addRowBtn->HeightMode = UISizeMode::Fixed;
+                    addRowBtn->FixedSize = { 58.0f, 24.0f };
+                    addRowBtn->InlineStyle.FillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.18f };
+                    addRowBtn->InlineStyle.BorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.72f };
+                    addRowBtn->InlineStyle.BorderThickness = 1.0f;
+                    addRowBtn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                    addRowBtn->InlineStyle.FontSize = 13.5f;
+                    addRowBtn->InlineStyle.TextToken = "$Text";
+                    hdr->AddChild(addRowBtn);
+                    colCard->AddChild(hdr);
 
-                    rowCard->AddChild(MakeUI<UISpacer>(1.0f));
+                    // Inline editable rows (up to first 8 rows)
+                    const size_t showRows = std::min<size_t>(rows.size(), 8u);
+                    for (size_t ri = 0; ri < showRows; ++ri)
+                    {
+                        auto rBox = MakeUI<UIStackBox>(UIOrientation::Vertical, 3.0f);
+                        rBox->WidthMode = UISizeMode::Fill;
+                        rBox->DrawBackground = true;
+                        rBox->InlineStyle.FillToken = "$InputBg";
+                        rBox->InlineStyle.BorderToken = "$Border";
+                        rBox->InlineStyle.BorderThickness = 1.0f;
+                        rBox->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                        rBox->Padding = UIThickness::All(5.0f);
 
-                    auto countBadge = MakeUI<UIBadge>(std::to_string(rows.size()) + " rows");
-                    countBadge->VAlign = UIAlignment::Center;
-                    rowCard->AddChild(countBadge);
+                        auto rTop = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
+                        rTop->WidthMode = UISizeMode::Fill;
+                        auto rIdxLbl = MakeUI<UILabel>("Row #" + std::to_string(ri + 1), 13.0f);
+                        rIdxLbl->InlineStyle.TextToken = "$TextMuted";
+                        rIdxLbl->VAlign = UIAlignment::Center;
+                        rTop->AddChild(rIdxLbl);
+                        rTop->AddChild(MakeUI<UISpacer>(1.0f));
+                        auto rmBtn = MakeUI<UIButton>("-", [this, colName = name, ri]()
+                        {
+                            if (const auto* cur = m_DataContext.GetItems(colName); cur && ri < cur->size())
+                            {
+                                auto updated = *cur;
+                                updated.erase(updated.begin() + static_cast<ptrdiff_t>(ri));
+                                m_DataContext.SetItems(colName, std::move(updated));
+                                ApplyDataContext();
+                                RebuildDataPanel();
+                            }
+                        });
+                        rmBtn->StyleClasses.push_back("compact");
+                        rmBtn->WidthMode = UISizeMode::Fixed; rmBtn->HeightMode = UISizeMode::Fixed;
+                        rmBtn->FixedSize = { 22.0f, 20.0f };
+                        rmBtn->InlineStyle.FillToken = "$Surface1";
+                        rmBtn->InlineStyle.BorderToken = "$Border";
+                        rmBtn->InlineStyle.BorderThickness = 1.0f;
+                        rmBtn->InlineStyle.CornerRadius = UICornerRadius::All(2.0f);
+                        rmBtn->InlineStyle.TextToken = "$TextMuted";
+                        rTop->AddChild(rmBtn);
+                        rBox->AddChild(rTop);
 
-                    m_DataCollectionsList->AddChild(rowCard);
+                        std::vector<std::string> fkeys;
+                        for (const auto& [fk, _] : rows[ri])
+                            if (fk != "Index") fkeys.push_back(fk);
+                        std::sort(fkeys.begin(), fkeys.end());
+                        for (const std::string& fk : fkeys)
+                        {
+                            auto fRow = MakeUI<UIGrid>(
+                                std::vector<UIGridLength>{ UIGridLength::Px(74.0f), UIGridLength::Star(1.0f) },
+                                std::vector<UIGridLength>{}, 4.0f, 0.0f);
+                            fRow->AutoFlow = true; fRow->WidthMode = UISizeMode::Fill;
+                            auto fLbl = MakeUI<UILabel>(fk, 13.0f);
+                            fLbl->InlineStyle.TextToken = "$TextMuted";
+                            fLbl->VAlign = UIAlignment::Center;
+                            auto fIn = MakeUI<UITextInput>(rows[ri].at(fk), fk);
+                            fIn->WidthMode = UISizeMode::Fill;
+                            fIn->OnChanged = [this, colName = name, ri, fk](const std::string& nv)
+                            {
+                                if (const auto* cur = m_DataContext.GetItems(colName); cur && ri < cur->size())
+                                {
+                                    auto updated = *cur;
+                                    updated[ri][fk] = nv;
+                                    m_DataContext.SetItems(colName, std::move(updated));
+                                    ApplyDataContext();
+                                }
+                            };
+                            fRow->AddChild(fLbl); fRow->AddChild(fIn);
+                            rBox->AddChild(fRow);
+                        }
+                        colCard->AddChild(rBox);
+                    }
+                    m_DataCollectionsList->AddChild(colCard);
                 }
             }
         }
@@ -4816,28 +5704,50 @@ namespace NoxUI::Editor
             }
         }
 
-        // 2. Image Assets: 2-column visual thumbnail browser (like Noesis Studio / Unreal Content Browser!)
+        // 2. Live Image & SVG Assets Browser: dynamically scans assets/ (+ fallback curated list)
         if (m_ImageAssetsGrid && m_ImageAssetsGrid->GetChildren().empty())
         {
-            struct AssetEntry { const char* Path; const char* Display; bool IsIcon; };
-            static constexpr AssetEntry kImageAssets[] = {
-                { "assets/templates/hytale_world.jpg",     "hytale_world",     false },
-                { "assets/templates/minecraft_keyart.jpg", "minecraft_keyart", false },
-                { "assets/templates/fantasy_backdrop.jpg", "fantasy_backdrop", false },
-                { "assets/templates/ombras_1.jpg",         "ombras_paladin",   false },
-                { "assets/templates/ombras_2.jpg",         "ombras_ranger",    false },
-                { "assets/templates/ombras_3.jpg",         "ombras_necro",     false },
-                { "assets/templates/ombras_4.jpg",         "ombras_oracle",    false },
-                { "assets/templates/mc_grass.png",         "mc_grass",         true  },
-                { "assets/templates/mc_steve.png",         "mc_steve",         true  },
-                { "assets/templates/item_sword.png",       "item_sword",       true  },
-                { "assets/templates/item_potion.png",      "item_potion",      true  },
-                { "assets/templates/item_shield.png",      "item_shield",      true  }
-            };
-
-            for (const auto& entry : kImageAssets)
+            struct AssetEntry { std::string Path; std::string Display; std::string Ext; bool IsIcon; };
+            std::vector<AssetEntry> discovered;
+            std::error_code ec;
+            if (std::filesystem::exists("assets", ec) && std::filesystem::is_directory("assets", ec))
             {
-                const std::string ext = entry.IsIcon ? "PNG" : "JPG";
+                for (const auto& de : std::filesystem::recursive_directory_iterator("assets", ec))
+                {
+                    if (!de.is_regular_file(ec)) continue;
+                    std::string ext = ToLowerStr(de.path().extension().string());
+                    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".svg")
+                        continue;
+                    std::string rel = de.path().generic_string();
+                    std::string stem = de.path().stem().string();
+                    std::string extUp = ext.substr(1);
+                    for (char& ch : extUp) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+                    const bool isIcon = (ext == ".svg" || ext == ".png");
+                    discovered.push_back({ rel, stem, extUp, isIcon });
+                }
+                std::sort(discovered.begin(), discovered.end(), [](const AssetEntry& a, const AssetEntry& b) { return a.Path < b.Path; });
+            }
+            if (discovered.empty())
+            {
+                discovered = {
+                    { "assets/templates/hytale_world.jpg",     "hytale_world",     "JPG", false },
+                    { "assets/templates/minecraft_keyart.jpg", "minecraft_keyart", "JPG", false },
+                    { "assets/templates/fantasy_backdrop.jpg", "fantasy_backdrop", "JPG", false },
+                    { "assets/templates/ombras_1.jpg",         "ombras_paladin",   "JPG", false },
+                    { "assets/templates/ombras_2.jpg",         "ombras_ranger",    "JPG", false },
+                    { "assets/templates/ombras_3.jpg",         "ombras_necro",     "JPG", false },
+                    { "assets/templates/ombras_4.jpg",         "ombras_oracle",    "JPG", false },
+                    { "assets/templates/mc_grass.png",         "mc_grass",         "PNG", true  },
+                    { "assets/templates/mc_steve.png",         "mc_steve",         "PNG", true  },
+                    { "assets/templates/item_sword.png",       "item_sword",       "PNG", true  },
+                    { "assets/templates/item_potion.png",      "item_potion",      "PNG", true  },
+                    { "assets/templates/item_shield.png",      "item_shield",      "PNG", true  }
+                };
+            }
+
+            for (const auto& entry : discovered)
+            {
+                const std::string& ext = entry.Ext;
                 auto tile = MakeUI<UIStackBox>(UIOrientation::Vertical, 4.0f);
                 tile->WidthMode = UISizeMode::Fill;
                 tile->DrawBackground = true;
@@ -4850,9 +5760,9 @@ namespace NoxUI::Editor
                 tile->InlineStyle.CornerRadius = UICornerRadius::All(4.0f);
                 tile->HoverFillColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.14f };
                 tile->HoverBorderColor = UIColor{ 0.216f, 0.580f, 1.0f, 0.85f };
-                tile->Tooltip = std::string(entry.Path) + "  (click to apply to selected Image or insert)";
+                tile->Tooltip = entry.Path + "  (click to apply to selected Image or insert)";
                 tile->OnMouseDown = [](const UIPointerEvent& e) { return e.Button == UIMouseButton::Left; };
-                tile->OnMouseUp = [this, src = std::string(entry.Path), isIcon = entry.IsIcon, weakTile = WeakRef<UIElement>(tile)](const UIPointerEvent& e)
+                tile->OnMouseUp = [this, src = entry.Path, isIcon = entry.IsIcon, weakTile = WeakRef<UIElement>(tile)](const UIPointerEvent& e)
                 {
                     if (e.Button != UIMouseButton::Left) return false;
                     if (Ref<UIElement> t = weakTile.Lock(); t && !t->GetBounds().Contains(e.Position)) return false;
@@ -4889,7 +5799,7 @@ namespace NoxUI::Editor
                     return true;
                 };
 
-                // Real bitmap thumbnail frame
+                // Real bitmap / SVG thumbnail frame
                 auto thumbFrame = MakeUI<UIOverlayBox>();
                 thumbFrame->WidthMode = UISizeMode::Fill;
                 thumbFrame->HeightMode = UISizeMode::Fixed;
@@ -4912,7 +5822,6 @@ namespace NoxUI::Editor
                 thumbFrame->AddChild(thumb);
                 tile->AddChild(thumbFrame);
 
-                // Clean caption + format tag
                 auto capRow = MakeUI<UIStackBox>(UIOrientation::Horizontal, 4.0f);
                 capRow->WidthMode = UISizeMode::Fill;
                 capRow->HitTestMode = UIHitTestMode::None;
@@ -4930,6 +5839,59 @@ namespace NoxUI::Editor
 
                 m_ImageAssetsGrid->AddChild(tile);
             }
+        }
+
+        // 2b. Brush & Style Presets (1-click apply to selected element!)
+        if (m_PresetsList && m_PresetsList->GetChildren().empty())
+        {
+            struct StylePreset { const char* Name; UIColor Top; UIColor Bot; UIColor Brd; float Rad; bool Radial; float Glow; };
+            static constexpr StylePreset kPresets[] = {
+                { "Ombra Velvet",  { 0.200f, 0.200f, 0.251f, 0.94f }, { 0.080f, 0.075f, 0.120f, 0.98f }, { 0.529f, 0.529f, 0.659f, 0.90f }, 2.0f, false, 12.0f },
+                { "Frosted Glass", { 0.145f, 0.175f, 0.235f, 0.72f }, { 0.090f, 0.110f, 0.155f, 0.84f }, { 0.420f, 0.540f, 0.720f, 0.55f }, 8.0f, false, 0.0f  },
+                { "Radial Halo",   { 0.340f, 0.520f, 0.980f, 0.65f }, { 0.050f, 0.080f, 0.180f, 0.00f }, { 0.340f, 0.520f, 0.980f, 0.40f }, 12.0f, true, 0.0f  },
+                { "Crimson Alert", { 0.720f, 0.160f, 0.220f, 0.95f }, { 0.380f, 0.080f, 0.120f, 0.95f }, { 0.980f, 0.360f, 0.420f, 0.85f }, 4.0f, false, 8.0f  }
+            };
+            auto pGrid = MakeUI<UIGridBox>(2, 5.0f, 5.0f);
+            pGrid->MinColumnWidth = 96.0f;
+            pGrid->WidthMode = UISizeMode::Fill;
+            for (const auto& pr : kPresets)
+            {
+                auto btn = MakeUI<UIButton>(pr.Name, [this, pr]()
+                {
+                    if (Ref<UIElement> t = m_Selected.Lock())
+                    {
+                        PushUndoSnapshot();
+                        t->DrawBackground = true;
+                        t->InlineStyle.FillToken.clear();
+                        t->InlineStyle.FillColor = pr.Top;
+                        t->InlineStyle.FillColorBottom = pr.Bot;
+                        t->InlineStyle.UseGradient = true;
+                        t->UseRadialGradient = pr.Radial;
+                        t->InlineStyle.BorderColor = pr.Brd;
+                        t->InlineStyle.BorderThickness = 1.5f;
+                        t->InlineStyle.CornerRadius = UICornerRadius::All(pr.Rad);
+                        if (pr.Glow > 0.0f) { t->TextGlowBlur = pr.Glow; t->TextGlowColor = pr.Brd; }
+                        RebuildInspector();
+                        RefreshCodeView();
+                        SetStatus(std::string("Applied preset '") + pr.Name + "'");
+                    }
+                });
+                btn->StyleClasses.push_back("compact");
+                btn->WidthMode = UISizeMode::Fill;
+                btn->HeightMode = UISizeMode::Fixed;
+                btn->FixedSize = { 0.0f, 30.0f };
+                btn->InlineStyle.FillColor = pr.Top;
+                btn->InlineStyle.FillColorBottom = pr.Bot;
+                btn->InlineStyle.UseGradient = true;
+                btn->UseRadialGradient = pr.Radial;
+                btn->InlineStyle.BorderColor = pr.Brd;
+                btn->InlineStyle.BorderThickness = 1.0f;
+                btn->InlineStyle.CornerRadius = UICornerRadius::All(3.0f);
+                btn->InlineStyle.FontSize = 13.5f;
+                btn->InlineStyle.TextColor = UIColor{ 0.95f, 0.96f, 0.99f, 1.0f };
+                pGrid->AddChild(btn);
+            }
+            m_PresetsList->AddChild(pGrid);
         }
 
         // 3. Theme Color Resources ($Tokens)

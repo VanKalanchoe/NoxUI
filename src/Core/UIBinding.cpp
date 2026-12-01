@@ -348,18 +348,84 @@ namespace NoxUI
                         if (hash != rep->GetLastAppliedHash() || rep->GetChildren().size() != rows->size())
                         {
                             rep->ClearChildren();
-                            for (const DataRow& row : *rows)
+                            for (size_t rowIdx = 0; rowIdx < rows->size(); ++rowIdx)
                             {
+                                const DataRow& row = (*rows)[rowIdx];
                                 if (Ref<UIElement> item = UIMarkup::LoadXmlString(rep->ItemTemplateXml))
                                 {
                                     applyNode(item.get(), &row);
+                                    if (rep->Selectable)
+                                    {
+                                        item->Interactive = true;
+                                        item->HitTestMode = UIHitTestMode::Self;
+                                        auto prevUp = item->OnMouseUp;
+                                        std::weak_ptr<bool> aliveWeak = m_Alive;
+                                        auto* selfCtx = const_cast<UIDataContext*>(this);
+                                        WeakRef<UIElement> weakRoot(root);
+                                        WeakRef<UIItemsRepeater> weakRep(rep);
+                                        const std::string prefix = rep->SelectedPrefix;
+                                        const std::string selCmd = rep->SelectionCommand;
+                                        const DataRow rowCopy = row;
+                                        item->OnMouseUp = [prevUp, aliveWeak, selfCtx, weakRoot, weakRep, prefix, selCmd, rowCopy, rowIdx](const UIPointerEvent& e) -> bool
+                                        {
+                                            if (e.Button != 1)
+                                                return prevUp ? prevUp(e) : false;
+                                            auto run = [aliveWeak, selfCtx, weakRoot, weakRep, prefix, selCmd, rowCopy, rowIdx]()
+                                            {
+                                                auto alive = aliveWeak.lock();
+                                                if (!alive || !*alive)
+                                                    return;
+                                                Ref<UIItemsRepeater> r = weakRep.Lock();
+                                                Ref<UIElement> rt = weakRoot.Lock();
+                                                if (r)
+                                                {
+                                                    r->SelectedIndex = static_cast<int>(rowIdx);
+                                                    for (size_t i = 0; i < r->GetChildren().size(); ++i)
+                                                        GoToVisualState(*r->GetChildren()[i], i == rowIdx ? "Selected" : "Normal");
+                                                }
+                                                if (!prefix.empty())
+                                                {
+                                                    selfCtx->Set(prefix + ".Index", std::to_string(rowIdx));
+                                                    for (const auto& [rk, rv] : rowCopy)
+                                                        selfCtx->Set(prefix + "." + rk, rv);
+                                                }
+                                                if (!selCmd.empty())
+                                                {
+                                                    std::string param = std::to_string(rowIdx);
+                                                    if (auto it = rowCopy.find("Name"); it != rowCopy.end())
+                                                        param = it->second;
+                                                    selfCtx->ExecuteCommand(selCmd, param);
+                                                }
+                                                if (rt)
+                                                    selfCtx->ApplyToTree(rt.get());
+                                            };
+                                            if (UIContext* ctx = UIContext::GetCurrent())
+                                                ctx->Defer(std::move(run));
+                                            else
+                                                run();
+                                            if (prevUp) prevUp(e);
+                                            return true;
+                                        };
+                                    }
                                     rep->AddChild(item);
                                 }
                             }
+                            if (rep->Selectable && rep->SelectedIndex >= 0 && static_cast<size_t>(rep->SelectedIndex) < rep->GetChildren().size())
+                                GoToVisualState(*rep->GetChildren()[static_cast<size_t>(rep->SelectedIndex)], "Selected");
                             rep->SetLastAppliedHash(hash);
                         }
                         return;
                     }
+                }
+            }
+
+            // 3b. Evaluate declarative DataEquals triggers against current DataContext values.
+            for (const UITrigger& tr : node->Triggers)
+            {
+                if (tr.Event == UITriggerEvent::DataEquals && !tr.BindingKey.empty())
+                {
+                    if (const std::string* cur = lookup(tr.BindingKey, rowOverride); cur && *cur == tr.CompareValue)
+                        ExecuteTriggerActions(*node, tr.Actions);
                 }
             }
 

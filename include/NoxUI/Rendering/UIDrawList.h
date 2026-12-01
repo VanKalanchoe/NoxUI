@@ -21,8 +21,29 @@ namespace NoxUI
         UI_PRIM_TEXTURED_QUAD = 1u,
         UI_PRIM_MSDF_GLYPH    = 2u,
         UI_PRIM_CUBIC_BEZIER  = 3u,
-        UI_PRIM_GLYPH_BITMAP  = 4u  // a glyph from UIGlyphCache: 8-bit coverage, drawn texel for pixel
+        UI_PRIM_GLYPH_BITMAP  = 4u, // a glyph from UIGlyphCache: 8-bit coverage, drawn texel for pixel
+        UI_PRIM_VIGNETTE      = 5u, // cinematic radial vignette effect (color0, extra.x=strength, extra.y=size)
+        UI_PRIM_NOISE         = 6u  // procedural film-grain noise effect (color0, extra.x=amount, extra.y=mono, extra.z=seed)
     };
+
+    namespace UIPrimitiveFlags
+    {
+        inline constexpr uint32_t LinearGradient = 1u << 0;
+        inline constexpr uint32_t RadialGradient = 1u << 1;
+        inline constexpr uint32_t BlendShift     = 2u;
+        inline constexpr uint32_t BlendMask      = 3u << 2u;
+        inline constexpr uint32_t TextGlow       = 1u << 4;
+        inline constexpr uint32_t BlurEffect     = 1u << 5;
+
+        inline constexpr uint32_t PackBlend(UIBlendMode mode)
+        {
+            return (static_cast<uint32_t>(mode) & 3u) << BlendShift;
+        }
+        inline constexpr UIBlendMode UnpackBlend(uint32_t flags)
+        {
+            return static_cast<UIBlendMode>((flags & BlendMask) >> BlendShift);
+        }
+    }
 
     struct UIClipRect
     {
@@ -88,23 +109,37 @@ namespace NoxUI
                                     const glm::vec4& cornerRadii = glm::vec4(0.0f),
                                     float borderThickness = 0.0f, const glm::vec4& borderColor = glm::vec4(0.0f),
                                     const glm::vec4& shadowColor = glm::vec4(0.0f),
-                                    const glm::vec2& shadowOffset = glm::vec2(0.0f), float shadowBlur = 0.0f);
+                                    const glm::vec2& shadowOffset = glm::vec2(0.0f), float shadowBlur = 0.0f,
+                                    float gradientAngleDeg = 0.0f, bool radial = false);
 
         void AddTexturedQuad(const glm::vec2& min, const glm::vec2& max, UITextureID textureId,
                              const glm::vec2& uvMin = glm::vec2(0.0f, 0.0f),
                              const glm::vec2& uvMax = glm::vec2(1.0f, 1.0f),
                              const glm::vec4& tint = glm::vec4(1.0f),
-                             const glm::vec4& cornerRadii = glm::vec4(0.0f));
+                             const glm::vec4& cornerRadii = glm::vec4(0.0f),
+                             float blurRadius = 0.0f);
 
         void AddText(std::string_view text, const Ref<UIFont>& font, const glm::vec2& topLeftPos,
-                     float fontSizePx, const glm::vec4& color);
+                     float fontSizePx, const glm::vec4& color,
+                     const glm::vec4& glowColor = glm::vec4(0.0f), float glowBlur = 0.0f);
 
         void AddBezier(const glm::vec2& p0, const glm::vec2& p1, const glm::vec2& p2, const glm::vec2& p3,
                        float thickness, const glm::vec4& color);
 
-        // Applies a 2D paint-time transform (scale around pivot + translate) and opacity multiplier to a painted range.
+        void AddVignette(const glm::vec2& min, const glm::vec2& max, const glm::vec4& color,
+                         float strength = 64.0f, float size = 0.25f, const glm::vec4& cornerRadii = glm::vec4(0.0f));
+
+        void AddNoise(const glm::vec2& min, const glm::vec2& max, const glm::vec4& color,
+                      float amount = 1.0f, bool monochromatic = true, float seed = 0.0f,
+                      const glm::vec4& cornerRadii = glm::vec4(0.0f));
+
+        void PushBlendMode(UIBlendMode mode) { m_BlendStack.push_back(mode); }
+        void PopBlendMode() { if (m_BlendStack.size() > 1) m_BlendStack.pop_back(); }
+        UIBlendMode CurrentBlendMode() const { return m_BlendStack.empty() ? UIBlendMode::Normal : m_BlendStack.back(); }
+
+        // Applies a 2D paint-time transform (scale, rotation, skew around pivot + translate) and opacity multiplier to a painted range.
         void TransformRange(size_t firstPrim, size_t firstClip, const glm::vec2& pivotPos, const glm::vec2& translate,
-                            const glm::vec2& scale, float opacity);
+                            const glm::vec2& scale, float opacity, float rotationDeg = 0.0f, const glm::vec2& skewDeg = glm::vec2(0.0f));
 
         const std::vector<UIPrimitive>& GetPrimitives() const { return m_Primitives; }
         const std::vector<UIClipRect>& GetClipRects() const { return m_ClipRects; }
@@ -160,8 +195,38 @@ namespace NoxUI
             {
                 padMin = padMax = glm::vec2(prim.borderThickness * 0.5f + 2.0f);
             }
-            glm::vec2 lo = glm::max(glm::vec2(prim.bounds.x, prim.bounds.y) - padMin, glm::vec2(clip.rect.x, clip.rect.y) - 0.5f);
-            glm::vec2 hi = glm::min(glm::vec2(prim.bounds.z, prim.bounds.w) + padMax, glm::vec2(clip.rect.z, clip.rect.w) + 0.5f);
+            else if (prim.type == UI_PRIM_MSDF_GLYPH && (prim.flags & UIPrimitiveFlags::TextGlow) != 0u && prim.shadowBlur > 0.0f)
+            {
+                padMin = padMax = glm::vec2(prim.shadowBlur * 0.5f + 2.0f);
+            }
+            glm::vec2 bMin = glm::vec2(prim.bounds.x, prim.bounds.y) - padMin;
+            glm::vec2 bMax = glm::vec2(prim.bounds.z, prim.bounds.w) + padMax;
+            // Expand AABB if primitive is rotated or skewed (extraOrP2P3.yzw on non-bezier primitives)
+            if (prim.type != UI_PRIM_CUBIC_BEZIER && prim.type != UI_PRIM_VIGNETTE && prim.type != UI_PRIM_NOISE)
+            {
+                const float rot = prim.extraOrP2P3.y;
+                const float sx = prim.extraOrP2P3.z;
+                const float sy = prim.extraOrP2P3.w;
+                if (rot != 0.0f || sx != 0.0f || sy != 0.0f)
+                {
+                    const glm::vec2 c = 0.5f * (bMin + bMax);
+                    const glm::vec2 h = 0.5f * (bMax - bMin);
+                    const float cs = std::cos(rot), sn = std::sin(rot);
+                    const glm::vec2 offs[4] = { {-h.x,-h.y}, {h.x,-h.y}, {h.x,h.y}, {-h.x,h.y} };
+                    glm::vec2 rMin(1e30f), rMax(-1e30f);
+                    for (const glm::vec2& o : offs)
+                    {
+                        const glm::vec2 sk{ o.x + sx * o.y, o.y + sy * o.x };
+                        const glm::vec2 rp{ c.x + sk.x * cs - sk.y * sn, c.y + sk.x * sn + sk.y * cs };
+                        rMin = glm::min(rMin, rp);
+                        rMax = glm::max(rMax, rp);
+                    }
+                    bMin = rMin - 1.0f;
+                    bMax = rMax + 1.0f;
+                }
+            }
+            glm::vec2 lo = glm::max(bMin, glm::vec2(clip.rect.x, clip.rect.y) - 0.5f);
+            glm::vec2 hi = glm::min(bMax, glm::vec2(clip.rect.z, clip.rect.w) + 0.5f);
             if (!(hi.x > lo.x && hi.y > lo.y)) // (NaN too)
                 return {};
             return { glm::floor(lo), glm::ceil(hi) };
@@ -174,6 +239,7 @@ namespace NoxUI
             m_Primitives.swap(other.m_Primitives);
             m_ClipRects.swap(other.m_ClipRects);
             m_ClipStack.swap(other.m_ClipStack);
+            m_BlendStack.swap(other.m_BlendStack);
             std::swap(m_ViewportSize, other.m_ViewportSize);
             Touch();
             other.Touch();
@@ -189,6 +255,7 @@ namespace NoxUI
         std::vector<UIPrimitive> m_Primitives;
         std::vector<UIClipRect> m_ClipRects;
         std::vector<uint32_t> m_ClipStack;
+        std::vector<UIBlendMode> m_BlendStack;
         glm::vec2 m_ViewportSize{ 1.0f, 1.0f };
         uint64_t m_Revision = 0;
         bool m_FingerprintOnly = false;

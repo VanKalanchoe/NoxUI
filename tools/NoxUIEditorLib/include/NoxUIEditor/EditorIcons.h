@@ -62,7 +62,10 @@ namespace NoxUI::Editor
         WidgetProgress,
         WidgetBadge,
         Fullscreen,
-        ExitFullscreen
+        ExitFullscreen,
+        Interactivity,
+        Lock,
+        Video
     };
 
     inline EditorIcon IconForTag(std::string_view tag)
@@ -83,6 +86,7 @@ namespace NoxUI::Editor
         if (tag == "CheckBox")     return EditorIcon::WidgetCheck;
         if (tag == "ProgressBar")  return EditorIcon::WidgetProgress;
         if (tag == "Badge")        return EditorIcon::WidgetBadge;
+        if (tag == "Video")        return EditorIcon::Video;
         return EditorIcon::LayoutCanvas;
     }
 
@@ -374,6 +378,24 @@ namespace NoxUI::Editor
             IconLine(dl, { c.x - r * 0.28f, c.y + r * 0.28f }, { c.x - r * 0.28f, c.y + r * 0.74f }, col, lw * 1.05f);
             IconLine(dl, { c.x + r * 0.28f, c.y + r * 0.74f }, { c.x + r * 0.28f, c.y + r * 0.28f }, col, lw * 1.05f);
             IconLine(dl, { c.x + r * 0.28f, c.y + r * 0.28f }, { c.x + r * 0.74f, c.y + r * 0.28f }, col, lw * 1.05f);
+            break;
+        case EditorIcon::Interactivity:
+            // Crisp lightning bolt (Noesis Studio Interactivity icon)
+            IconLine(dl, { c.x + r * 0.14f, c.y - r * 0.78f }, { c.x - r * 0.42f, c.y + r * 0.04f }, col, lw * 1.2f);
+            IconLine(dl, { c.x - r * 0.42f, c.y + r * 0.04f }, { c.x + r * 0.08f, c.y + r * 0.04f }, col, lw * 1.2f);
+            IconLine(dl, { c.x + r * 0.08f, c.y + r * 0.04f }, { c.x - r * 0.16f, c.y + r * 0.78f }, col, lw * 1.2f);
+            IconLine(dl, { c.x - r * 0.16f, c.y + r * 0.78f }, { c.x + r * 0.44f, c.y - r * 0.08f }, col, lw * 1.2f);
+            IconLine(dl, { c.x + r * 0.44f, c.y - r * 0.08f }, { c.x - r * 0.04f, c.y - r * 0.08f }, col, lw * 1.2f);
+            break;
+        case EditorIcon::Lock:
+            dl.AddRoundedRect({ c.x - r * 0.54f, c.y - r * 0.06f }, { c.x + r * 0.54f, c.y + r * 0.72f }, soft, glm::vec4(2.0f), lw, col);
+            dl.AddRoundedRect({ c.x - r * 0.34f, c.y - r * 0.68f }, { c.x + r * 0.34f, c.y - r * 0.02f }, clear, glm::vec4(r * 0.32f), lw, col);
+            break;
+        case EditorIcon::Video:
+            dl.AddRoundedRect({ c.x - r * 0.76f, c.y - r * 0.54f }, { c.x + r * 0.76f, c.y + r * 0.54f }, clear, glm::vec4(2.5f), lw, col);
+            IconLine(dl, { c.x - r * 0.22f, c.y - r * 0.30f }, { c.x + r * 0.32f, c.y }, col, lw * 1.15f);
+            IconLine(dl, { c.x + r * 0.32f, c.y }, { c.x - r * 0.22f, c.y + r * 0.30f }, col, lw * 1.15f);
+            IconLine(dl, { c.x - r * 0.22f, c.y + r * 0.30f }, { c.x - r * 0.22f, c.y - r * 0.30f }, col, lw * 1.15f);
             break;
         }
     }

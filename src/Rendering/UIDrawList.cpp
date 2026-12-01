@@ -29,6 +29,8 @@ namespace NoxUI
         rootClip.cornerRadii = glm::vec4(0.0f);
         m_ClipRects.push_back(rootClip);
         m_ClipStack.push_back(0u);
+        m_BlendStack.clear();
+        m_BlendStack.push_back(UIBlendMode::Normal);
     }
 
     void UIDrawList::PushClipRect(const glm::vec2& min, const glm::vec2& max, const glm::vec4& cornerRadii)
@@ -90,19 +92,21 @@ namespace NoxUI
         prim.borderThickness = std::max(0.0f, borderThickness);
         prim.type = UI_PRIM_ROUNDED_RECT;
         prim.clipIndex = CurrentClipIndex();
-        prim.flags = 0u;
+        prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
         m_Primitives.push_back(prim);
     }
 
     void UIDrawList::AddRoundedRectGradient(const glm::vec2& min, const glm::vec2& max,
                                             const glm::vec4& topColor, const glm::vec4& bottomColor,
                                             const glm::vec4& cornerRadii, float borderThickness, const glm::vec4& borderColor,
-                                            const glm::vec4& shadowColor, const glm::vec2& shadowOffset, float shadowBlur)
+                                            const glm::vec4& shadowColor, const glm::vec2& shadowOffset, float shadowBlur,
+                                            float gradientAngleDeg, bool radial)
     {
         Touch();
         if (max.x <= min.x || max.y <= min.y)
             return;
 
+        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
         UIPrimitive prim{};
         prim.bounds = glm::vec4(min.x, min.y, max.x, max.y);
         prim.color0 = topColor;
@@ -110,18 +114,21 @@ namespace NoxUI
         prim.borderColor = borderColor;
         prim.shadowColor = shadowColor;
         prim.cornerRadii = cornerRadii;
+        prim.extraOrP2P3 = glm::vec4(gradientAngleDeg * kDegToRad, 0.0f, 0.0f, 0.0f);
         prim.shadowOffset = shadowOffset;
         prim.shadowBlur = std::max(0.0f, shadowBlur);
         prim.borderThickness = std::max(0.0f, borderThickness);
         prim.type = UI_PRIM_ROUNDED_RECT;
         prim.clipIndex = CurrentClipIndex();
-        prim.flags = 1u;
+        prim.flags = (radial ? UIPrimitiveFlags::RadialGradient : UIPrimitiveFlags::LinearGradient) |
+                     UIPrimitiveFlags::PackBlend(CurrentBlendMode());
         m_Primitives.push_back(prim);
     }
 
     void UIDrawList::AddTexturedQuad(const glm::vec2& min, const glm::vec2& max, UITextureID textureId,
                                      const glm::vec2& uvMin, const glm::vec2& uvMax,
-                                     const glm::vec4& tint, const glm::vec4& cornerRadii)
+                                     const glm::vec4& tint, const glm::vec4& cornerRadii,
+                                     float blurRadius)
     {
         Touch();
         if (max.x <= min.x || max.y <= min.y || textureId == kInvalidTextureID)
@@ -132,9 +139,12 @@ namespace NoxUI
         prim.color0 = tint;
         prim.cornerRadii = cornerRadii;
         prim.uvOrP0P1 = glm::vec4(uvMin.x, uvMin.y, uvMax.x, uvMax.y);
+        prim.extraOrP2P3 = glm::vec4(std::max(0.0f, blurRadius), 0.0f, 0.0f, 0.0f);
         prim.type = UI_PRIM_TEXTURED_QUAD;
         prim.clipIndex = CurrentClipIndex();
         prim.textureIndex = static_cast<uint32_t>(textureId);
+        prim.flags = (blurRadius > 0.01f ? UIPrimitiveFlags::BlurEffect : 0u) |
+                     UIPrimitiveFlags::PackBlend(CurrentBlendMode());
         m_Primitives.push_back(prim);
     }
 
@@ -163,12 +173,14 @@ namespace NoxUI
         prim.type = UI_PRIM_GLYPH_BITMAP;
         prim.clipIndex = CurrentClipIndex();
         prim.textureIndex = static_cast<uint32_t>(cache.GetTextureID());
+        prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
         m_Primitives.push_back(prim);
         return true;
     }
 
     void UIDrawList::AddText(std::string_view text, const Ref<UIFont>& fontIn, const glm::vec2& topLeftPos,
-                             float fontSizePx, const glm::vec4& color)
+                             float fontSizePx, const glm::vec4& color,
+                             const glm::vec4& glowColor, float glowBlur)
     {
         Touch();
         if (text.empty() || fontSizePx <= 0.0f)
@@ -194,11 +206,12 @@ namespace NoxUI
         double baselineY = static_cast<double>(topLeftPos.y) + metrics.ascenderY * scale;
         const double lineHeight = metrics.lineHeight * scale;
 
+        const bool hasGlow = (glowBlur > 0.01f && glowColor.a > 0.001f);
         // Up to UIGlyphCache::kMaxPixelSize: glyphs rasterized at this size from the glyph cache, on whole pixels (the layout -- advances,
-        // kerning, line height -- stays the distance field's, so measuring and drawing agree). Larger text, and a glyph the cache cannot
-        // give this frame, from the distance field.
+        // kerning, line height -- stays the distance field's, so measuring and drawing agree). Larger text, glowing text, and a glyph
+        // the cache cannot give this frame, from the distance field.
         UIGlyphCache& glyphCache = UIGlyphCache::Get();
-        const bool useGlyphCache = (m_ForceMSDFDepth == 0) && fontSizePx <= UIGlyphCache::kMaxPixelSize &&
+        const bool useGlyphCache = (!hasGlow) && (m_ForceMSDFDepth == 0) && fontSizePx <= UIGlyphCache::kMaxPixelSize &&
                                    glyphCache.GetTextureID() != kInvalidTextureID;
 
         const UIMSDFData& msdf = *font->GetMSDFData();
@@ -258,6 +271,7 @@ namespace NoxUI
                 prim.color0 = color;
                 prim.type = UI_PRIM_GLYPH_BITMAP;
                 prim.clipIndex = CurrentClipIndex();
+                prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
                 m_Primitives.push_back(prim);
                 double advance = glyph->getAdvance();
                 advanceForNext(advance);
@@ -293,6 +307,13 @@ namespace NoxUI
                 prim.type = UI_PRIM_MSDF_GLYPH;
                 prim.clipIndex = CurrentClipIndex();
                 prim.textureIndex = atlasSlot;
+                prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
+                if (hasGlow)
+                {
+                    prim.shadowColor = glowColor;
+                    prim.shadowBlur = glowBlur;
+                    prim.flags |= UIPrimitiveFlags::TextGlow;
+                }
                 m_Primitives.push_back(prim);
             }
 
@@ -320,20 +341,71 @@ namespace NoxUI
         prim.borderThickness = thickness;
         prim.type = UI_PRIM_CUBIC_BEZIER;
         prim.clipIndex = CurrentClipIndex();
+        prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
+        m_Primitives.push_back(prim);
+    }
+
+    void UIDrawList::AddVignette(const glm::vec2& min, const glm::vec2& max, const glm::vec4& color,
+                                 float strength, float size, const glm::vec4& cornerRadii)
+    {
+        Touch();
+        if (max.x <= min.x || max.y <= min.y || strength <= 0.001f || color.a <= 0.001f)
+            return;
+
+        UIPrimitive prim{};
+        prim.bounds = glm::vec4(min.x, min.y, max.x, max.y);
+        prim.color0 = color;
+        prim.cornerRadii = cornerRadii;
+        prim.extraOrP2P3 = glm::vec4(std::max(0.0f, strength), std::clamp(size, 0.01f, 1.5f), 0.0f, 0.0f);
+        prim.type = UI_PRIM_VIGNETTE;
+        prim.clipIndex = CurrentClipIndex();
+        prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
+        m_Primitives.push_back(prim);
+    }
+
+    void UIDrawList::AddNoise(const glm::vec2& min, const glm::vec2& max, const glm::vec4& color,
+                              float amount, bool monochromatic, float seed, const glm::vec4& cornerRadii)
+    {
+        Touch();
+        if (max.x <= min.x || max.y <= min.y || amount <= 0.001f || color.a <= 0.001f)
+            return;
+
+        UIPrimitive prim{};
+        prim.bounds = glm::vec4(min.x, min.y, max.x, max.y);
+        prim.color0 = color;
+        prim.cornerRadii = cornerRadii;
+        prim.extraOrP2P3 = glm::vec4(std::clamp(amount, 0.0f, 2.0f), monochromatic ? 1.0f : 0.0f, seed, 0.0f);
+        prim.type = UI_PRIM_NOISE;
+        prim.clipIndex = CurrentClipIndex();
+        prim.flags = UIPrimitiveFlags::PackBlend(CurrentBlendMode());
         m_Primitives.push_back(prim);
     }
 
     void UIDrawList::TransformRange(size_t firstPrim, size_t firstClip, const glm::vec2& pivotPos, const glm::vec2& translate,
-                                    const glm::vec2& scale, float opacity)
+                                    const glm::vec2& scale, float opacity, float rotationDeg, const glm::vec2& skewDeg)
     {
-        const bool hasXform = (translate.x != 0.0f || translate.y != 0.0f || scale.x != 1.0f || scale.y != 1.0f);
+        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+        const bool hasRotOrSkew = (std::abs(rotationDeg) > 1e-4f || std::abs(skewDeg.x) > 1e-4f || std::abs(skewDeg.y) > 1e-4f);
+        const bool hasXform = (translate.x != 0.0f || translate.y != 0.0f || scale.x != 1.0f || scale.y != 1.0f || hasRotOrSkew);
         const bool hasOpacity = (opacity < 0.9999f);
         if (!hasXform && !hasOpacity)
             return;
 
+        const float rotRad = rotationDeg * kDegToRad;
+        const float cosR = std::cos(rotRad);
+        const float sinR = std::sin(rotRad);
+        const float skX = std::tan(std::clamp(skewDeg.x, -80.0f, 80.0f) * kDegToRad);
+        const float skY = std::tan(std::clamp(skewDeg.y, -80.0f, 80.0f) * kDegToRad);
+
         auto xformPt = [&](glm::vec2 pt) -> glm::vec2
         {
-            return pivotPos + (pt - pivotPos) * scale + translate;
+            glm::vec2 d = (pt - pivotPos) * scale;
+            if (hasRotOrSkew)
+            {
+                const glm::vec2 sk{ d.x + d.y * skX, d.y + d.x * skY };
+                d = { sk.x * cosR - sk.y * sinR, sk.x * sinR + sk.y * cosR };
+            }
+            return pivotPos + d + translate;
         };
         const float avgScale = 0.5f * (std::abs(scale.x) + std::abs(scale.y));
 
@@ -342,9 +414,25 @@ namespace NoxUI
             UIPrimitive& p = m_Primitives[i];
             if (hasXform)
             {
-                const glm::vec2 pMin = xformPt({ p.bounds.x, p.bounds.y });
-                const glm::vec2 pMax = xformPt({ p.bounds.z, p.bounds.w });
-                p.bounds = { std::min(pMin.x, pMax.x), std::min(pMin.y, pMax.y), std::max(pMin.x, pMax.x), std::max(pMin.y, pMax.y) };
+                if (!hasRotOrSkew)
+                {
+                    const glm::vec2 pMin = xformPt({ p.bounds.x, p.bounds.y });
+                    const glm::vec2 pMax = xformPt({ p.bounds.z, p.bounds.w });
+                    p.bounds = { std::min(pMin.x, pMax.x), std::min(pMin.y, pMax.y), std::max(pMin.x, pMax.x), std::max(pMin.y, pMax.y) };
+                }
+                else if (p.type != UI_PRIM_CUBIC_BEZIER)
+                {
+                    const glm::vec2 oldCenter = 0.5f * glm::vec2(p.bounds.x + p.bounds.z, p.bounds.y + p.bounds.w);
+                    const glm::vec2 half = 0.5f * glm::vec2(p.bounds.z - p.bounds.x, p.bounds.w - p.bounds.y) * glm::abs(scale);
+                    const glm::vec2 newCenter = xformPt(oldCenter);
+                    p.bounds = { newCenter.x - half.x, newCenter.y - half.y, newCenter.x + half.x, newCenter.y + half.y };
+                    if (p.type != UI_PRIM_VIGNETTE && p.type != UI_PRIM_NOISE)
+                    {
+                        p.extraOrP2P3.y += rotRad;
+                        p.extraOrP2P3.z += skX;
+                        p.extraOrP2P3.w += skY;
+                    }
+                }
                 p.cornerRadii *= avgScale;
                 p.borderThickness *= avgScale;
                 p.shadowBlur *= avgScale;
@@ -357,6 +445,12 @@ namespace NoxUI
                     const glm::vec2 b3 = xformPt({ p.extraOrP2P3.z, p.extraOrP2P3.w });
                     p.uvOrP0P1 = { b0.x, b0.y, b1.x, b1.y };
                     p.extraOrP2P3 = { b2.x, b2.y, b3.x, b3.y };
+                    if (hasRotOrSkew)
+                    {
+                        const glm::vec2 mn = glm::min(glm::min(b0, b1), glm::min(b2, b3));
+                        const glm::vec2 mx = glm::max(glm::max(b0, b1), glm::max(b2, b3));
+                        p.bounds = { mn.x, mn.y, mx.x, mx.y };
+                    }
                 }
             }
             if (hasOpacity)
@@ -377,12 +471,27 @@ namespace NoxUI
             for (size_t i = firstClip; i < m_ClipRects.size(); ++i)
             {
                 UIClipRect& c = m_ClipRects[i];
-                const glm::vec2 cMin = xformPt({ c.rect.x, c.rect.y });
-                const glm::vec2 cMax = xformPt({ c.rect.z, c.rect.w });
-                const float x0 = std::max(outerRect.x, std::min(cMin.x, cMax.x));
-                const float y0 = std::max(outerRect.y, std::min(cMin.y, cMax.y));
-                const float x1 = std::min(outerRect.z, std::max(cMin.x, cMax.x));
-                const float y1 = std::min(outerRect.w, std::max(cMin.y, cMax.y));
+                glm::vec2 mn, mx;
+                if (!hasRotOrSkew)
+                {
+                    const glm::vec2 cMin = xformPt({ c.rect.x, c.rect.y });
+                    const glm::vec2 cMax = xformPt({ c.rect.z, c.rect.w });
+                    mn = glm::min(cMin, cMax);
+                    mx = glm::max(cMin, cMax);
+                }
+                else
+                {
+                    const glm::vec2 k0 = xformPt({ c.rect.x, c.rect.y });
+                    const glm::vec2 k1 = xformPt({ c.rect.z, c.rect.y });
+                    const glm::vec2 k2 = xformPt({ c.rect.z, c.rect.w });
+                    const glm::vec2 k3 = xformPt({ c.rect.x, c.rect.w });
+                    mn = glm::min(glm::min(k0, k1), glm::min(k2, k3));
+                    mx = glm::max(glm::max(k0, k1), glm::max(k2, k3));
+                }
+                const float x0 = std::max(outerRect.x, mn.x);
+                const float y0 = std::max(outerRect.y, mn.y);
+                const float x1 = std::min(outerRect.z, mx.x);
+                const float y1 = std::min(outerRect.w, mx.y);
                 c.rect = { x0, y0, std::max(x0, x1), std::max(y0, y1) };
                 c.cornerRadii *= avgScale;
             }

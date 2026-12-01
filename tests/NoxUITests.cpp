@@ -1306,6 +1306,306 @@ static void TestDataContextCommandsRepeaterAndDocument()
     CHECK(title && std::abs(title->Opacity - 0.5f) < 0.01f);
 }
 
+static void TestNoesisStudio4ParityFeatures()
+{
+    using namespace NoxUI;
+
+    // 1. Zero-dependency SVG parser & 4x supersampled rasterizer (<path M/C/Z>, <polygon>, <circle>, <rect>, evenodd)
+    {
+        const char* svg = R"(<svg viewBox="0 0 64 64">
+            <rect x="4" y="4" width="56" height="56" fill="#2244AA" />
+            <circle cx="32" cy="32" r="20" fill="#FF3344" />
+            <path d="M16 32 C16 20, 48 20, 48 32 Z" fill="#FFFFFF" fill-rule="evenodd" />
+            <polygon points="32,8 40,20 24,20" fill="#00FF88" />
+        </svg>)";
+        UISvgImage img;
+        CHECK(UISvg::RasterizeString(svg, 64, img));
+        CHECK(img.Width == 64 && img.Height == 64 && img.PixelsRGBA8.size() == 64u * 64u * 4u);
+        size_t opaqueCount = 0;
+        for (size_t i = 3; i < img.PixelsRGBA8.size(); i += 4)
+            if (img.PixelsRGBA8[i] > 200) ++opaqueCount;
+        CHECK(opaqueCount > 2000);
+        // Center pixel (32, 32) should have red/white coverage (alpha == 255)
+        const size_t centerIdx = (32u * 64u + 32u) * 4u;
+        CHECK(img.PixelsRGBA8[centerIdx + 3] == 255);
+        // Corner (0, 0) outside rect (4..60) should be transparent
+        CHECK(img.PixelsRGBA8[3] == 0);
+    }
+
+    // 2. UIDrawList new primitives, BlendMode flags, angled/radial gradients, BlurRadius, Vignette, Noise, Rotation/Skew
+    {
+        UIDrawList dl;
+        dl.Clear({ 800.0f, 600.0f });
+
+        dl.PushBlendMode(UIBlendMode::Screen);
+        dl.AddRoundedRectGradient({ 10.0f, 10.0f }, { 110.0f, 60.0f },
+            { 1.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 1.0f, 1.0f },
+            glm::vec4(4.0f), 0.0f, glm::vec4(0.0f), glm::vec4(0.0f), glm::vec2(0.0f), 0.0f,
+            45.0f, false);
+        dl.AddRoundedRectGradient({ 120.0f, 10.0f }, { 220.0f, 60.0f },
+            { 1.0f, 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f, 1.0f },
+            glm::vec4(0.0f), 0.0f, glm::vec4(0.0f), glm::vec4(0.0f), glm::vec2(0.0f), 0.0f,
+            0.0f, true);
+        dl.AddTexturedQuad({ 10.0f, 80.0f }, { 110.0f, 180.0f }, 7ull, { 0.0f, 0.0f }, { 1.0f, 1.0f },
+            glm::vec4(1.0f), glm::vec4(0.0f), 32.0f);
+        dl.PopBlendMode();
+
+        dl.PushBlendMode(UIBlendMode::Additive);
+        dl.AddVignette({ 0.0f, 0.0f }, { 800.0f, 600.0f }, { 0.0f, 0.0f, 0.0f, 0.9f }, 64.0f, 0.25f);
+        dl.PopBlendMode();
+
+        dl.PushBlendMode(UIBlendMode::Multiply);
+        dl.AddNoise({ 0.0f, 0.0f }, { 800.0f, 600.0f }, { 1.0f, 1.0f, 1.0f, 0.2f }, 0.42f, true, 1.5f);
+        dl.PopBlendMode();
+
+        const auto& prims = dl.GetPrimitives();
+        CHECK(prims.size() == 5);
+        CHECK(((prims[0].flags & UIPrimitiveFlags::BlendMask) >> UIPrimitiveFlags::BlendShift) == static_cast<uint32_t>(UIBlendMode::Screen));
+        CHECK((prims[0].flags & UIPrimitiveFlags::LinearGradient) != 0);
+        CHECK((prims[1].flags & UIPrimitiveFlags::RadialGradient) != 0);
+        CHECK((prims[2].flags & UIPrimitiveFlags::BlurEffect) != 0);
+        CHECK(prims[3].type == UI_PRIM_VIGNETTE);
+        CHECK(((prims[3].flags & UIPrimitiveFlags::BlendMask) >> UIPrimitiveFlags::BlendShift) == static_cast<uint32_t>(UIBlendMode::Additive));
+        CHECK(prims[4].type == UI_PRIM_NOISE);
+        CHECK(((prims[4].flags & UIPrimitiveFlags::BlendMask) >> UIPrimitiveFlags::BlendShift) == static_cast<uint32_t>(UIBlendMode::Multiply));
+
+        // 2D Rotation + Skew transform on a range
+        const size_t firstP = dl.GetPrimitives().size();
+        const size_t firstC = dl.GetClipRects().size();
+        dl.AddRoundedRect({ 100.0f, 100.0f }, { 200.0f, 150.0f }, { 1.0f, 1.0f, 1.0f, 1.0f });
+        dl.TransformRange(firstP, firstC, { 150.0f, 125.0f }, { 0.0f, 0.0f }, { 1.0f, 1.0f }, 1.0f, 45.0f, { 10.0f, 0.0f });
+        const UIPrimitive& rp = dl.GetPrimitives()[firstP];
+        CHECK(std::abs(rp.extraOrP2P3.y - (45.0f * 3.14159265f / 180.0f)) < 0.01f); // rotation rad packed
+        CHECK(std::abs(rp.extraOrP2P3.z) > 0.1f); // skewX tan packed
+    }
+
+    // 3. VisualStateGroup + GoToVisualState + UITrigger (Click, MouseEnter, DataEquals) + XML round-trip
+    {
+        const char* xml = R"(<Canvas Name="Root">
+  <VisualStateGroup Name="ScreenStates" ActiveState="Home">
+    <VisualState Name="Home">
+      <Setter Target="HomePanel" Property="Visibility" Value="Visible" />
+      <Setter Target="DetailPanel" Property="Visibility" Value="Collapsed" />
+    </VisualState>
+    <VisualState Name="Detail" Storyboard="FadeIn">
+      <Setter Target="HomePanel" Property="Visibility" Value="Collapsed" />
+      <Setter Target="DetailPanel" Property="Visibility" Value="Visible" />
+    </VisualState>
+  </VisualStateGroup>
+  <Box Name="HomePanel">
+    <Trigger Event="Click">
+      <Action Kind="GoToState" Target="Root" State="Detail" />
+    </Trigger>
+    <Trigger Event="DataEquals" Binding="Mode" Value="Alert">
+      <Action Kind="SetProperty" Target="StatusLbl" Property="Text" Value="ALERT!" />
+    </Trigger>
+  </Box>
+  <Box Name="DetailPanel" Visibility="Collapsed" />
+  <Label Name="StatusLbl" Text="OK" />
+</Canvas>)";
+        std::string err;
+        Ref<UIElement> root = UIMarkup::LoadXmlString(xml, &err);
+        CHECK(root != nullptr && err.empty());
+        if (root)
+        {
+            CHECK(root->VisualStateGroups.size() == 1 && root->VisualStateGroups[0].States.size() == 2);
+            auto* home = UIMarkup::FindByName(*root, "HomePanel");
+            auto* detail = UIMarkup::FindByName(*root, "DetailPanel");
+            auto* status = UIMarkup::FindByName<UILabel>(*root, "StatusLbl");
+            CHECK(home != nullptr && detail != nullptr && status != nullptr);
+            CHECK(home->Triggers.size() == 2);
+
+            std::string playedSb;
+            SetGlobalStoryboardActionHandler([&](std::string_view sbName, bool play) {
+                if (play) playedSb = std::string(sbName);
+            });
+
+            // Fire Click trigger -> transitions Root ScreenStates to Detail + fires Storyboard="FadeIn"
+            home->FireTriggers(UITriggerEvent::Click);
+            CHECK(root->VisualStateGroups[0].ActiveState == "Detail");
+            CHECK(home->Visibility == UIVisibility::Collapsed);
+            CHECK(detail->Visibility == UIVisibility::Visible);
+            CHECK(playedSb == "FadeIn");
+            SetGlobalStoryboardActionHandler(nullptr);
+
+            // Evaluate DataEquals trigger through UIDataContext
+            UIDataContext data;
+            data.Set("Mode", "Alert");
+            data.ApplyToTree(root.get());
+            CHECK(status->Text == "ALERT!");
+
+            // XML save & reload round-trip preserves VisualStateGroups and Triggers
+            const std::string saved = UIMarkup::SaveXmlString(*root);
+            CHECK(saved.find("<VisualStateGroup") != std::string::npos);
+            CHECK(saved.find("<Trigger") != std::string::npos);
+            Ref<UIElement> reloaded = UIMarkup::LoadXmlString(saved, &err);
+            CHECK(reloaded != nullptr && err.empty());
+            CHECK(reloaded && reloaded->VisualStateGroups.size() == 1 && reloaded->VisualStateGroups[0].States.size() == 2);
+            auto* home2 = reloaded ? UIMarkup::FindByName(*reloaded, "HomePanel") : nullptr;
+            CHECK(home2 != nullptr && home2->Triggers.size() == 2);
+        }
+    }
+
+    // 4. Multi-Storyboard, AutoReverse, UIAnimProp::Rotation, EaseOutExpo & EaseInOutBounce
+    {
+        CHECK(Near(EvaluateEasing(UIEasing::EaseOutExpo, 0.0f), 0.0f));
+        CHECK(Near(EvaluateEasing(UIEasing::EaseOutExpo, 1.0f), 1.0f));
+        CHECK(EvaluateEasing(UIEasing::EaseOutExpo, 0.5f) > 0.9f);
+        CHECK(Near(EvaluateEasing(UIEasing::EaseInOutBounce, 0.0f), 0.0f));
+        CHECK(Near(EvaluateEasing(UIEasing::EaseInOutBounce, 1.0f), 1.0f));
+
+        UIDocument doc;
+        auto box = CreateRef<UIElement>();
+        box->Name = "Spinner";
+        doc.Root = box;
+
+        UIStoryboard spin;
+        spin.Name = "SpinLoop";
+        spin.Duration = 1.0f;
+        spin.Loop = true;
+        spin.AutoReverse = true;
+        spin.FindOrAddTrack("Spinner", UIAnimProp::Rotation).SetKeyframe(0.0f, 0.0f);
+        spin.FindOrAddTrack("Spinner", UIAnimProp::Rotation).SetKeyframe(1.0f, 180.0f, UIEasing::Linear);
+        doc.Storyboards.push_back(spin);
+
+        CHECK(doc.FindStoryboard("SpinLoop") != nullptr);
+        doc.PlayStoryboardByName("SpinLoop", true);
+        doc.UpdateStoryboard(0.5f);
+        CHECK(Near(box->RenderTransform.Rotation, 90.0f, 1.0f));
+        doc.UpdateStoryboard(0.75f); // Past 1.0 -> auto-reverses back to ~0.75 -> ~135 deg
+        CHECK(box->RenderTransform.Rotation < 160.0f && box->RenderTransform.Rotation > 100.0f);
+
+        std::string err;
+        UIStoryboard rt;
+        CHECK(LoadStoryboardJson(SaveStoryboardJson(spin), rt, &err));
+        CHECK(rt.AutoReverse && rt.Tracks.size() == 1 && rt.Tracks[0].Property == UIAnimProp::Rotation);
+    }
+
+    // 5. Selectable UIItemsRepeater populates Selected.* and fires SelectionCommand on click
+    {
+        const char* xml = R"(<VStack Name="Root">
+  <Label Name="PickedName" Text="{Binding Selected.Name}" />
+  <ItemsRepeater Name="Roster" ItemsSource="Heroes" Selectable="true" SelectedPrefix="Selected" SelectionCommand="HeroPicked"
+    ItemTemplate="&lt;Box Name=&quot;{Binding Id}&quot; Interactive=&quot;true&quot; Width=&quot;120&quot; Height=&quot;40&quot;&gt;&lt;Label Text=&quot;{Binding Name}&quot; /&gt;&lt;/Box&gt;" />
+</VStack>)";
+        std::string err;
+        Ref<UIElement> root = UIMarkup::LoadXmlString(xml, &err);
+        CHECK(root != nullptr && err.empty());
+        UIDataContext data;
+        CHECK(data.LoadFromString(R"({ "Selected.Name": "None", "Heroes": [ { "Id": "H0", "Name": "Knight" }, { "Id": "H1", "Name": "Mage" } ] })", &err));
+        std::string cmdParam;
+        data.BindCommand("HeroPicked", [&](const std::string& p) { cmdParam = p; });
+        data.ApplyToTree(root.get());
+
+        auto* rep = UIMarkup::FindByName<UIItemsRepeater>(*root, "Roster");
+        auto* pickedLbl = UIMarkup::FindByName<UILabel>(*root, "PickedName");
+        CHECK(rep != nullptr && rep->Selectable && rep->GetChildren().size() == 2);
+        CHECK(pickedLbl && pickedLbl->Text == "None");
+
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        ctx.SetRoot(root);
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 400.0f, 400.0f }, 1.0f / 60.0f);
+
+        UIElement* h1 = UIMarkup::FindByName(*root, "H1");
+        CHECK(h1 != nullptr);
+        if (h1)
+        {
+            const UIVec2 c = (h1->GetBounds().Min + h1->GetBounds().Max) * 0.5f;
+            ctx.OnPointerMove(c);
+            ctx.OnPointerDown(c, UIMouseButton::Left);
+            ctx.OnPointerUp(c, UIMouseButton::Left);
+            ctx.UpdateAndRender(dl, { 400.0f, 400.0f }, 1.0f / 60.0f);
+            CHECK(rep->SelectedIndex == 1);
+            CHECK(data.Get("Selected.Name") == "Mage");
+            CHECK(pickedLbl->Text == "Mage");
+            CHECK(cmdParam == "Mage");
+        }
+    }
+
+    // 6. <Video> widget XML round-trip & ambient fallback rendering
+    {
+        std::string err;
+        Ref<UIElement> v = UIMarkup::LoadXmlString(
+            R"(<Video Name="Amb" Src="assets/smoke.mp4" Poster="assets/poster.png" Width="200" Height="120" Loop="true" Playing="true" />)", &err);
+        auto* vid = dynamic_cast<UIVideo*>(v.get());
+        CHECK(vid != nullptr && err.empty());
+        if (vid)
+        {
+            CHECK(vid->GetSource() == "assets/smoke.mp4" && vid->GetPoster() == "assets/poster.png" && vid->Loop && vid->Playing);
+            UIContext ctx;
+            ctx.SetTheme(UITheme::CreateDefault());
+            ctx.SetRoot(v);
+            UIDrawList dl;
+            ctx.UpdateAndRender(dl, { 400.0f, 300.0f }, 1.0f / 60.0f);
+            CHECK(!dl.GetPrimitives().empty()); // Procedural ambient fallback renders mist primitives!
+            const std::string saved = UIMarkup::SaveXmlString(*vid);
+            CHECK(saved.find("<Video") != std::string::npos && saved.find("assets/smoke.mp4") != std::string::npos);
+        }
+    }
+
+#ifdef NOXUI_HAS_EDITOR_TESTS
+    // 7. Studio Interactivity panel (RailInteractivity, BtnAddCommonStates, BtnAddTrigger) & Locked canvas hit-test
+    {
+        UIContext ctx;
+        ctx.SetTheme(Editor::CreateStudioTheme(false));
+        auto ws = CreateRef<Editor::UIEditorWorkspace>();
+        ctx.SetRoot(ws);
+        const UIVec2 vp{ 1600.0f, 900.0f };
+        UIDrawList dl;
+        auto pump = [&]() { ctx.UpdateAndRender(dl, vp, 1.0f / 60.0f); };
+        auto clickElem = [&](UIElement* el) {
+            if (!el) return;
+            const UIVec2 c = (el->GetBounds().Min + el->GetBounds().Max) * 0.5f;
+            ctx.OnPointerMove(c);
+            ctx.OnPointerDown(c, UIMouseButton::Left);
+            ctx.OnPointerUp(c, UIMouseButton::Left);
+            pump();
+        };
+        pump();
+
+        UIElement* railInter = UIDataContext::FindByName(ws.get(), "RailInteractivity");
+        CHECK(railInter != nullptr);
+        clickElem(railInter);
+
+        UIElement* sel = ws->GetSelected();
+        CHECK(sel != nullptr);
+        const size_t beforeGroups = sel ? sel->VisualStateGroups.size() : 0;
+        const size_t beforeTriggers = sel ? sel->Triggers.size() : 0;
+
+        UIElement* btnCommon = UIDataContext::FindByName(ws.get(), "BtnAddCommonStates");
+        CHECK(btnCommon != nullptr);
+        clickElem(btnCommon);
+        CHECK(sel && sel->VisualStateGroups.size() == beforeGroups + 1);
+
+        // Re-fetch after RebuildInteractivityPanel()
+        UIElement* btnTrigger = UIDataContext::FindByName(ws.get(), "BtnAddTrigger");
+        CHECK(btnTrigger != nullptr);
+        clickElem(btnTrigger);
+        CHECK(sel && sel->Triggers.size() == beforeTriggers + 1);
+
+        // Locked element must be skipped by canvas click selection
+        auto root = ws->GetDocumentRoot();
+        CHECK(root != nullptr);
+        if (root && !root->GetChildren().empty())
+        {
+            UIElement* child = root->GetChildren()[0].get();
+            child->Locked = true;
+            ws->SelectElement(root.get());
+            pump();
+            const UIVec2 childCenter = (child->GetBounds().Min + child->GetBounds().Max) * 0.5f;
+            ctx.OnPointerMove(childCenter);
+            ctx.OnPointerDown(childCenter, UIMouseButton::Left);
+            ctx.OnPointerUp(childCenter, UIMouseButton::Left);
+            pump();
+            CHECK(ws->GetSelected() != child);
+            child->Locked = false;
+        }
+    }
+#endif
+}
+
 int main()
 {
     TestRefAndWeakRef();
@@ -1332,6 +1632,7 @@ int main()
     TestFixedSizeUnderStretchAndCoreUpgrades();
     TestPaintCacheWithRenderTransformAndOpacity();
     TestDataContextCommandsRepeaterAndDocument();
+    TestNoesisStudio4ParityFeatures();
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif

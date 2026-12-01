@@ -7,6 +7,7 @@
 
 #include "NoxUI/Core/UILog.h"
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Widgets/UIImage.h"
 
 namespace NoxUI
 {
@@ -256,11 +257,14 @@ namespace NoxUI
     void UIElement::HashState(UIStateHasher& h) const
     {
         h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, Command, CommandParameter, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
-          Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, ClipChildren,
+          Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, BlendMode, BlurRadius, VignetteStrength, VignetteSize, VignetteColor,
+          NoiseAmount, NoiseMonochromatic, NoiseSeed, GradientAngle, UseRadialGradient, FillImage, TextGlowColor, TextGlowBlur, Locked, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
           VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
           GridColumnSpan, Dock, AcceptedDropType);
         h(m_State, m_HasResolvedStyle, m_StyleSettled);
+        for (const auto& g : VisualStateGroups)
+            h(g.Name, g.ActiveState);
         if (!m_StyleSettled) // (a transition still running: the box itself; settled, it is the theme's for class / variant / state)
             h(m_CurrentStyle);
     }
@@ -487,6 +491,13 @@ namespace NoxUI
 
         OnUpdate(dt);
 
+        if (!m_LoadedTriggersFired)
+        {
+            m_LoadedTriggersFired = true;
+            if (!Triggers.empty())
+                FireTriggers(UITriggerEvent::Loaded);
+        }
+
         if (HoverScale != 1.0f)
         {
             const float targetScale = HasState(m_State, UIState::Hovered) ? HoverScale : 1.0f;
@@ -639,10 +650,15 @@ namespace NoxUI
         const size_t firstClip = drawList.GetClipRects().size();
         const UIRenderTransform xf = GetEffectiveTransform();
         const bool hasXform = !xf.IsIdentity();
-        const bool hasScale = (xf.Scale.x != 1.0f || xf.Scale.y != 1.0f);
+        const bool needsMSDF = (xf.Scale.x != 1.0f || xf.Scale.y != 1.0f ||
+                                std::abs(xf.Rotation) > 1e-4f ||
+                                std::abs(xf.Skew.x) > 1e-4f || std::abs(xf.Skew.y) > 1e-4f);
+        const bool pushBlend = (BlendMode != UIBlendMode::Normal);
+        if (pushBlend)
+            drawList.PushBlendMode(BlendMode);
         if (hasXform)
             drawList.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
-        if (hasScale)
+        if (needsMSDF)
             drawList.PushForceMSDF();
 
         OnPaint(drawList, theme);
@@ -661,15 +677,17 @@ namespace NoxUI
 
         PaintAfterChildren(drawList, theme);
 
-        if (hasScale)
+        if (needsMSDF)
             drawList.PopForceMSDF();
         if (hasXform)
             drawList.PopClipRect();
+        if (pushBlend)
+            drawList.PopBlendMode();
 
         if (Opacity < 0.9999f || hasXform)
         {
             const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
-            drawList.TransformRange(firstPrim, firstClip, pivotPos, xf.Translate, xf.Scale, Opacity);
+            drawList.TransformRange(firstPrim, firstClip, pivotPos, xf.Translate, xf.Scale, Opacity, xf.Rotation, xf.Skew);
         }
     }
 
@@ -781,11 +799,16 @@ namespace NoxUI
         };
         const UIRenderTransform xf = GetEffectiveTransform();
         const bool hasXform = !xf.IsIdentity();
-        const bool hasScale = (xf.Scale.x != 1.0f || xf.Scale.y != 1.0f);
-        const bool hasTransformOrOpacity = (Opacity < 0.9999f || hasXform);
+        const bool needsMSDF = (xf.Scale.x != 1.0f || xf.Scale.y != 1.0f ||
+                                std::abs(xf.Rotation) > 1e-4f ||
+                                std::abs(xf.Skew.x) > 1e-4f || std::abs(xf.Skew.y) > 1e-4f);
+        const bool pushBlend = (BlendMode != UIBlendMode::Normal);
+        const bool hasTransformOrOpacity = (Opacity < 0.9999f || hasXform || pushBlend);
+        if (pushBlend)
+            out.PushBlendMode(BlendMode);
         if (hasXform)
             out.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
-        if (hasScale)
+        if (needsMSDF)
             out.PushForceMSDF();
 
         size_t first = out.GetPrimitives().size();
@@ -799,8 +822,8 @@ namespace NoxUI
             const UIRect childClip = GetChildClipRect();
             out.PushClipRect(childClip.Min, childClip.Max, m_CurrentStyle.CornerRadius.ToVec4());
         }
-        // When this element transforms or fades its painted range in place, children cannot safely replay from
-        // pass.Old (whose primitives already have last frame's transform/opacity baked in), nor be replayed independently later.
+        // When this element transforms, fades, or applies a blend mode in place, children cannot safely replay from
+        // pass.Old (whose primitives already have last frame's transform/opacity/blend baked in), nor be replayed independently later.
         const bool savedReplay = pass.Replay;
         if (hasTransformOrOpacity)
             pass.Replay = false;
@@ -817,17 +840,19 @@ namespace NoxUI
         first = out.GetPrimitives().size();
         PaintAfterChildren(out, *pass.Theme);
         ownClipsOnly(first);
-        if (hasScale)
+        if (needsMSDF)
             out.PopForceMSDF();
         if (hasXform)
             out.PopClipRect();
+        if (pushBlend)
+            out.PopBlendMode();
         if (out.GetClipStackDepth() != depth)
             valid = false;
 
-        if (hasTransformOrOpacity)
+        if (Opacity < 0.9999f || hasXform)
         {
             const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
-            out.TransformRange(prim, clip, pivotPos, xf.Translate, xf.Scale, Opacity);
+            out.TransformRange(prim, clip, pivotPos, xf.Translate, xf.Scale, Opacity, xf.Rotation, xf.Skew);
         }
 
         record.Key = m_PaintTreeKey;
@@ -845,6 +870,24 @@ namespace NoxUI
 
     void UIElement::PaintAfterChildren(UIDrawList& drawList, const UITheme& theme)
     {
+        if (VignetteStrength > 0.001f && VignetteColor.a > 0.001f)
+        {
+            drawList.AddVignette(
+                m_Bounds.Min, m_Bounds.Max,
+                VignetteColor, VignetteStrength, VignetteSize,
+                m_CurrentStyle.CornerRadius.ToVec4()
+            );
+        }
+        if (NoiseAmount > 0.001f)
+        {
+            drawList.AddNoise(
+                m_Bounds.Min, m_Bounds.Max,
+                { 1.0f, 1.0f, 1.0f, 1.0f },
+                NoiseAmount, NoiseMonochromatic, NoiseSeed,
+                m_CurrentStyle.CornerRadius.ToVec4()
+            );
+        }
+
         if (m_DeferredBorder)
         {
             m_DeferredBorder = false;
@@ -870,7 +913,7 @@ namespace NoxUI
 
     void UIElement::OnPaint(UIDrawList& drawList, const UITheme&)
     {
-        if (!DrawBackground)
+        if (!DrawBackground && FillImage.empty())
             return;
 
         // Containers with ClipChildren paint their border AFTER clipped children so full-bleed child Images/Boxes
@@ -881,25 +924,48 @@ namespace NoxUI
         const float borderT = deferBorder ? 0.0f : m_CurrentStyle.BorderThickness;
         const UIColor borderC = deferBorder ? UIColor{ 0.0f, 0.0f, 0.0f, 0.0f } : m_CurrentStyle.BorderColor;
 
-        if (m_CurrentStyle.UseGradient)
+        if (DrawBackground)
         {
-            drawList.AddRoundedRectGradient(
-                m_Bounds.Min, m_Bounds.Max,
-                m_CurrentStyle.FillColor, m_CurrentStyle.FillColorBottom,
-                m_CurrentStyle.CornerRadius.ToVec4(),
-                borderT, borderC,
-                m_CurrentStyle.ShadowColor, m_CurrentStyle.ShadowOffset, m_CurrentStyle.ShadowBlur
-            );
+            if (m_CurrentStyle.UseGradient || UseRadialGradient)
+            {
+                drawList.AddRoundedRectGradient(
+                    m_Bounds.Min, m_Bounds.Max,
+                    m_CurrentStyle.FillColor, m_CurrentStyle.FillColorBottom,
+                    m_CurrentStyle.CornerRadius.ToVec4(),
+                    borderT, borderC,
+                    m_CurrentStyle.ShadowColor, m_CurrentStyle.ShadowOffset, m_CurrentStyle.ShadowBlur,
+                    GradientAngle, UseRadialGradient
+                );
+            }
+            else
+            {
+                drawList.AddRoundedRect(
+                    m_Bounds.Min, m_Bounds.Max,
+                    m_CurrentStyle.FillColor,
+                    m_CurrentStyle.CornerRadius.ToVec4(),
+                    borderT, borderC,
+                    m_CurrentStyle.ShadowColor, m_CurrentStyle.ShadowOffset, m_CurrentStyle.ShadowBlur
+                );
+            }
         }
-        else
+
+        if (!FillImage.empty())
         {
-            drawList.AddRoundedRect(
-                m_Bounds.Min, m_Bounds.Max,
-                m_CurrentStyle.FillColor,
-                m_CurrentStyle.CornerRadius.ToVec4(),
-                borderT, borderC,
-                m_CurrentStyle.ShadowColor, m_CurrentStyle.ShadowOffset, m_CurrentStyle.ShadowBlur
-            );
+            if (m_FillImageLoadedPath != FillImage || m_FillImageTexId == kInvalidTextureID)
+            {
+                m_FillImageLoadedPath = FillImage;
+                m_FillImageTexId = kInvalidTextureID;
+                uint32_t tw = 0, th = 0;
+                UIImage::LoadTexturePath(FillImage, m_FillImageTexId, tw, th);
+            }
+            if (m_FillImageTexId != kInvalidTextureID)
+            {
+                drawList.AddTexturedQuad(
+                    m_Bounds.Min, m_Bounds.Max,
+                    m_FillImageTexId, { 0.0f, 0.0f }, { 1.0f, 1.0f },
+                    { 1.0f, 1.0f, 1.0f, 1.0f }, m_CurrentStyle.CornerRadius.ToVec4(), BlurRadius
+                );
+            }
         }
     }
 
@@ -909,12 +975,25 @@ namespace NoxUI
         if (xf.IsIdentity())
             return parentPos;
         const UIVec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
+        UIVec2 d = parentPos - xf.Translate - pivotPos;
+        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+        if (std::abs(xf.Rotation) > 1e-4f)
+        {
+            const float rad = -xf.Rotation * kDegToRad;
+            const float c = std::cos(rad), s = std::sin(rad);
+            d = { d.x * c - d.y * s, d.x * s + d.y * c };
+        }
+        if (std::abs(xf.Skew.x) > 1e-4f || std::abs(xf.Skew.y) > 1e-4f)
+        {
+            const float skX = std::tan(std::clamp(xf.Skew.x, -80.0f, 80.0f) * kDegToRad);
+            const float skY = std::tan(std::clamp(xf.Skew.y, -80.0f, 80.0f) * kDegToRad);
+            const float det = 1.0f - skX * skY;
+            if (std::abs(det) > 1e-4f)
+                d = { (d.x - d.y * skX) / det, (d.y - d.x * skY) / det };
+        }
         const float sx = std::abs(xf.Scale.x) > 1e-4f ? xf.Scale.x : 1.0f;
         const float sy = std::abs(xf.Scale.y) > 1e-4f ? xf.Scale.y : 1.0f;
-        return {
-            pivotPos.x + (parentPos.x - xf.Translate.x - pivotPos.x) / sx,
-            pivotPos.y + (parentPos.y - xf.Translate.y - pivotPos.y) / sy
-        };
+        return { pivotPos.x + d.x / sx, pivotPos.y + d.y / sy };
     }
 
     UIVec2 UIElement::LocalToParent(const UIVec2& localPos) const
@@ -923,7 +1002,21 @@ namespace NoxUI
         if (xf.IsIdentity())
             return localPos;
         const UIVec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
-        return pivotPos + (localPos - pivotPos) * xf.Scale + xf.Translate;
+        UIVec2 d = (localPos - pivotPos) * xf.Scale;
+        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+        if (std::abs(xf.Skew.x) > 1e-4f || std::abs(xf.Skew.y) > 1e-4f)
+        {
+            const float skX = std::tan(std::clamp(xf.Skew.x, -80.0f, 80.0f) * kDegToRad);
+            const float skY = std::tan(std::clamp(xf.Skew.y, -80.0f, 80.0f) * kDegToRad);
+            d = { d.x + d.y * skX, d.y + d.x * skY };
+        }
+        if (std::abs(xf.Rotation) > 1e-4f)
+        {
+            const float rad = xf.Rotation * kDegToRad;
+            const float c = std::cos(rad), s = std::sin(rad);
+            d = { d.x * c - d.y * s, d.x * s + d.y * c };
+        }
+        return pivotPos + d + xf.Translate;
     }
 
     UIVec2 UIElement::ScreenToLocal(const UIVec2& screenPos) const
@@ -959,6 +1052,50 @@ namespace NoxUI
             }
         }
         return d;
+    }
+
+    void UIElement::FireTriggers(UITriggerEvent ev)
+    {
+        if (Triggers.empty())
+            return;
+        for (const UITrigger& tr : Triggers)
+        {
+            if (tr.Event == ev && !tr.Actions.empty())
+                ExecuteTriggerActions(*this, tr.Actions);
+        }
+    }
+
+    bool UIElement::OnPointerEnter(const UIPointerEvent&)
+    {
+        if (!VisualStateGroups.empty())
+            GoToVisualState(*this, "MouseOver");
+        FireTriggers(UITriggerEvent::MouseEnter);
+        return false;
+    }
+
+    bool UIElement::OnPointerLeave(const UIPointerEvent&)
+    {
+        if (!VisualStateGroups.empty())
+            GoToVisualState(*this, "Normal");
+        FireTriggers(UITriggerEvent::MouseLeave);
+        return false;
+    }
+
+    bool UIElement::OnPointerDown(const UIPointerEvent& e)
+    {
+        if (!VisualStateGroups.empty() && e.Button == 1)
+            GoToVisualState(*this, "Pressed");
+        return OnMouseDown ? OnMouseDown(e) : false;
+    }
+
+    bool UIElement::OnPointerUp(const UIPointerEvent& e)
+    {
+        const bool inside = GetBounds().Contains(e.Position);
+        if (!VisualStateGroups.empty() && e.Button == 1)
+            GoToVisualState(*this, inside ? "MouseOver" : "Normal");
+        if (e.Button == 1 && inside && !Triggers.empty())
+            FireTriggers(UITriggerEvent::Click);
+        return OnMouseUp ? OnMouseUp(e) : false;
     }
 
     UIElement* UIElement::HitTest(const UIVec2& pos)

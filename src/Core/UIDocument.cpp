@@ -13,9 +13,11 @@ namespace NoxUI
     namespace
     {
         constexpr UIAnimProp kAllProps[] = { UIAnimProp::Opacity, UIAnimProp::TranslateX, UIAnimProp::TranslateY,
-                                             UIAnimProp::ScaleX, UIAnimProp::ScaleY, UIAnimProp::Width, UIAnimProp::Height };
+                                             UIAnimProp::ScaleX, UIAnimProp::ScaleY, UIAnimProp::Width, UIAnimProp::Height,
+                                             UIAnimProp::Rotation };
         constexpr UIEasing kAllEasings[] = { UIEasing::Linear, UIEasing::EaseInQuad, UIEasing::EaseOutQuad, UIEasing::EaseInOutQuad,
-                                             UIEasing::EaseInCubic, UIEasing::EaseOutCubic, UIEasing::EaseInOutCubic, UIEasing::EaseOutBack };
+                                             UIEasing::EaseInCubic, UIEasing::EaseOutCubic, UIEasing::EaseInOutCubic, UIEasing::EaseOutBack,
+                                             UIEasing::EaseOutExpo, UIEasing::EaseInOutBounce };
 
         std::string FormatNum(float v)
         {
@@ -75,6 +77,7 @@ namespace NoxUI
         case UIAnimProp::ScaleY:     el.RenderTransform.Scale.y = std::max(0.01f, val); break;
         case UIAnimProp::Width:      el.WidthMode = UISizeMode::Fixed; el.FixedSize.x = std::max(4.0f, val); break;
         case UIAnimProp::Height:     el.HeightMode = UISizeMode::Fixed; el.FixedSize.y = std::max(4.0f, val); break;
+        case UIAnimProp::Rotation:   el.RenderTransform.Rotation = val; break;
         }
     }
 
@@ -87,18 +90,7 @@ namespace NoxUI
 
     const char* EasingName(UIEasing e)
     {
-        switch (e)
-        {
-        case UIEasing::Linear:         return "Linear";
-        case UIEasing::EaseInQuad:     return "EaseInQuad";
-        case UIEasing::EaseOutQuad:    return "EaseOutQuad";
-        case UIEasing::EaseInOutQuad:  return "EaseInOutQuad";
-        case UIEasing::EaseInCubic:    return "EaseInCubic";
-        case UIEasing::EaseOutCubic:   return "EaseOutCubic";
-        case UIEasing::EaseInOutCubic: return "EaseInOutCubic";
-        case UIEasing::EaseOutBack:    return "EaseOutBack";
-        }
-        return "EaseOutCubic";
+        return UIEasingName(e);
     }
 
     bool ParseEasing(std::string_view name, UIEasing& out)
@@ -114,6 +106,7 @@ namespace NoxUI
         out += "  \"Name\": \"" + EscapeJson(sb.Name) + "\",\n";
         out += "  \"Duration\": " + FormatNum(sb.Duration) + ",\n";
         out += std::string("  \"Loop\": ") + (sb.Loop ? "true" : "false") + ",\n";
+        out += std::string("  \"AutoReverse\": ") + (sb.AutoReverse ? "true" : "false") + ",\n";
         out += "  \"Tracks\": [";
         for (size_t t = 0; t < sb.Tracks.size(); ++t)
         {
@@ -147,6 +140,7 @@ namespace NoxUI
             if (root["Name"]) sb.Name = root["Name"].as<std::string>();
             if (root["Duration"]) sb.Duration = std::max(0.1f, root["Duration"].as<float>());
             if (root["Loop"]) sb.Loop = root["Loop"].as<bool>();
+            if (root["AutoReverse"]) sb.AutoReverse = root["AutoReverse"].as<bool>();
             if (const YAML::Node tracks = root["Tracks"]; tracks && tracks.IsSequence())
             {
                 for (const YAML::Node& tn : tracks)
@@ -188,12 +182,31 @@ namespace NoxUI
             return false;
         Root = root;
         Storyboard = {};
+        Storyboards.clear();
         Css.clear();
         SampleData.Clear();
 
         std::string text;
         if (ReadTextFile(AnimPath(nuiPath), text))
+        {
             LoadStoryboardJson(text, Storyboard, nullptr);
+            try
+            {
+                const YAML::Node animRoot = YAML::Load(text);
+                if (const YAML::Node extras = animRoot["ExtraStoryboards"]; extras && extras.IsSequence())
+                {
+                    for (const YAML::Node& sn : extras)
+                    {
+                        YAML::Emitter em;
+                        em << sn;
+                        UIStoryboard extraSb;
+                        if (LoadStoryboardJson(em.c_str(), extraSb, nullptr))
+                            Storyboards.push_back(std::move(extraSb));
+                    }
+                }
+            }
+            catch (...) {}
+        }
         ReadTextFile(CssPath(nuiPath), Css);
         std::error_code ec;
         if (std::filesystem::exists(DataPath(nuiPath), ec))
@@ -207,8 +220,30 @@ namespace NoxUI
             return false;
         std::error_code ec;
         bool ok = true;
-        if (!Storyboard.Tracks.empty())
-            ok &= WriteTextFile(AnimPath(nuiPath), SaveStoryboardJson(Storyboard));
+        if (!Storyboard.Tracks.empty() || !Storyboards.empty())
+        {
+            std::string json = SaveStoryboardJson(Storyboard);
+            if (!Storyboards.empty())
+            {
+                const size_t closeBrace = json.rfind('}');
+                if (closeBrace != std::string::npos)
+                {
+                    std::string extra = ",\n  \"ExtraStoryboards\": [\n";
+                    for (size_t i = 0; i < Storyboards.size(); ++i)
+                    {
+                        if (i > 0) extra += ",\n";
+                        extra += SaveStoryboardJson(Storyboards[i]);
+                    }
+                    extra += "  ]\n}\n";
+                    // trim trailing whitespace before final '}'
+                    size_t cut = closeBrace;
+                    while (cut > 0 && (json[cut - 1] == '\n' || json[cut - 1] == '\r' || json[cut - 1] == ' '))
+                        --cut;
+                    json = json.substr(0, cut) + extra;
+                }
+            }
+            ok &= WriteTextFile(AnimPath(nuiPath), json);
+        }
         else
             std::filesystem::remove(AnimPath(nuiPath), ec);
         if (!Css.empty())
@@ -218,10 +253,42 @@ namespace NoxUI
         return ok;
     }
 
+    UIStoryboard* UIDocument::FindStoryboard(std::string_view name)
+    {
+        if (name.empty() || Storyboard.Name == name)
+            return &Storyboard;
+        for (UIStoryboard& sb : Storyboards)
+            if (sb.Name == name)
+                return &sb;
+        return nullptr;
+    }
+
+    void UIDocument::PlayStoryboardByName(std::string_view name, bool restart)
+    {
+        if (UIStoryboard* sb = FindStoryboard(name))
+        {
+            if (restart)
+            {
+                sb->CurrentTime = 0.0f;
+                sb->Reversing = false;
+            }
+            sb->Play();
+        }
+    }
+
+    void UIDocument::StopStoryboardByName(std::string_view name)
+    {
+        if (UIStoryboard* sb = FindStoryboard(name))
+            sb->Stop();
+    }
+
     void UIDocument::PlayStoryboard(bool restart)
     {
         if (restart)
+        {
             Storyboard.CurrentTime = 0.0f;
+            Storyboard.Reversing = false;
+        }
         Storyboard.Play();
         EvaluateStoryboardAt(Storyboard.CurrentTime);
     }
@@ -230,11 +297,14 @@ namespace NoxUI
     {
         if (!Root)
             return;
-        Storyboard.Update(dt, [this](const std::string& target, UIAnimProp prop, float v)
+        auto applyFn = [this](const std::string& target, UIAnimProp prop, float v)
         {
             if (UIElement* el = UIDataContext::FindByName(Root.get(), target))
                 ApplyAnimationValue(*el, prop, v);
-        });
+        };
+        Storyboard.Update(dt, applyFn);
+        for (UIStoryboard& sb : Storyboards)
+            sb.Update(dt, applyFn);
     }
 
     void UIDocument::EvaluateStoryboardAt(float timeSeconds)

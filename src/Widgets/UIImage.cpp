@@ -20,6 +20,25 @@ namespace NoxUI
         s_TextureLoader = std::move(loader);
     }
 
+    bool UIImage::LoadTexturePath(const std::string& path, UITextureID& outId, uint32_t& outW, uint32_t& outH)
+    {
+        if (path.empty() || !s_TextureLoader)
+            return false;
+        return s_TextureLoader(path, outId, outW, outH) && outId != kInvalidTextureID;
+    }
+
+    void UIImage::SetTextureUploader(TextureUploadCallback uploader)
+    {
+        s_TextureUploader = std::move(uploader);
+    }
+
+    UITextureID UIImage::UploadTextureRGBA8(uint32_t width, uint32_t height, const void* rgba8Pixels, bool srgb)
+    {
+        if (!s_TextureUploader || width == 0 || height == 0 || !rgba8Pixels)
+            return kInvalidTextureID;
+        return s_TextureUploader(width, height, rgba8Pixels, srgb);
+    }
+
     void UIImage::SetSource(const std::string& path)
     {
         m_Source = path;
@@ -139,7 +158,7 @@ namespace NoxUI
 
         if (TextureId != kInvalidTextureID)
         {
-            drawList.AddTexturedQuad(b.Min, b.Max, TextureId, uv0, uv1, Tint, radVec);
+            drawList.AddTexturedQuad(b.Min, b.Max, TextureId, uv0, uv1, Tint, radVec, BlurRadius);
         }
         else
         {

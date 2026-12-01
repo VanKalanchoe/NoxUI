@@ -30,6 +30,7 @@ namespace NoxUI
     {
         Ref<UIElement> Root;
         UIStoryboard Storyboard;
+        std::vector<UIStoryboard> Storyboards; // Additional named storyboards (multi-storyboard support)
         std::string Css;
         UIDataContext SampleData;
 
@@ -40,7 +41,11 @@ namespace NoxUI
         bool Load(const std::filesystem::path& nuiPath, std::string* outError = nullptr);
         bool Save(const std::filesystem::path& nuiPath) const;
 
-        // Runtime playback of the authored storyboard on Root (call PlayStoryboard once, UpdateStoryboard each frame).
+        UIStoryboard* FindStoryboard(std::string_view name);
+        void PlayStoryboardByName(std::string_view name, bool restart = true);
+        void StopStoryboardByName(std::string_view name);
+
+        // Runtime playback of the authored storyboards on Root (call PlayStoryboard once, UpdateStoryboard each frame).
         void PlayStoryboard(bool restart = true);
         void UpdateStoryboard(float dt);
         void EvaluateStoryboardAt(float timeSeconds);

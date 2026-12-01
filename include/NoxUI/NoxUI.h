@@ -9,6 +9,7 @@
 #include "NoxUI/Core/UIContext.h"
 #include "NoxUI/Core/UIDocument.h"
 #include "NoxUI/Core/UIElement.h"
+#include "NoxUI/Core/UIInteractivity.h"
 #include "NoxUI/Core/UILog.h"
 #include "NoxUI/Core/UIMarkup.h"
 #include "NoxUI/Core/UIPlatform.h"
@@ -37,6 +38,7 @@
 #include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Rendering/UIGlyphCache.h"
 #include "NoxUI/Rendering/UIIcons.h"
+#include "NoxUI/Rendering/UISvg.h"
 
 #include "NoxUI/Widgets/UIAlertBanner.h"
 #include "NoxUI/Widgets/UIBadge.h"
@@ -94,3 +96,4 @@
 #include "NoxUI/Widgets/UIToggleSwitch.h"
 #include "NoxUI/Widgets/UITreeView.h"
 #include "NoxUI/Widgets/UIVectorEdit.h"
+#include "NoxUI/Widgets/UIVideo.h"

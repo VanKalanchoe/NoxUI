@@ -150,7 +150,26 @@ namespace NoxUI
         using CommandHandler = std::function<void(const std::string& param)>;
         using CommandMap = std::unordered_map<std::string, CommandHandler>;
 
-        UIDataContext() : m_Commands(std::make_shared<CommandMap>()) {}
+        UIDataContext() : m_Commands(std::make_shared<CommandMap>()), m_Alive(std::make_shared<bool>(true)) {}
+        UIDataContext(const UIDataContext& other)
+            : m_Values(other.m_Values), m_Items(other.m_Items), m_Bindings(other.m_Bindings),
+              m_Commands(other.m_Commands ? other.m_Commands : std::make_shared<CommandMap>()),
+              m_CommandRevision(other.m_CommandRevision), m_Alive(std::make_shared<bool>(true)) {}
+        UIDataContext& operator=(const UIDataContext& other)
+        {
+            if (this != &other)
+            {
+                m_Values = other.m_Values;
+                m_Items = other.m_Items;
+                m_Bindings = other.m_Bindings;
+                m_Commands = other.m_Commands ? other.m_Commands : std::make_shared<CommandMap>();
+                m_CommandRevision = other.m_CommandRevision;
+            }
+            return *this;
+        }
+        UIDataContext(UIDataContext&&) noexcept = default;
+        UIDataContext& operator=(UIDataContext&&) noexcept = default;
+        ~UIDataContext() { if (m_Alive) *m_Alive = false; }
 
         void Clear()
         {
@@ -288,5 +307,6 @@ namespace NoxUI
         std::vector<UIPropertyBinding> m_Bindings;
         std::shared_ptr<CommandMap> m_Commands;
         uint64_t m_CommandRevision = 1;
+        std::shared_ptr<bool> m_Alive;
     };
 }

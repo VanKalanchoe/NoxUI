@@ -5,6 +5,8 @@
 #include <cstdlib>
 
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Rendering/UISvg.h"
+#include "NoxUI/Widgets/UIImage.h"
 
 namespace NoxUI
 {
@@ -169,16 +171,39 @@ namespace NoxUI
         };
 
         const UIStyleBox& style = GetResolvedStyle();
-        const UIColor col = UseCustomStroke ? StrokeColor : style.TextColor;
-        const float sw = std::max(1.0f, StrokeWidth * scale);
 
-        for (const CubicSeg& seg : m_Segments)
-            dl.AddBezier(mapPt(seg.P0), mapPt(seg.P1), mapPt(seg.P2), mapPt(seg.P3), sw, col);
+        if (UseFill && !m_Data.empty())
+        {
+            UIStateHasher kh;
+            kh(m_Data, ViewBox, EvenOdd);
+            const uint64_t key = kh.Value() | 1ull;
+            if (m_FillCacheKey != key || m_FillTexture == kInvalidTextureID)
+            {
+                m_FillCacheKey = key;
+                const uint32_t maxDim = 256u;
+                const float aspect = vbW / vbH;
+                const uint32_t rw = aspect >= 1.0f ? maxDim : std::max(16u, static_cast<uint32_t>(std::lround(maxDim * aspect)));
+                const uint32_t rh = aspect >= 1.0f ? std::max(16u, static_cast<uint32_t>(std::lround(maxDim / aspect))) : maxDim;
+                UISvgImage img;
+                if (UISvg::RasterizePathData(m_Data, ViewBox, { 1.0f, 1.0f, 1.0f, 1.0f }, { 0, 0, 0, 0 }, 0.0f, rw, rh, img, EvenOdd))
+                    m_FillTexture = UIImage::UploadTextureRGBA8(img.Width, img.Height, img.PixelsRGBA8.data(), true);
+            }
+            if (m_FillTexture != kInvalidTextureID)
+                dl.AddTexturedQuad(origin, origin + drawSz, m_FillTexture, { 0.0f, 0.0f }, { 1.0f, 1.0f }, FillColor, { 0, 0, 0, 0 }, BlurRadius);
+        }
+
+        if (StrokeWidth > 0.0f && (!UseFill || UseCustomStroke))
+        {
+            const UIColor col = UseCustomStroke ? StrokeColor : style.TextColor;
+            const float sw = std::max(1.0f, StrokeWidth * scale);
+            for (const CubicSeg& seg : m_Segments)
+                dl.AddBezier(mapPt(seg.P0), mapPt(seg.P1), mapPt(seg.P2), mapPt(seg.P3), sw, col);
+        }
     }
 
     void UIPath::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(m_Data, ViewBox, UseCustomStroke, StrokeColor, StrokeWidth, Size);
+        h(m_Data, ViewBox, UseCustomStroke, StrokeColor, StrokeWidth, UseFill, FillColor, EvenOdd, Size);
     }
 }

@@ -20,8 +20,48 @@ namespace NoxUI
         EaseInCubic,
         EaseOutCubic,
         EaseInOutCubic,
-        EaseOutBack
+        EaseOutBack,
+        EaseOutExpo,
+        EaseInOutBounce
     };
+
+    inline const char* UIEasingName(UIEasing e)
+    {
+        switch (e)
+        {
+        case UIEasing::Linear:          return "Linear";
+        case UIEasing::EaseInQuad:      return "EaseInQuad";
+        case UIEasing::EaseOutQuad:     return "EaseOutQuad";
+        case UIEasing::EaseInOutQuad:   return "EaseInOutQuad";
+        case UIEasing::EaseInCubic:     return "EaseInCubic";
+        case UIEasing::EaseOutCubic:    return "EaseOutCubic";
+        case UIEasing::EaseInOutCubic:  return "EaseInOutCubic";
+        case UIEasing::EaseOutBack:     return "EaseOutBack";
+        case UIEasing::EaseOutExpo:     return "EaseOutExpo";
+        case UIEasing::EaseInOutBounce: return "EaseInOutBounce";
+        }
+        return "EaseOutCubic";
+    }
+
+    inline float EvaluateBounceOut(float t)
+    {
+        constexpr float n1 = 7.5625f;
+        constexpr float d1 = 2.75f;
+        if (t < 1.0f / d1)
+            return n1 * t * t;
+        if (t < 2.0f / d1)
+        {
+            t -= 1.5f / d1;
+            return n1 * t * t + 0.75f;
+        }
+        if (t < 2.5f / d1)
+        {
+            t -= 2.25f / d1;
+            return n1 * t * t + 0.9375f;
+        }
+        t -= 2.625f / d1;
+        return n1 * t * t + 0.984375f;
+    }
 
     inline float EvaluateEasing(UIEasing easing, float t)
     {
@@ -52,6 +92,12 @@ namespace NoxUI
             const float u = t - 1.0f;
             return 1.0f + c3 * u * u * u + c1 * u * u;
         }
+        case UIEasing::EaseOutExpo:
+            return t >= 1.0f ? 1.0f : 1.0f - std::pow(2.0f, -10.0f * t);
+        case UIEasing::EaseInOutBounce:
+            return t < 0.5f
+                ? (1.0f - EvaluateBounceOut(1.0f - 2.0f * t)) * 0.5f
+                : (1.0f + EvaluateBounceOut(2.0f * t - 1.0f)) * 0.5f;
         }
         return t;
     }
@@ -61,11 +107,15 @@ namespace NoxUI
     {
         UIVec2 Translate{ 0.0f, 0.0f };
         UIVec2 Scale{ 1.0f, 1.0f };
-        UIVec2 Pivot{ 0.5f, 0.5f }; // Normalized 0..1 within the element's bounds
+        float Rotation = 0.0f;          // Clockwise rotation in degrees around Pivot
+        UIVec2 Skew{ 0.0f, 0.0f };      // 2D skew angles in degrees (X, Y)
+        UIVec2 Pivot{ 0.5f, 0.5f };     // Normalized 0..1 within the element's bounds
 
         bool IsIdentity() const
         {
-            return Translate.x == 0.0f && Translate.y == 0.0f && Scale.x == 1.0f && Scale.y == 1.0f;
+            return Translate.x == 0.0f && Translate.y == 0.0f &&
+                   Scale.x == 1.0f && Scale.y == 1.0f &&
+                   Rotation == 0.0f && Skew.x == 0.0f && Skew.y == 0.0f;
         }
     };
 
@@ -148,7 +198,8 @@ namespace NoxUI
         ScaleX,
         ScaleY,
         Width,
-        Height
+        Height,
+        Rotation
     };
 
     inline const char* UIAnimPropName(UIAnimProp p)
@@ -162,6 +213,7 @@ namespace NoxUI
         case UIAnimProp::ScaleY:     return "ScaleY";
         case UIAnimProp::Width:      return "Width";
         case UIAnimProp::Height:     return "Height";
+        case UIAnimProp::Rotation:   return "Rotation";
         }
         return "Opacity";
     }
@@ -223,6 +275,8 @@ namespace NoxUI
         float CurrentTime = 0.0f;
         bool Playing = false;
         bool Loop = true;
+        bool AutoReverse = false;
+        bool Reversing = false;
         std::vector<UIAnimationTrack> Tracks;
 
         UIAnimationTrack& FindOrAddTrack(const std::string& targetName, UIAnimProp prop)
@@ -236,7 +290,45 @@ namespace NoxUI
 
         void Play()  { Playing = true; }
         void Pause() { Playing = false; }
-        void Stop()  { Playing = false; CurrentTime = 0.0f; }
+        void Stop()  { Playing = false; CurrentTime = 0.0f; Reversing = false; }
+
+        bool Advance(float dt)
+        {
+            if (!Playing || Duration <= 0.0f) return false;
+            if (AutoReverse)
+            {
+                CurrentTime += Reversing ? -dt : dt;
+                if (CurrentTime >= Duration)
+                {
+                    CurrentTime = std::max(0.0f, 2.0f * Duration - CurrentTime);
+                    Reversing = true;
+                }
+                else if (CurrentTime <= 0.0f)
+                {
+                    if (Loop)
+                    {
+                        CurrentTime = std::min(Duration, -CurrentTime);
+                        Reversing = false;
+                    }
+                    else
+                    {
+                        CurrentTime = 0.0f;
+                        Reversing = false;
+                        Playing = false;
+                    }
+                }
+            }
+            else
+            {
+                CurrentTime += dt;
+                if (CurrentTime >= Duration)
+                {
+                    if (Loop) CurrentTime = std::fmod(CurrentTime, Duration);
+                    else { CurrentTime = Duration; Playing = false; }
+                }
+            }
+            return true;
+        }
 
         template <typename ApplyFn>
         void Evaluate(float timeSeconds, ApplyFn&& apply) const
@@ -251,18 +343,8 @@ namespace NoxUI
         template <typename ApplyFn>
         void Update(float dt, ApplyFn&& apply)
         {
-            if (!Playing) return;
-            CurrentTime += std::max(0.0f, dt);
-            if (CurrentTime >= Duration)
-            {
-                if (Loop && Duration > 0.0f)
-                    CurrentTime = std::fmod(CurrentTime, Duration);
-                else
-                {
-                    CurrentTime = Duration;
-                    Playing = false;
-                }
-            }
+            if (!Advance(std::max(0.0f, dt)))
+                return;
             Evaluate(CurrentTime, std::forward<ApplyFn>(apply));
         }
     };

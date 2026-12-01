@@ -54,6 +54,9 @@ namespace NoxUI
     {
         if (e.Button == 1 && IsEnabled() && GetBounds().Contains(e.Position))
         {
+            if (!VisualStateGroups.empty())
+                GoToVisualState(*this, "MouseOver");
+            FireTriggers(UITriggerEvent::Click);
             if (OnClick)
                 OnClick();
             return true;

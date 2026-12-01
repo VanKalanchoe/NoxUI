@@ -173,9 +173,12 @@ namespace
         std::memcpy(rgba.data(), mapped, static_cast<size_t>(bytes));
         readback.unmap();
 
-        // Surface format is BGRA on Windows Vulkan/D3D12 — swap B and R for PNG.
-        for (size_t i = 0; i < rgba.size(); i += 4)
-            std::swap(rgba[i], rgba[i + 2]);
+        // Vulkan Windows swapchain surface format is BGRA; D3D12 NRI_FORMAT_SURFACE is RGBA.
+        if (app.api == NRI_GRAPHICS_API_VULKAN)
+        {
+            for (size_t i = 0; i < rgba.size(); i += 4)
+                std::swap(rgba[i], rgba[i + 2]);
+        }
 
         if (stbi_write_png(app.screenshotPath.c_str(), static_cast<int>(w), static_cast<int>(h), 4, rgba.data(), static_cast<int>(w * 4)))
             std::fprintf(stderr, "[NoxUIEditor] Saved screenshot: %s (%ux%u)\n", app.screenshotPath.c_str(), w, h);
@@ -316,6 +319,21 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
                 return outId != NoxUI::kInvalidTextureID;
             }
             const std::filesystem::path resolved = ResolveAsset(path);
+            std::string ext = resolved.extension().string();
+            for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (ext == ".svg")
+            {
+                NoxUI::UISvgImage svg;
+                if (NoxUI::UISvg::RasterizeFile(resolved, 512u, svg) && !svg.PixelsRGBA8.empty())
+                {
+                    const NoxUI::UITextureID id = NoxUI_ImplNoxRHI_CreateTexture(svg.Width, svg.Height, svg.PixelsRGBA8.data(), true);
+                    appPtr->imageCache[path] = { id, svg.Width, svg.Height };
+                    outId = id; outW = svg.Width; outH = svg.Height;
+                    return id != NoxUI::kInvalidTextureID;
+                }
+                appPtr->imageCache[path] = {};
+                return false;
+            }
             int w = 0, h = 0, comp = 0;
             stbi_uc* pixels = stbi_load(resolved.string().c_str(), &w, &h, &comp, 4);
             if (!pixels || w <= 0 || h <= 0)

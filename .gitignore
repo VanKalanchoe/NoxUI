@@ -17,6 +17,9 @@
 /vendors/*
 !/vendors/.gitkeep
 
+# Local temporary visual comparison assets (never committed)
+local_test_assets/
+
 # Runtime shader caches & compiled binaries
 shader_cache*/
 imgui.ini

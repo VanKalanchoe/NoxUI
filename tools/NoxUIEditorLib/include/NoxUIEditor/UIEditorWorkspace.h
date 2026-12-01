@@ -55,11 +55,16 @@ namespace NoxUI::Editor
         bool IsLightTheme() const { return m_LightTheme; }
         bool IsAnimating() const
         {
-            return m_Storyboard.Playing || m_LaunchAnimActive || m_OmbrasMoodAnimating ||
-                   m_VitalsAnimating || m_HeroFadeAnimating || m_PreviewToastTimer > 0.0f;
+            if (m_Storyboard.Playing || m_LaunchAnimActive || m_OmbrasMoodAnimating ||
+                m_VitalsAnimating || m_HeroFadeAnimating || m_PreviewToastTimer > 0.0f)
+                return true;
+            for (const auto& sb : m_ExtraStoryboards)
+                if (sb.Playing) return true;
+            return false;
         }
 
         UIStoryboard& GetStoryboard() { return m_Storyboard; }
+        UIStoryboard& ActiveStoryboard();
         UIDataContext& GetDataContext() { return m_DataContext; }
         void ApplyDataContext();
         void EvaluateStoryboardAt(float timeSeconds);
@@ -92,6 +97,7 @@ namespace NoxUI::Editor
         Ref<UIElement> BuildNavigatorPanel();
         Ref<UIElement> BuildTimelinePanel();
         Ref<UIElement> BuildPropertiesPanel();
+        Ref<UIElement> BuildInteractivityPanel();
         Ref<UIElement> BuildDataPanel();
         Ref<UIElement> BuildResourcesPanel();
 
@@ -111,9 +117,11 @@ namespace NoxUI::Editor
         void UpdateHistoryButtons();
         void RebuildHierarchy();
         void RebuildInspector();
+        void RebuildInteractivityPanel();
         void RebuildPalette();
         void RebuildDataPanel();
         void RebuildResourcesPanel();
+        void RefreshStoryboardSelector();
         void RefreshCodeView();
         void ValidateCodeLive();
         void AddWidgetToSelected(std::string_view tagName, UIElement* explicitTarget = nullptr, const UIVec2* dropLayoutPos = nullptr);
@@ -173,7 +181,12 @@ namespace NoxUI::Editor
         int m_ActiveMcBgCycle = 0;
 
         UIStoryboard m_Storyboard;
+        std::vector<UIStoryboard> m_ExtraStoryboards;
+        int m_ActiveStoryboardIdx = 0; // 0 = m_Storyboard, 1+ = m_ExtraStoryboards[idx - 1]
         UIAnimProp m_SelectedAnimProp = UIAnimProp::Opacity;
+        UIEasing m_SelectedEasing = UIEasing::EaseOutCubic;
+        int m_SelectedKfTrack = -1;
+        int m_SelectedKfIndex = -1;
         UIDataContext m_DataContext;
         std::string m_CustomCss = ".glow {\n  border-color: #3794FF;\n  border-width: 2px;\n}\n";
 
@@ -199,6 +212,7 @@ namespace NoxUI::Editor
         Ref<UIElement> m_NavigatorPanel;
         Ref<UIElement> m_TimelinePanel;
         Ref<UIElement> m_PropertiesPanel;
+        Ref<UIElement> m_InteractivityPanel;
         Ref<UIElement> m_DataPanel;
         Ref<UIElement> m_ResourcesPanel;
 
@@ -235,16 +249,21 @@ namespace NoxUI::Editor
         Ref<UILabel> m_CodeValidationLabel;
 
         // Animation Timeline
+        Ref<UIDropdown> m_StoryboardDrop;
         Ref<StudioIconButton> m_AnimPlayBtn;
         Ref<StudioIconButton> m_AnimLoopBtn;
+        Ref<UIButton> m_AnimAutoRevBtn;
+        Ref<UIDragScalar> m_AnimDurDrag;
         Ref<UILabel> m_AnimTimeLabel;
         Ref<UIElement> m_TimelineCanvas;
 
-        // Properties, Data & Resources
+        // Properties, Interactivity, Data & Resources
         Ref<UIStackBox> m_InspectorList;
+        Ref<UIStackBox> m_InteractivityList;
         std::string m_PropFilter;
         Ref<UIStackBox> m_DataList;
         Ref<UIStackBox> m_ThemeList;
+        Ref<UIStackBox> m_PresetsList;
         Ref<UITextArea> m_CssEditor;
 
         // Status Bar

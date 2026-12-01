@@ -8,7 +8,9 @@ enum UIPrimitiveType : uint
     UI_PRIM_TEXTURED_QUAD = 1u,
     UI_PRIM_MSDF_GLYPH    = 2u,
     UI_PRIM_CUBIC_BEZIER  = 3u,
-    UI_PRIM_GLYPH_BITMAP  = 4u  // a glyph from UIGlyphCache: 8-bit coverage, drawn texel for pixel
+    UI_PRIM_GLYPH_BITMAP  = 4u, // a glyph from UIGlyphCache: 8-bit coverage, drawn texel for pixel
+    UI_PRIM_VIGNETTE      = 5u, // radial edge darkening effect
+    UI_PRIM_NOISE         = 6u  // screen-space procedural film grain
 };
 
 struct UIClipRect
@@ -23,17 +25,17 @@ struct UIPrimitive
     float4 color0;          // primary fill / tint
     float4 color1;          // secondary gradient color / MSDF outline color
     float4 borderColor;     // border RGBA
-    float4 shadowColor;     // drop shadow RGBA
+    float4 shadowColor;     // drop shadow / text glow RGBA
     float4 cornerRadii;     // (topLeft, topRight, bottomRight, bottomLeft)
     float4 uvOrP0P1;        // Textured/MSDF: (uMin, vMin, uMax, vMax); Bezier: (p0.xy, p1.xy)
-    float4 extraOrP2P3;     // Bezier: (p2.xy, p3.xy); RoundedRect: (gradientAngle, strokeWidth, 0, 0)
+    float4 extraOrP2P3;     // Bezier: (p2,p3); Rect: (gradAngleRad, rotRad, skewX, skewY); Quad: (blurRad, rotRad, skewX, skewY); Vignette: (strength, size, 0, 0); Noise: (amount, mono, seed, 0)
     float2 shadowOffset;    // drop shadow offset in pixels
-    float shadowBlur;       // drop shadow blur radius in pixels (0 = disabled)
+    float shadowBlur;       // drop shadow / text glow blur radius in pixels (0 = disabled)
     float borderThickness;
     uint type;              // UIPrimitiveType
     uint clipIndex;         // index into UIClipRect buffer
     uint textureIndex;      // bindless slot relative to imageHeapIndexOffset
-    uint flags;             // bit 0: gradient enabled, bit 1: MSDF outline enabled
+    uint flags;             // bit0: linearGrad, bit1: radialGrad, bits2-3: blendMode(0=Norm,1=Add,2=Screen,3=Mul), bit4: textGlow, bit5: blurEffect
 };
 
 struct UIPushConstants
@@ -45,7 +47,7 @@ struct UIPushConstants
     uint imageHeapIndexOffset;
     uint samplerSlot;
     float2 screenSize;
-    uint primitiveCount;
+    uint firstPrimitive;
     uint linearColorOutput;
 };
 
@@ -96,8 +98,6 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 
 Texture2D loadUITexture(uint slot)
 {
-    // A single UI draw call mixes primitives from different texture slots (glyph cache, MSDF atlases, bitmap images)
-    // within the same warp/subgroup: mark the descriptor index non-uniform on BOTH Vulkan and D3D12.
     return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
 }
 
@@ -107,16 +107,17 @@ struct UIVSOutput
     float2 pixelPos : TEXCOORD0;
     float2 uv : TEXCOORD1;
     nointerpolation uint primIndex : TEXCOORD2;
+    float2 localPos : TEXCOORD3;
 };
 
 [shader("vertex")]
 UIVSOutput vertMain(uint vertexId : SV_VertexID, uniform UIPushConstants pc)
 {
-    const uint primIndex = vertexId / 6u;
+    const uint primIndex = pc.firstPrimitive + (vertexId / 6u);
     const uint cornerIdx = vertexId % 6u;
     const UIPrimitive prim = loadPrimitive(pc, primIndex);
 
-    // Expand quad bounds to cover soft drop shadows or Bezier stroke thickness.
+    // Expand quad bounds to cover soft drop shadows, MSDF text glow, or Bezier stroke thickness.
     float2 padMin = float2(0.0, 0.0);
     float2 padMax = float2(0.0, 0.0);
     if (prim.type == uint(UIPrimitiveType.UI_PRIM_ROUNDED_RECT) && prim.shadowBlur > 0.0)
@@ -124,6 +125,12 @@ UIVSOutput vertMain(uint vertexId : SV_VertexID, uniform UIPushConstants pc)
         const float expand = prim.shadowBlur * 1.5;
         padMin = max(float2(0.0, 0.0), float2(expand, expand) - prim.shadowOffset);
         padMax = max(float2(0.0, 0.0), float2(expand, expand) + prim.shadowOffset);
+    }
+    else if (prim.type == uint(UIPrimitiveType.UI_PRIM_MSDF_GLYPH) && (prim.flags & 16u) != 0u && prim.shadowBlur > 0.0)
+    {
+        const float expand = prim.shadowBlur * 1.5 + 2.0;
+        padMin = float2(expand, expand);
+        padMax = float2(expand, expand);
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_CUBIC_BEZIER))
     {
@@ -134,9 +141,9 @@ UIVSOutput vertMain(uint vertexId : SV_VertexID, uniform UIPushConstants pc)
 
     const float2 pMin = prim.bounds.xy - padMin;
     const float2 pMax = prim.bounds.zw + padMax;
+    const float2 center = 0.5 * (prim.bounds.xy + prim.bounds.zw);
     const float2 invScreen = 1.0 / max(pc.screenSize, float2(1.0, 1.0));
 
-    // 0: top-left, 1: top-right, 2: bottom-right, 3: bottom-left (pixel coords: origin top-left, y down)
     const float2 corners[4] = {
         float2(pMin.x, pMin.y),
         float2(pMax.x, pMin.y),
@@ -152,18 +159,46 @@ UIVSOutput vertMain(uint vertexId : SV_VertexID, uniform UIPushConstants pc)
 
     static const uint kQuadIndices[6] = { 0u, 3u, 2u, 0u, 2u, 1u };
     const uint c = kQuadIndices[cornerIdx];
-    const float2 px = corners[c];
+    const float2 unrotatedPx = corners[c];
+    const float2 localP = unrotatedPx - center;
+    float2 px = unrotatedPx;
 
-    // With ViewportBounds(0, fbHeight, fbWidth, -fbHeight), both Vulkan and D3D12 map
-    // top-left (0, 0) -> NDC (-1, +1) and bottom-right (W, H) -> NDC (+1, -1).
+    // Optional per-primitive 2D skew + rotation around primitive center (stored in extraOrP2P3.yzw)
+    const bool supportsLocalXform = (prim.type != uint(UIPrimitiveType.UI_PRIM_CUBIC_BEZIER)) &&
+                                    (prim.type != uint(UIPrimitiveType.UI_PRIM_VIGNETTE)) &&
+                                    (prim.type != uint(UIPrimitiveType.UI_PRIM_NOISE));
+    if (supportsLocalXform)
+    {
+        const float rot = prim.extraOrP2P3.y;
+        const float skX = prim.extraOrP2P3.z;
+        const float skY = prim.extraOrP2P3.w;
+        if (abs(rot) > 1e-4 || abs(skX) > 1e-4 || abs(skY) > 1e-4)
+        {
+            const float2 sk = float2(localP.x + localP.y * skX, localP.y + localP.x * skY);
+            const float ca = cos(rot);
+            const float sa = sin(rot);
+            px = center + float2(sk.x * ca - sk.y * sa, sk.x * sa + sk.y * ca);
+        }
+    }
+
+    // Extrapolate UV cleanly when MSDF glyph quad is expanded for outer glow
+    float2 uv = uvs[c];
+    if (prim.type == uint(UIPrimitiveType.UI_PRIM_MSDF_GLYPH) && (prim.flags & 16u) != 0u && prim.shadowBlur > 0.0)
+    {
+        const float2 boxSize = max(prim.bounds.zw - prim.bounds.xy, float2(1e-4, 1e-4));
+        const float2 norm = (unrotatedPx - prim.bounds.xy) / boxSize;
+        uv = lerp(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw, norm);
+    }
+
     const float2 ndc = float2(px.x * invScreen.x * 2.0 - 1.0,
                               1.0 - px.y * invScreen.y * 2.0);
 
     UIVSOutput outv;
     outv.pos = float4(ndc, 0.0, 1.0);
     outv.pixelPos = px;
-    outv.uv = uvs[c];
+    outv.uv = uv;
     outv.primIndex = primIndex;
+    outv.localPos = localP;
     return outv;
 }
 
@@ -172,8 +207,6 @@ float median3(float r, float g, float b)
     return max(min(r, g), min(max(r, g), b));
 }
 
-// Signed distance to a box centered at origin with per-corner radii:
-// radii = (topLeft, topRight, bottomRight, bottomLeft) in screen space (y down).
 float sdRoundedBox(float2 p, float2 halfSize, float4 radii)
 {
     float2 r = (p.x > 0.0) ? float2(radii.y, radii.z) : float2(radii.x, radii.w);
@@ -235,6 +268,15 @@ float4 blendOver(float4 fg, float4 bg)
     return float4(outRGB, outA);
 }
 
+float sampleMSDFMaskInBounds(Texture2D atlas, SamplerState samp, float2 uv, float2 uvLo, float2 uvHi)
+{
+    if (uv.x < uvLo.x || uv.x > uvHi.x || uv.y < uvLo.y || uv.y > uvHi.y)
+        return 0.0;
+    const float3 msd = atlas.SampleLevel(samp, uv, 0.0).rgb;
+    const float sd = median3(msd.r, msd.g, msd.b);
+    return smoothstep(0.08, 0.54, sd);
+}
+
 [shader("fragment")]
 float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
 {
@@ -253,9 +295,8 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
 
     if (prim.type == uint(UIPrimitiveType.UI_PRIM_ROUNDED_RECT))
     {
-        const float2 center = 0.5 * (prim.bounds.xy + prim.bounds.zw);
         const float2 halfSize = 0.5 * (prim.bounds.zw - prim.bounds.xy);
-        const float2 localP = input.pixelPos - center;
+        const float2 localP = input.localPos;
         const float d = sdRoundedBox(localP, halfSize, prim.cornerRadii);
         const float aa = max(fwidth(d), 0.75);
 
@@ -267,12 +308,20 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
             outColor = float4(prim.shadowColor.rgb, prim.shadowColor.a * shadowA);
         }
 
-        // Fill (solid or linear gradient)
+        // Fill (solid, angled linear gradient, or radial gradient)
         float4 fillColor = prim.color0;
-        if ((prim.flags & 1u) != 0u)
+        if ((prim.flags & 2u) != 0u)
         {
-            float2 uvBox = (input.pixelPos - prim.bounds.xy) / max(prim.bounds.zw - prim.bounds.xy, float2(1.0));
-            float t = saturate(uvBox.y);
+            const float2 uvBox = (localP + halfSize) / max(halfSize * 2.0, float2(1.0));
+            const float t = saturate(length((uvBox - 0.5) * 2.0));
+            fillColor = lerp(prim.color0, prim.color1, t);
+        }
+        else if ((prim.flags & 1u) != 0u)
+        {
+            const float2 uvBox = (localP + halfSize) / max(halfSize * 2.0, float2(1.0));
+            const float ang = prim.extraOrP2P3.x;
+            const float2 dir = float2(sin(ang), cos(ang));
+            const float t = saturate(dot(uvBox - 0.5, dir) + 0.5);
             fillColor = lerp(prim.color0, prim.color1, t);
         }
 
@@ -294,11 +343,37 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     {
         Texture2D tex = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
-        float4 sampled = tex.Sample(samp, input.uv) * prim.color0;
+        float4 sampled;
+        if ((prim.flags & 32u) != 0u && prim.extraOrP2P3.x > 0.01)
+        {
+            // 17-tap Vogel-disk Gaussian blur (clamped to primitive UV rect so sprites/crops never bleed)
+            const float2 uvLo = min(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
+            const float2 uvHi = max(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
+            const float2 uvSpan = max(uvHi - uvLo, float2(1e-5, 1e-5));
+            const float2 boxSize = max(prim.bounds.zw - prim.bounds.xy, float2(1.0, 1.0));
+            const float2 radiusUV = (prim.extraOrP2P3.x * 0.65) * (uvSpan / boxSize);
 
-        const float2 center = 0.5 * (prim.bounds.xy + prim.bounds.zw);
+            float4 accum = tex.Sample(samp, clamp(input.uv, uvLo, uvHi));
+            float wSum = 1.0;
+            const float goldenAngle = 2.39996323;
+            for (int i = 0; i < 16; ++i)
+            {
+                const float r = sqrt((float(i) + 0.5) / 16.0);
+                const float theta = float(i) * goldenAngle;
+                const float2 offset = float2(cos(theta), sin(theta)) * r * radiusUV;
+                const float w = exp(-r * r * 2.2);
+                accum += tex.SampleLevel(samp, clamp(input.uv + offset, uvLo, uvHi), 0.0) * w;
+                wSum += w;
+            }
+            sampled = (accum / wSum) * prim.color0;
+        }
+        else
+        {
+            sampled = tex.Sample(samp, input.uv) * prim.color0;
+        }
+
         const float2 halfSize = 0.5 * (prim.bounds.zw - prim.bounds.xy);
-        const float d = sdRoundedBox(input.pixelPos - center, halfSize, prim.cornerRadii);
+        const float d = sdRoundedBox(input.localPos, halfSize, prim.cornerRadii);
         const float aa = max(fwidth(d), 0.75);
         const float mask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
         outColor = float4(sampled.rgb, sampled.a * mask);
@@ -307,26 +382,54 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     {
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
-        const float3 msd = atlas.Sample(samp, input.uv).rgb;
-        const float sd = median3(msd.r, msd.g, msd.b);
-        const float pxRange = screenPxRange(atlas, input.uv);
-        const float screenPxDist = pxRange * (sd - 0.5);
-        float opacity = clamp(screenPxDist + 0.5, 0.0, 1.0);
-        // Subtle stem-crispness compensation for linear-space blending on dark/light surfaces
-        if (pc.linearColorOutput != 0u)
+        const float2 uvLo = min(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
+        const float2 uvHi = max(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
+
+        // Optional silky soft outer glow around MSDF glyph (24-tap Gaussian disk, zero neighbor-glyph bleed)
+        if ((prim.flags & 16u) != 0u && prim.shadowBlur > 0.0 && prim.shadowColor.a > 0.0)
         {
-            const float lum = dot(prim.color0.rgb, float3(0.299, 0.587, 0.114));
-            opacity = pow(opacity, lerp(0.85, 1.18, lum));
+            const float2 uvSpan = max(uvHi - uvLo, float2(1e-5, 1e-5));
+            const float2 boxSize = max(prim.bounds.zw - prim.bounds.xy, float2(1.0, 1.0));
+            const float2 radiusUV = (min(prim.shadowBlur, 24.0) * 0.62) * (uvSpan / boxSize);
+            float glowAccum = sampleMSDFMaskInBounds(atlas, samp, input.uv, uvLo, uvHi);
+            float wSum = 1.0;
+            const float goldenAngle = 2.39996323;
+            for (int i = 0; i < 24; ++i)
+            {
+                const float r = sqrt((float(i) + 0.5) / 24.0);
+                const float theta = float(i) * goldenAngle;
+                const float2 off = float2(cos(theta), sin(theta)) * r * radiusUV;
+                const float w = exp(-r * r * 2.6);
+                glowAccum += sampleMSDFMaskInBounds(atlas, samp, input.uv + off, uvLo, uvHi) * w;
+                wSum += w;
+            }
+            const float glowA = saturate((glowAccum / wSum) * 1.25) * prim.shadowColor.a;
+            outColor = float4(prim.shadowColor.rgb, glowA);
         }
-        outColor = float4(prim.color0.rgb, prim.color0.a * opacity);
+
+        const bool inGlyph = (input.uv.x >= uvLo.x && input.uv.x <= uvHi.x &&
+                              input.uv.y >= uvLo.y && input.uv.y <= uvHi.y);
+        if (inGlyph)
+        {
+            const float3 msd = atlas.Sample(samp, input.uv).rgb;
+            const float sd = median3(msd.r, msd.g, msd.b);
+            const float pxRange = screenPxRange(atlas, input.uv);
+            const float screenPxDist = pxRange * (sd - 0.5);
+            float opacity = clamp(screenPxDist + 0.5, 0.0, 1.0);
+            if (pc.linearColorOutput != 0u)
+            {
+                const float lum = dot(prim.color0.rgb, float3(0.299, 0.587, 0.114));
+                opacity = pow(opacity, lerp(0.85, 1.18, lum));
+            }
+            const float4 glyphCol = float4(prim.color0.rgb, prim.color0.a * opacity);
+            outColor = (outColor.a > 0.0) ? blendOver(glyphCol, outColor) : glyphCol;
+        }
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_GLYPH_BITMAP))
     {
-        // The glyph rasterized at this size and pen offset, its quad on whole pixels: each pixel reads its own texel's coverage.
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
         SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
         float coverage = atlas.Sample(samp, input.uv).r;
-        // Compensate sRGB-authored FreeType coverage for linear framebuffer blending so stems stay sharp without halo bloat.
         if (pc.linearColorOutput != 0u)
         {
             const float lum = dot(prim.color0.rgb, float3(0.299, 0.587, 0.114));
@@ -344,6 +447,39 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         const float alpha = 1.0 - smoothstep(halfW - aa * 0.5, halfW + aa * 0.5, d);
         outColor = float4(prim.color0.rgb, prim.color0.a * alpha);
     }
+    else if (prim.type == uint(UIPrimitiveType.UI_PRIM_VIGNETTE))
+    {
+        const float2 halfSize = 0.5 * (prim.bounds.zw - prim.bounds.xy);
+        const float d = sdRoundedBox(input.localPos, halfSize, prim.cornerRadii);
+        const float aa = max(fwidth(d), 0.75);
+        const float mask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
+
+        const float2 uvBox = (input.localPos + halfSize) / max(halfSize * 2.0, float2(1.0));
+        const float dist = length((uvBox - 0.5) * 2.0);
+        const float strength = max(prim.extraOrP2P3.x, 0.0);
+        const float sz = clamp(prim.extraOrP2P3.y, 0.01, 1.5);
+        const float innerR = max(0.0, 1.0 - sz * 1.6);
+        const float edge = saturate((dist - innerR) / max(1.41421356 - innerR, 0.05));
+        const float vig = (strength > 0.001) ? (1.0 - exp(-edge * edge * (0.65 + min(strength, 64.0) * 0.065))) : 0.0;
+        outColor = float4(prim.color0.rgb, prim.color0.a * vig * mask);
+    }
+    else if (prim.type == uint(UIPrimitiveType.UI_PRIM_NOISE))
+    {
+        const float2 halfSize = 0.5 * (prim.bounds.zw - prim.bounds.xy);
+        const float d = sdRoundedBox(input.localPos, halfSize, prim.cornerRadii);
+        const float aa = max(fwidth(d), 0.75);
+        const float mask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
+
+        const float2 px = floor(input.pixelPos);
+        const float seed = prim.extraOrP2P3.z;
+        const float h1 = frac(sin(dot(px + seed * 17.3, float2(12.9898, 78.233))) * 43758.5453);
+        const float h2 = frac(sin(dot(px + seed * 31.7, float2(39.346, 11.135))) * 43758.5453);
+        const float h3 = frac(sin(dot(px + seed * 53.1, float2(73.156, 52.235))) * 43758.5453);
+        const float3 grain = (prim.extraOrP2P3.y > 0.5) ? float3(h1, h1, h1) : float3(h1, h2, h3);
+        const float amount = saturate(prim.extraOrP2P3.x);
+        const float3 rgb = lerp(float3(1.0, 1.0, 1.0), grain, amount) * prim.color0.rgb;
+        outColor = float4(rgb, prim.color0.a * mask);
+    }
 
     outColor.a *= clipAlpha;
     if (outColor.a <= 0.001)
@@ -351,6 +487,20 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
 
     if (pc.linearColorOutput != 0u && prim.type != uint(UIPrimitiveType.UI_PRIM_TEXTURED_QUAD))
         outColor.rgb = srgbToLinear(outColor.rgb);
+
+    const uint blendMode = (prim.flags >> 2u) & 3u;
+    if (blendMode == 2u)
+    {
+        // Screen blend (hardware ONE + ONE_MINUS_SRC_COLOR): premultiply by alpha
+        outColor.rgb *= outColor.a;
+        outColor.a = 1.0;
+    }
+    else if (blendMode == 3u)
+    {
+        // Multiply blend (hardware ZERO + SRC_COLOR): lerp toward white by alpha
+        outColor.rgb = lerp(float3(1.0, 1.0, 1.0), outColor.rgb, outColor.a);
+        outColor.a = 1.0;
+    }
 
     return outColor;
 }

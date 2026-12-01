@@ -21,6 +21,10 @@ namespace NoxUI
         UIOrientation Orientation = UIOrientation::Vertical;
         float Spacing = 6.0f;
         int Columns = 1;
+        bool Selectable = false;
+        int SelectedIndex = -1;
+        std::string SelectedPrefix = "Selected"; // copies clicked row fields into "{SelectedPrefix}.{Field}" in UIDataContext
+        std::string SelectionCommand;            // optional command invoked when an item is selected
 
         uint64_t GetLastAppliedHash() const { return m_LastAppliedHash; }
         void SetLastAppliedHash(uint64_t hash) { m_LastAppliedHash = hash; }

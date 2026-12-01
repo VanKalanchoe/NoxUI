@@ -29,6 +29,11 @@ namespace NoxUI
 
         using TextureLoadCallback = std::function<bool(const std::string& path, UITextureID& outId, uint32_t& outW, uint32_t& outH)>;
         static void SetTextureLoader(TextureLoadCallback loader);
+        static bool LoadTexturePath(const std::string& path, UITextureID& outId, uint32_t& outW, uint32_t& outH);
+
+        using TextureUploadCallback = std::function<UITextureID(uint32_t width, uint32_t height, const void* rgba8Pixels, bool srgb)>;
+        static void SetTextureUploader(TextureUploadCallback uploader);
+        static UITextureID UploadTextureRGBA8(uint32_t width, uint32_t height, const void* rgba8Pixels, bool srgb = true);
 
         UITextureID TextureId = kInvalidTextureID;
         UIVec2 UVMin{ 0.0f, 0.0f };
@@ -48,5 +53,6 @@ namespace NoxUI
         std::string m_Source;
         UIVec2 m_Desired{ 64.0f, 64.0f };
         inline static TextureLoadCallback s_TextureLoader;
+        inline static TextureUploadCallback s_TextureUploader;
     };
 }

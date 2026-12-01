@@ -324,7 +324,7 @@ namespace NoxUI
 
         if (style.ShadowColor.a > 0.001f)
             drawList.AddText(painted, resolvedFont, pos + style.ShadowOffset, fontSize, style.ShadowColor);
-        drawList.AddText(painted, resolvedFont, pos, fontSize, color);
+        drawList.AddText(painted, resolvedFont, pos, fontSize, color, TextGlowColor, TextGlowBlur);
     }
 
     void UILabel::HashState(UIStateHasher& h) const

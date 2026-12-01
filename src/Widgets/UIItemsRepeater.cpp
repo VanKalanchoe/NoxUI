@@ -18,7 +18,7 @@ namespace NoxUI
     void UIItemsRepeater::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(ItemsSource, ItemTemplateXml, Orientation, Spacing, Columns, m_LastAppliedHash);
+        h(ItemsSource, ItemTemplateXml, Orientation, Spacing, Columns, Selectable, SelectedIndex, SelectedPrefix, SelectionCommand, m_LastAppliedHash);
     }
 
     UIVec2 UIItemsRepeater::ComputeDesiredSize()

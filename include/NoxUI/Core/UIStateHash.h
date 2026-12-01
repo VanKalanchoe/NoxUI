@@ -112,7 +112,7 @@ namespace NoxUI
                     p.CornerRadius, p.Padding, p.TextColor, p.FontSize, p.TransitionSeconds, p.FillToken, p.BorderToken, p.TextToken);
         }
         void Add(const UIGridLength& gl) { (*this)(gl.Type, gl.Value); }
-        void Add(const UIRenderTransform& rt) { (*this)(rt.Translate, rt.Scale, rt.Pivot); }
+        void Add(const UIRenderTransform& rt) { (*this)(rt.Translate, rt.Scale, rt.Pivot, rt.Rotation, rt.Skew); }
         template <typename A, typename B>
         void Add(const std::pair<A, B>& pair) { Add(pair.first), Add(pair.second); }
         template <typename T>

@@ -85,6 +85,14 @@ namespace NoxUI
         Collapsed    // Takes 0 layout space, not painted or hit-tested
     };
 
+    enum class UIBlendMode : uint8_t
+    {
+        Normal = 0,   // Standard alpha blend (SrcAlpha, OneMinusSrcAlpha)
+        Additive = 1, // Additive glow/smoke (SrcAlpha, One)
+        Screen = 2,   // Lighten/foreground overlay (1 - (1-a)*(1-b))
+        Multiply = 3  // Darken/film grain (dst * lerp(1, src, a))
+    };
+
     enum class UIDock : uint8_t
     {
         Left = 0,

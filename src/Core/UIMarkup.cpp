@@ -123,6 +123,154 @@ namespace NoxUI::UIMarkup
                 return true;
             }
 
+            bool ParseAttrs(std::unordered_map<std::string, std::string>& outAttrs, bool& outSelfClosing)
+            {
+                outSelfClosing = false;
+                for (;;)
+                {
+                    SkipWS();
+                    if (Eof()) { Error = "Unexpected EOF in tag attributes"; return false; }
+                    if (Src.substr(Pos, 2) == "/>") { Pos += 2; outSelfClosing = true; return true; }
+                    if (Peek() == '>') { ++Pos; return true; }
+                    const std::string_view k = ReadName();
+                    if (k.empty()) { Error = "Invalid attribute name"; return false; }
+                    SkipWS();
+                    if (Eof() || Peek() != '=') { Error = "Expected '='"; return false; }
+                    ++Pos;
+                    std::string v;
+                    if (!ReadQuotedValue(v)) return false;
+                    outAttrs[std::string(k)] = std::move(v);
+                }
+            }
+
+            bool ParseVisualStateGroup(UIElement& owner)
+            {
+                std::unordered_map<std::string, std::string> attrs;
+                bool selfClose = false;
+                if (!ParseAttrs(attrs, selfClose)) return false;
+                UIVisualStateGroup grp;
+                if (auto it = attrs.find("Name"); it != attrs.end()) grp.Name = it->second;
+                if (auto it = attrs.find("ActiveState"); it != attrs.end()) grp.ActiveState = it->second;
+                if (!selfClose)
+                {
+                    for (;;)
+                    {
+                        SkipMisc();
+                        if (Eof()) { Error = "Unclosed <VisualStateGroup>"; return false; }
+                        if (Src.substr(Pos, 2) == "</")
+                        {
+                            Pos += 2; ReadName(); SkipWS();
+                            if (!Eof() && Peek() == '>') ++Pos;
+                            break;
+                        }
+                        if (Peek() != '<') { ++Pos; continue; }
+                        ++Pos;
+                        const std::string_view childTag = ReadName();
+                        std::unordered_map<std::string, std::string> stAttrs;
+                        bool stSelfClose = false;
+                        if (!ParseAttrs(stAttrs, stSelfClose)) return false;
+                        if (childTag == "VisualState")
+                        {
+                            UIVisualState st;
+                            if (auto it = stAttrs.find("Name"); it != stAttrs.end()) st.Name = it->second;
+                            if (auto it = stAttrs.find("Storyboard"); it != stAttrs.end()) st.StoryboardName = it->second;
+                            if (!stSelfClose)
+                            {
+                                for (;;)
+                                {
+                                    SkipMisc();
+                                    if (Eof()) { Error = "Unclosed <VisualState>"; return false; }
+                                    if (Src.substr(Pos, 2) == "</")
+                                    {
+                                        Pos += 2; ReadName(); SkipWS();
+                                        if (!Eof() && Peek() == '>') ++Pos;
+                                        break;
+                                    }
+                                    if (Peek() != '<') { ++Pos; continue; }
+                                    ++Pos;
+                                    const std::string_view setTag = ReadName();
+                                    std::unordered_map<std::string, std::string> setAttrs;
+                                    bool setSelfClose = false;
+                                    if (!ParseAttrs(setAttrs, setSelfClose)) return false;
+                                    if (setTag == "Setter")
+                                    {
+                                        UIStateSetter s;
+                                        if (auto it = setAttrs.find("Target"); it != setAttrs.end()) s.TargetName = it->second;
+                                        if (auto it = setAttrs.find("Property"); it != setAttrs.end()) s.Property = it->second;
+                                        if (auto it = setAttrs.find("Value"); it != setAttrs.end()) s.Value = it->second;
+                                        st.Setters.push_back(std::move(s));
+                                    }
+                                    if (!setSelfClose)
+                                    {
+                                        const size_t closePos = Src.find("</", Pos);
+                                        if (closePos != std::string_view::npos)
+                                        {
+                                            Pos = closePos + 2; ReadName(); SkipWS();
+                                            if (!Eof() && Peek() == '>') ++Pos;
+                                        }
+                                    }
+                                }
+                            }
+                            grp.States.push_back(std::move(st));
+                        }
+                    }
+                }
+                owner.VisualStateGroups.push_back(std::move(grp));
+                return true;
+            }
+
+            bool ParseTrigger(UIElement& owner)
+            {
+                std::unordered_map<std::string, std::string> attrs;
+                bool selfClose = false;
+                if (!ParseAttrs(attrs, selfClose)) return false;
+                UITrigger tr;
+                if (auto it = attrs.find("Event"); it != attrs.end()) ParseTriggerEvent(it->second, tr.Event);
+                if (auto it = attrs.find("Binding"); it != attrs.end()) tr.BindingKey = it->second;
+                if (auto it = attrs.find("Value"); it != attrs.end()) tr.CompareValue = it->second;
+                if (!selfClose)
+                {
+                    for (;;)
+                    {
+                        SkipMisc();
+                        if (Eof()) { Error = "Unclosed <Trigger>"; return false; }
+                        if (Src.substr(Pos, 2) == "</")
+                        {
+                            Pos += 2; ReadName(); SkipWS();
+                            if (!Eof() && Peek() == '>') ++Pos;
+                            break;
+                        }
+                        if (Peek() != '<') { ++Pos; continue; }
+                        ++Pos;
+                        const std::string_view actTag = ReadName();
+                        std::unordered_map<std::string, std::string> actAttrs;
+                        bool actSelfClose = false;
+                        if (!ParseAttrs(actAttrs, actSelfClose)) return false;
+                        if (actTag == "Action")
+                        {
+                            UITriggerAction act;
+                            if (auto it = actAttrs.find("Kind"); it != actAttrs.end()) ParseActionKind(it->second, act.Kind);
+                            if (auto it = actAttrs.find("Target"); it != actAttrs.end()) act.TargetName = it->second;
+                            if (auto it = actAttrs.find("Property"); it != actAttrs.end()) act.Property = it->second;
+                            if (auto it = actAttrs.find("State"); it != actAttrs.end() && act.Property.empty()) act.Property = it->second;
+                            if (auto it = actAttrs.find("Value"); it != actAttrs.end()) act.Value = it->second;
+                            tr.Actions.push_back(std::move(act));
+                        }
+                        if (!actSelfClose)
+                        {
+                            const size_t closePos = Src.find("</", Pos);
+                            if (closePos != std::string_view::npos)
+                            {
+                                Pos = closePos + 2; ReadName(); SkipWS();
+                                if (!Eof() && Peek() == '>') ++Pos;
+                            }
+                        }
+                    }
+                }
+                owner.Triggers.push_back(std::move(tr));
+                return true;
+            }
+
             Ref<UIElement> ParseElement()
             {
                 SkipMisc();
@@ -219,6 +367,22 @@ namespace NoxUI::UIMarkup
                     }
                     if (Peek() == '<')
                     {
+                        const size_t savedPos = Pos;
+                        ++Pos;
+                        const std::string_view nextTag = ReadName();
+                        if (nextTag == "VisualStateGroup")
+                        {
+                            if (!ParseVisualStateGroup(*elem))
+                                return nullptr;
+                            continue;
+                        }
+                        if (nextTag == "Trigger")
+                        {
+                            if (!ParseTrigger(*elem))
+                                return nullptr;
+                            continue;
+                        }
+                        Pos = savedPos;
                         Ref<UIElement> child = ParseElement();
                         if (!child)
                             return nullptr;
@@ -305,15 +469,73 @@ namespace NoxUI::UIMarkup
                 out.push_back('"');
             }
 
+            const bool hasChildren = (!elem.GetChildren().empty() && !dynamic_cast<const UIItemsRepeater*>(&elem));
+            const bool hasInteractivity = !elem.VisualStateGroups.empty() || !elem.Triggers.empty();
             // (an ItemsRepeater's children are generated from its ItemTemplate and data: never saved)
-            if (elem.GetChildren().empty() || dynamic_cast<const UIItemsRepeater*>(&elem))
+            if (!hasChildren && !hasInteractivity)
             {
                 out += " />\n";
                 return;
             }
             out += ">\n";
-            for (const auto& child : elem.GetChildren())
-                WriteXmlElement(*child, indent + 1, out);
+            for (const UIVisualStateGroup& grp : elem.VisualStateGroups)
+            {
+                out.append(static_cast<size_t>(indent + 1) * 2, ' ');
+                out += "<VisualStateGroup Name=\"" + EscapeXml(grp.Name) + "\">\n";
+                for (const UIVisualState& st : grp.States)
+                {
+                    out.append(static_cast<size_t>(indent + 2) * 2, ' ');
+                    out += "<VisualState Name=\"" + EscapeXml(st.Name) + "\"";
+                    if (!st.StoryboardName.empty())
+                        out += " Storyboard=\"" + EscapeXml(st.StoryboardName) + "\"";
+                    if (st.Setters.empty())
+                    {
+                        out += " />\n";
+                        continue;
+                    }
+                    out += ">\n";
+                    for (const UIStateSetter& s : st.Setters)
+                    {
+                        out.append(static_cast<size_t>(indent + 3) * 2, ' ');
+                        out += "<Setter";
+                        if (!s.TargetName.empty()) out += " Target=\"" + EscapeXml(s.TargetName) + "\"";
+                        out += " Property=\"" + EscapeXml(s.Property) + "\" Value=\"" + EscapeXml(s.Value) + "\" />\n";
+                    }
+                    out.append(static_cast<size_t>(indent + 2) * 2, ' ');
+                    out += "</VisualState>\n";
+                }
+                out.append(static_cast<size_t>(indent + 1) * 2, ' ');
+                out += "</VisualStateGroup>\n";
+            }
+            for (const UITrigger& tr : elem.Triggers)
+            {
+                out.append(static_cast<size_t>(indent + 1) * 2, ' ');
+                out += std::string("<Trigger Event=\"") + TriggerEventName(tr.Event) + "\"";
+                if (!tr.BindingKey.empty()) out += " Binding=\"" + EscapeXml(tr.BindingKey) + "\"";
+                if (!tr.CompareValue.empty()) out += " Value=\"" + EscapeXml(tr.CompareValue) + "\"";
+                if (tr.Actions.empty())
+                {
+                    out += " />\n";
+                    continue;
+                }
+                out += ">\n";
+                for (const UITriggerAction& act : tr.Actions)
+                {
+                    out.append(static_cast<size_t>(indent + 2) * 2, ' ');
+                    out += std::string("<Action Kind=\"") + ActionKindName(act.Kind) + "\"";
+                    if (!act.TargetName.empty()) out += " Target=\"" + EscapeXml(act.TargetName) + "\"";
+                    if (!act.Property.empty()) out += " Property=\"" + EscapeXml(act.Property) + "\"";
+                    if (!act.Value.empty()) out += " Value=\"" + EscapeXml(act.Value) + "\"";
+                    out += " />\n";
+                }
+                out.append(static_cast<size_t>(indent + 1) * 2, ' ');
+                out += "</Trigger>\n";
+            }
+            if (hasChildren)
+            {
+                for (const auto& child : elem.GetChildren())
+                    WriteXmlElement(*child, indent + 1, out);
+            }
             out.append(static_cast<size_t>(indent) * 2, ' ');
             out += "</";
             out.append(tag);

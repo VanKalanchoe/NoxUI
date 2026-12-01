@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "NoxUI/Core/UIInteractivity.h"
 #include "NoxUI/Core/UIRef.h"
 #include "NoxUI/Core/UIStateHash.h"
 #include "NoxUI/Core/UITheme.h"
@@ -113,6 +114,8 @@ namespace NoxUI
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
         std::vector<std::pair<std::string, std::string>> PropertyBindings; // XML {Binding Key} pairs: (PropertyName, DataKey)
+        std::vector<UIVisualStateGroup> VisualStateGroups;                 // Noesis Studio Visual States (Normal/MouseOver/Pressed/Selected/custom)
+        std::vector<UITrigger> Triggers;                                   // Declarative Event & Data Triggers
         std::string Command;                   // declarative MVVM command name (e.g. Command="StartGame")
         std::string CommandParameter;          // optional parameter passed to command (supports {Binding ...})
         // Optional interactive state overrides (work cleanly alongside InlineStyle custom colors!)
@@ -127,6 +130,20 @@ namespace NoxUI
         UIVisibility Visibility = UIVisibility::Visible;
         float Opacity = 1.0f;
         UIRenderTransform RenderTransform{};
+        UIBlendMode BlendMode = UIBlendMode::Normal;
+        float BlurRadius = 0.0f;
+        float VignetteStrength = 0.0f;
+        float VignetteSize = 0.25f;
+        UIColor VignetteColor{ 0.0f, 0.0f, 0.0f, 1.0f };
+        float NoiseAmount = 0.0f;
+        bool NoiseMonochromatic = true;
+        float NoiseSeed = 0.0f;
+        float GradientAngle = 0.0f; // degrees (0 = top-to-bottom, 90 = left-to-right)
+        bool UseRadialGradient = false;
+        std::string FillImage;      // ImageBrush texture path (draws over background fill)
+        UIColor TextGlowColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+        float TextGlowBlur = 0.0f;
+        bool Locked = false;        // Studio editor lock (skips canvas click selection)
         bool ClipChildren = false;
         bool DrawBackground = false;
         bool Focusable = false;
@@ -168,14 +185,16 @@ namespace NoxUI
         void SetAnchorPreset(UIAnchorPreset preset, const UIThickness& offsets = {});
 
         // Events (return true if handled to stop bubbling)
-        virtual bool OnPointerEnter(const UIPointerEvent&) { return false; }
-        virtual bool OnPointerLeave(const UIPointerEvent&) { return false; }
-        virtual bool OnPointerDown(const UIPointerEvent& e) { return OnMouseDown ? OnMouseDown(e) : false; }
-        virtual bool OnPointerUp(const UIPointerEvent& e) { return OnMouseUp ? OnMouseUp(e) : false; }
+        virtual bool OnPointerEnter(const UIPointerEvent&);
+        virtual bool OnPointerLeave(const UIPointerEvent&);
+        virtual bool OnPointerDown(const UIPointerEvent& e);
+        virtual bool OnPointerUp(const UIPointerEvent& e);
         virtual bool OnPointerMove(const UIPointerEvent&) { return false; }
         virtual bool OnMouseWheel(const UIPointerEvent&) { return false; }
         virtual bool OnKeyDown(const UIKeyEvent& e) { return OnKey ? OnKey(e) : false; }
         virtual bool OnTextInput(std::string_view) { return false; }
+        // Fires matching declarative Triggers on this element.
+        void FireTriggers(UITriggerEvent ev);
         // The keyboard focus came to the element or left it (a field applies what was typed when it leaves).
         virtual void OnFocusChanged(bool /*focused*/) {}
 
@@ -344,6 +363,9 @@ namespace NoxUI
         // fingerprint then needs only those (theme version, class, variant, state), not the box.
         bool m_StyleSettled = false;
         bool m_DeferredBorder = false;
+        bool m_LoadedTriggersFired = false;
+        std::string m_FillImageLoadedPath;
+        UITextureID m_FillImageTexId = kInvalidTextureID;
 
         // HeightForWidth's answers in the current layout pass (two widths: a row asks its label and value at theirs, a stack at its own)
         // -- with the layout cache, kept while MeasureKey stays (and the desired size they were found with).

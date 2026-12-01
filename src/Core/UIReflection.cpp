@@ -24,6 +24,7 @@
 #include "NoxUI/Widgets/UISlider.h"
 #include "NoxUI/Widgets/UITextInput.h"
 #include "NoxUI/Widgets/UIToggleSwitch.h"
+#include "NoxUI/Widgets/UIVideo.h"
 
 namespace NoxUI
 {
@@ -412,6 +413,7 @@ namespace NoxUI
         if (dynamic_cast<const UIBadge*>(&element)) return "Badge";
         if (dynamic_cast<const UIIcon*>(&element)) return "Icon";
         if (dynamic_cast<const UIImage*>(&element)) return "Image";
+        if (dynamic_cast<const UIVideo*>(&element)) return "Video";
         if (dynamic_cast<const UIItemsRepeater*>(&element)) return "ItemsRepeater";
         if (dynamic_cast<const UIPath*>(&element)) return "Path";
         return "Element";
@@ -787,7 +789,94 @@ namespace NoxUI
               [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Scale.x); } },
             { "ScaleY", "Transform", UIPropKind::Float,
               [](const UIElement& e) { return e.RenderTransform.Scale.y != 1.0f ? FormatFloat(e.RenderTransform.Scale.y) : std::string(); },
-              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Scale.y); } }
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Scale.y); } },
+            { "Rotation", "Transform", UIPropKind::Float,
+              [](const UIElement& e) { return e.RenderTransform.Rotation != 0.0f ? FormatFloat(e.RenderTransform.Rotation) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.RenderTransform.Rotation); } },
+            { "Skew", "Transform", UIPropKind::String,
+              [](const UIElement& e) { return (e.RenderTransform.Skew.x != 0.0f || e.RenderTransform.Skew.y != 0.0f) ? FormatVec2(e.RenderTransform.Skew) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseVec2(v, e.RenderTransform.Skew); } },
+            { "Origin", "Transform", UIPropKind::String,
+              [](const UIElement& e) { return (e.RenderTransform.Pivot.x != 0.5f || e.RenderTransform.Pivot.y != 0.5f) ? FormatVec2(e.RenderTransform.Pivot) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseVec2(v, e.RenderTransform.Pivot); } },
+            { "BlendMode", "Appearance", UIPropKind::String,
+              [](const UIElement& e) -> std::string {
+                  switch (e.BlendMode) {
+                  case UIBlendMode::Additive: return "Additive";
+                  case UIBlendMode::Screen:   return "Screen";
+                  case UIBlendMode::Multiply: return "Multiply";
+                  default: return {};
+                  }
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v.empty() || v == "Normal") { e.BlendMode = UIBlendMode::Normal; return true; }
+                  if (v == "Additive" || v == "Add") { e.BlendMode = UIBlendMode::Additive; return true; }
+                  if (v == "Screen") { e.BlendMode = UIBlendMode::Screen; return true; }
+                  if (v == "Multiply") { e.BlendMode = UIBlendMode::Multiply; return true; }
+                  return false;
+              } },
+            { "BlurRadius", "Effects", UIPropKind::Float,
+              [](const UIElement& e) { return e.BlurRadius > 0.0f ? FormatFloat(e.BlurRadius) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.BlurRadius); } },
+            { "VignetteStrength", "Effects", UIPropKind::Float,
+              [](const UIElement& e) { return e.VignetteStrength > 0.0f ? FormatFloat(e.VignetteStrength) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.VignetteStrength); } },
+            { "VignetteSize", "Effects", UIPropKind::Float,
+              [](const UIElement& e) { return e.VignetteStrength > 0.0f ? FormatFloat(e.VignetteSize) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.VignetteSize); } },
+            { "VignetteColor", "Effects", UIPropKind::String,
+              [](const UIElement& e) { return e.VignetteStrength > 0.0f ? FormatHexColor(e.VignetteColor) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseHexColor(v, e.VignetteColor); } },
+            { "NoiseAmount", "Effects", UIPropKind::Float,
+              [](const UIElement& e) { return e.NoiseAmount > 0.0f ? FormatFloat(e.NoiseAmount) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.NoiseAmount); } },
+            { "NoiseMonochromatic", "Effects", UIPropKind::Bool,
+              [](const UIElement& e) { return e.NoiseAmount > 0.0f && !e.NoiseMonochromatic ? std::string("false") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, e.NoiseMonochromatic); } },
+            { "NoiseSeed", "Effects", UIPropKind::Float,
+              [](const UIElement& e) { return e.NoiseSeed != 0.0f ? FormatFloat(e.NoiseSeed) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.NoiseSeed); } },
+            { "GradientAngle", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return e.GradientAngle != 0.0f ? FormatFloat(e.GradientAngle) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.GradientAngle); } },
+            { "RadialGradient", "Style", UIPropKind::Bool,
+              [](const UIElement& e) { return e.UseRadialGradient ? std::string("true") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, e.UseRadialGradient); } },
+            { "FillImage", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.FillImage; },
+              [](UIElement& e, std::string_view v) { e.FillImage = std::string(Trim(v)); return true; } },
+            { "TextGlowColor", "Effects", UIPropKind::String,
+              [](const UIElement& e) { return e.TextGlowBlur > 0.0f ? FormatHexColor(e.TextGlowColor) : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  if (Trim(v).empty()) { e.TextGlowColor = { 0, 0, 0, 0 }; return true; }
+                  return ParseHexColor(v, e.TextGlowColor);
+              } },
+            { "TextGlowBlur", "Effects", UIPropKind::Float,
+              [](const UIElement& e) { return e.TextGlowBlur > 0.0f ? FormatFloat(e.TextGlowBlur) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, e.TextGlowBlur); } },
+            { "MinSize", "Layout", UIPropKind::String,
+              [](const UIElement& e) { return (e.MinSize.x > 0.0f || e.MinSize.y > 0.0f) ? FormatVec2(e.MinSize) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseVec2(v, e.MinSize); } },
+            { "MaxSize", "Layout", UIPropKind::String,
+              [](const UIElement& e) { return (e.MaxSize.x < 1e5f || e.MaxSize.y < 1e5f) ? FormatVec2(e.MaxSize) : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseVec2(v, e.MaxSize); } },
+            { "HitTest", "Behavior", UIPropKind::String,
+              [](const UIElement& e) -> std::string {
+                  if (e.HitTestMode == UIHitTestMode::None) return "None";
+                  if (e.HitTestMode == UIHitTestMode::Self) return "Self";
+                  return {};
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v == "None") { e.HitTestMode = UIHitTestMode::None; return true; }
+                  if (v == "Self") { e.HitTestMode = UIHitTestMode::Self; return true; }
+                  if (v == "PassThrough" || v.empty()) { e.HitTestMode = UIHitTestMode::PassThrough; return true; }
+                  return false;
+              } },
+            { "Locked", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return e.Locked ? std::string("true") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, e.Locked); } }
         };
         Register<UIElement>("Element", "", std::move(baseProps));
 
@@ -1249,9 +1338,60 @@ namespace NoxUI
             { "StrokeWidth", "Style", UIPropKind::Float,
               [](const UIElement& e) { return FormatFloat(static_cast<const UIPath&>(e).StrokeWidth); },
               [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIPath&>(e).StrokeWidth); } },
+            { "Fill", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& p = static_cast<const UIPath&>(e);
+                  return p.UseFill ? FormatHexColor(p.FillColor) : std::string();
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& p = static_cast<UIPath&>(e);
+                  if (Trim(v).empty()) { p.UseFill = false; return true; }
+                  UIColor c{};
+                  if (!ParseHexColor(v, c)) return false;
+                  p.FillColor = c;
+                  p.UseFill = true;
+                  return true;
+              } },
+            { "FillRule", "Style", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIPath&>(e).EvenOdd ? std::string("EvenOdd") : std::string(); },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  if (v == "EvenOdd" || v == "evenodd") { static_cast<UIPath&>(e).EvenOdd = true; return true; }
+                  if (v == "NonZero" || v == "nonzero" || v.empty()) { static_cast<UIPath&>(e).EvenOdd = false; return true; }
+                  return false;
+              } },
             { "Size", "Layout", UIPropKind::Float,
               [](const UIElement& e) { return FormatFloat(static_cast<const UIPath&>(e).Size); },
               [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIPath&>(e).Size); } }
+        });
+
+        Register<UIVideo>("Video", "Element", {
+            { "Src", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIVideo&>(e).GetSource(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIVideo&>(e).SetSource(std::string(Trim(v))); return true; } },
+            { "Poster", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIVideo&>(e).GetPoster(); },
+              [](UIElement& e, std::string_view v) { static_cast<UIVideo&>(e).SetPoster(std::string(Trim(v))); return true; } },
+            { "Loop", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIVideo&>(e).Loop ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIVideo&>(e).Loop); } },
+            { "Playing", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIVideo&>(e).Playing ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIVideo&>(e).Playing); } },
+            { "Tint", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const UIColor& t = static_cast<const UIVideo&>(e).Tint;
+                  if (t.r == 1.0f && t.g == 1.0f && t.b == 1.0f && t.a == 1.0f) return std::string();
+                  return FormatHexColor(t);
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& vid = static_cast<UIVideo&>(e);
+                  if (Trim(v).empty()) { vid.Tint = { 1, 1, 1, 1 }; return true; }
+                  return ParseHexColor(v, vid.Tint);
+              } },
+            { "AmbientFallback", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIVideo&>(e).AmbientSmokeFallback ? std::string() : std::string("false"); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIVideo&>(e).AmbientSmokeFallback); } }
         });
 
         Register<UIItemsRepeater>("ItemsRepeater", "Element", {
@@ -1292,7 +1432,19 @@ namespace NoxUI
                   if (!ParseUInt(v, c) || c == 0) return false;
                   static_cast<UIItemsRepeater&>(e).Columns = static_cast<int>(c);
                   return true;
-              } }
+              } },
+            { "Selectable", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIItemsRepeater&>(e).Selectable ? std::string("true") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIItemsRepeater&>(e).Selectable); } },
+            { "SelectedPrefix", "Data", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& r = static_cast<const UIItemsRepeater&>(e);
+                  return r.SelectedPrefix != "Selected" ? r.SelectedPrefix : std::string();
+              },
+              [](UIElement& e, std::string_view v) { static_cast<UIItemsRepeater&>(e).SelectedPrefix = std::string(Trim(v)); return true; } },
+            { "SelectionCommand", "Events", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIItemsRepeater&>(e).SelectionCommand; },
+              [](UIElement& e, std::string_view v) { static_cast<UIItemsRepeater&>(e).SelectionCommand = std::string(Trim(v)); return true; } }
         });
     }
 }

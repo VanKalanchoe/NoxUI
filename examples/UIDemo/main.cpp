@@ -644,13 +644,28 @@ static void initNoxUI(AppState& state)
             if (it == s->imageCache.end())
             {
                 AppState::CachedImage entry{};
-                int w = 0, h = 0, comp = 0;
-                if (stbi_uc* pixels = stbi_load(resolveAssetPath(path).string().c_str(), &w, &h, &comp, 4))
+                const std::filesystem::path resolved = resolveAssetPath(path);
+                std::string ext = resolved.extension().string();
+                for (char& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                if (ext == ".svg")
                 {
-                    if (w > 0 && h > 0)
-                        entry = { NoxUI_ImplNoxRHI_CreateTexture(static_cast<uint32_t>(w), static_cast<uint32_t>(h), pixels, true),
-                                  static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
-                    stbi_image_free(pixels);
+                    NoxUI::UISvgImage svg;
+                    if (NoxUI::UISvg::RasterizeFile(resolved, 512u, svg) && !svg.PixelsRGBA8.empty())
+                    {
+                        entry = { NoxUI_ImplNoxRHI_CreateTexture(svg.Width, svg.Height, svg.PixelsRGBA8.data(), true),
+                                  svg.Width, svg.Height };
+                    }
+                }
+                else
+                {
+                    int w = 0, h = 0, comp = 0;
+                    if (stbi_uc* pixels = stbi_load(resolved.string().c_str(), &w, &h, &comp, 4))
+                    {
+                        if (w > 0 && h > 0)
+                            entry = { NoxUI_ImplNoxRHI_CreateTexture(static_cast<uint32_t>(w), static_cast<uint32_t>(h), pixels, true),
+                                      static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
+                        stbi_image_free(pixels);
+                    }
                 }
                 it = s->imageCache.emplace(path, entry).first;
             }
