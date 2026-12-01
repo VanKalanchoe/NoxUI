@@ -60,7 +60,7 @@ namespace NoxUI::Editor
                 return true;
             for (const auto& sb : m_ExtraStoryboards)
                 if (sb.Playing) return true;
-            return false;
+            return HasActiveAnimatedWidgets(m_DocRoot.get());
         }
 
         UIStoryboard& GetStoryboard() { return m_Storyboard; }
@@ -269,5 +269,7 @@ namespace NoxUI::Editor
         // Status Bar
         Ref<UILabel> m_BreadcrumbLabel;
         Ref<UILabel> m_StatusLabel;
+
+        static bool HasActiveAnimatedWidgets(const UIElement* el);
     };
 }

@@ -149,13 +149,17 @@ namespace NoxUI
                     if (tn["Target"]) tr.TargetName = tn["Target"].as<std::string>();
                     if (!tn["Property"] || !ParseAnimProp(tn["Property"].as<std::string>(), tr.Property))
                         continue;
-                    if (const YAML::Node keys = tn["Keys"]; keys && keys.IsSequence())
+                    const YAML::Node keys = tn["Keys"] ? tn["Keys"] : tn["Keyframes"];
+                    if (keys && keys.IsSequence())
                     {
                         for (const YAML::Node& kn : keys)
                         {
                             UIEasing ease = UIEasing::EaseOutCubic;
-                            if (kn["ease"]) ParseEasing(kn["ease"].as<std::string>(), ease);
-                            tr.SetKeyframe(kn["t"] ? kn["t"].as<float>() : 0.0f, kn["v"] ? kn["v"].as<float>() : 0.0f, ease);
+                            const YAML::Node en = kn["ease"] ? kn["ease"] : kn["Easing"];
+                            if (en) ParseEasing(en.as<std::string>(), ease);
+                            const YAML::Node tNode = kn["t"] ? kn["t"] : kn["Time"];
+                            const YAML::Node vNode = kn["v"] ? kn["v"] : kn["Value"];
+                            tr.SetKeyframe(tNode ? tNode.as<float>() : 0.0f, vNode ? vNode.as<float>() : 0.0f, ease);
                         }
                     }
                     sb.Tracks.push_back(std::move(tr));

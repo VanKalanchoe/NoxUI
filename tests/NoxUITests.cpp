@@ -1606,6 +1606,110 @@ static void TestNoesisStudio4ParityFeatures()
 #endif
 }
 
+static void TestThorVGAndLottie()
+{
+    // 1. ThorVG SVG rasterization (gradients + compound shapes)
+#ifdef NOXUI_HAS_THORVG
+    CHECK(UISvg::IsThorVGEnabled());
+#endif
+    {
+        const char* svg = R"svg(<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FF4488" />
+      <stop offset="100%" stop-color="#4488FF" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="20" fill="url(#g1)" />
+  <circle cx="64" cy="64" r="24" fill="#FFFFFF" />
+</svg>)svg";
+        UISvgImage img;
+        CHECK(UISvg::RasterizeString(svg, 64, img));
+        CHECK(img.Width == 64 && img.Height == 64 && img.PixelsRGBA8.size() == 64u * 64u * 4u);
+        // Center pixel should be white (circle)
+        const size_t cIdx = (32u * 64u + 32u) * 4u;
+        CHECK(img.PixelsRGBA8[cIdx + 0] > 200 && img.PixelsRGBA8[cIdx + 3] > 200);
+    }
+
+    // 2. <Lottie> widget inline JSON load, playback advancement & XML round-trip
+    {
+        static const char* kMiniLottie = R"({
+  "v": "5.7.4", "fr": 30, "ip": 0, "op": 60, "w": 64, "h": 64, "nm": "Dot", "ddd": 0, "assets": [],
+  "layers": [{
+    "ddd": 0, "ind": 1, "ty": 4, "nm": "Circle", "sr": 1,
+    "ks": { "o": {"a":0,"k":100}, "r": {"a":0,"k":0}, "p": {"a":0,"k":[32,32,0]}, "a": {"a":0,"k":[0,0,0]}, "s": {"a":0,"k":[100,100,100]} },
+    "ao": 0,
+    "shapes": [
+      { "ty": "el", "p": {"a":0,"k":[0,0]}, "s": {"a":0,"k":[32,32]}, "nm": "Ellipse" },
+      { "ty": "fl", "c": {"a":0,"k":[0.9,0.2,0.4,1]}, "o": {"a":0,"k":100}, "nm": "Fill" }
+    ],
+    "ip": 0, "op": 60, "st": 0
+  }]
+})";
+        auto lottie = MakeUI<UILottie>();
+        const bool loaded = lottie->SetJsonString(kMiniLottie);
+#ifdef NOXUI_HAS_THORVG
+        CHECK(loaded);
+        CHECK(lottie->IsLoaded());
+        CHECK(lottie->GetTotalFrames() >= 59.0f);
+        CHECK(lottie->GetDuration() >= 1.5f);
+
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        ctx.SetRoot(lottie);
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 128.0f, 128.0f }, 0.5f);
+        CHECK(lottie->GetCurrentFrame() > 10.0f);
+        CHECK(lottie->GetProgress() > 0.15f);
+#else
+        (void)loaded;
+#endif
+        std::string err;
+        Ref<UIElement> xmlEl = UIMarkup::LoadXmlString(
+            R"(<Lottie Name="AnimBadge" Src="assets/anim.json" Playing="true" Loop="true" AutoReverse="true" Speed="1.5" RenderResolution="128" Stretch="Uniform" />)", &err);
+        auto* xmlLot = dynamic_cast<UILottie*>(xmlEl.get());
+        CHECK(xmlLot != nullptr && err.empty());
+        if (xmlLot)
+        {
+            CHECK(xmlLot->GetSource() == "assets/anim.json");
+            CHECK(xmlLot->Playing && xmlLot->Loop && xmlLot->AutoReverse);
+            CHECK(Near(xmlLot->Speed, 1.5f) && xmlLot->RenderResolution == 128u);
+            const std::string saved = UIMarkup::SaveXmlString(*xmlLot);
+            CHECK(saved.find("<Lottie") != std::string::npos);
+            CHECK(saved.find("AutoReverse=\"true\"") != std::string::npos);
+            CHECK(saved.find("RenderResolution=\"128\"") != std::string::npos);
+        }
+    }
+
+    // 3. LoadStoryboardJson accepts verbose Keyframes/Time/Value/Easing schema
+    {
+        const char* verboseJson = R"({
+  "Name": "Details_In",
+  "Duration": 1.5,
+  "Loop": false,
+  "AutoReverse": false,
+  "Tracks": [
+    {
+      "Target": "Panel",
+      "Property": "Opacity",
+      "Keyframes": [
+        { "Time": 0.0, "Value": 0.0, "Easing": "Linear" },
+        { "Time": 0.4, "Value": 1.0, "Easing": "EaseOutExpo" }
+      ]
+    }
+  ]
+})";
+        UIStoryboard sb;
+        std::string err;
+        CHECK(LoadStoryboardJson(verboseJson, sb, &err));
+        CHECK(sb.Name == "Details_In" && sb.Tracks.size() == 1);
+        CHECK(sb.Tracks[0].Keyframes.size() == 2);
+        CHECK(Near(sb.Tracks[0].Keyframes[1].Time, 0.4f));
+        CHECK(Near(sb.Tracks[0].Keyframes[1].Value, 1.0f));
+        CHECK(sb.Tracks[0].Keyframes[1].Easing == UIEasing::EaseOutExpo);
+    }
+}
+
 int main()
 {
     TestRefAndWeakRef();
@@ -1633,6 +1737,7 @@ int main()
     TestPaintCacheWithRenderTransformAndOpacity();
     TestDataContextCommandsRepeaterAndDocument();
     TestNoesisStudio4ParityFeatures();
+    TestThorVGAndLottie();
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif

@@ -32,6 +32,71 @@ find_package(glm CONFIG REQUIRED)
 find_package(yaml-cpp CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
 
+# Optional ThorVG (MIT) for full SVG 1.1/2.0 & Lottie JSON vector animation rendering.
+find_path(THORVG_INCLUDE_DIR NAMES thorvg.h PATH_SUFFIXES thorvg-1 thorvg)
+set(_thorvg_prefix "")
+if(THORVG_INCLUDE_DIR)
+    get_filename_component(_tvg_inc_parent "${THORVG_INCLUDE_DIR}" DIRECTORY)
+    get_filename_component(_thorvg_prefix "${_tvg_inc_parent}" DIRECTORY)
+endif()
+find_library(THORVG_LIBRARY_RELEASE NAMES thorvg-1 thorvg
+    HINTS "${_thorvg_prefix}/lib"
+    NO_DEFAULT_PATH
+)
+if(NOT THORVG_LIBRARY_RELEASE)
+    find_library(THORVG_LIBRARY_RELEASE NAMES thorvg-1 thorvg)
+endif()
+find_library(THORVG_LIBRARY_DEBUG NAMES thorvg-1 thorvg
+    HINTS "${_thorvg_prefix}/debug/lib"
+    NO_DEFAULT_PATH
+)
+if(NOT THORVG_LIBRARY_DEBUG)
+    find_library(THORVG_LIBRARY_DEBUG NAMES thorvg-1 thorvg PATH_SUFFIXES debug/lib)
+endif()
+set(NOXUI_HAS_THORVG OFF)
+set(THORVG_DLL_RELEASE "")
+set(THORVG_DLL_DEBUG "")
+if(THORVG_INCLUDE_DIR AND (THORVG_LIBRARY_RELEASE OR THORVG_LIBRARY_DEBUG))
+    set(NOXUI_HAS_THORVG ON)
+    if(NOT THORVG_LIBRARY_RELEASE)
+        set(THORVG_LIBRARY_RELEASE "${THORVG_LIBRARY_DEBUG}")
+    endif()
+    if(NOT THORVG_LIBRARY_DEBUG)
+        set(THORVG_LIBRARY_DEBUG "${THORVG_LIBRARY_RELEASE}")
+    endif()
+    if(WIN32)
+        get_filename_component(_tvg_rel_dir "${THORVG_LIBRARY_RELEASE}" DIRECTORY)
+        get_filename_component(_tvg_dbg_dir "${THORVG_LIBRARY_DEBUG}" DIRECTORY)
+        if(EXISTS "${_tvg_rel_dir}/../bin/thorvg-1.dll")
+            set(THORVG_DLL_RELEASE "${_tvg_rel_dir}/../bin/thorvg-1.dll")
+        endif()
+        if(EXISTS "${_tvg_dbg_dir}/../bin/thorvg-1.dll")
+            set(THORVG_DLL_DEBUG "${_tvg_dbg_dir}/../bin/thorvg-1.dll")
+        elseif(THORVG_DLL_RELEASE)
+            set(THORVG_DLL_DEBUG "${THORVG_DLL_RELEASE}")
+        endif()
+    endif()
+    add_library(ThorVG::ThorVG UNKNOWN IMPORTED)
+    set_target_properties(ThorVG::ThorVG PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${THORVG_INCLUDE_DIR}"
+        IMPORTED_LOCATION_RELEASE "${THORVG_LIBRARY_RELEASE}"
+        IMPORTED_LOCATION_RELWITHDEBINFO "${THORVG_LIBRARY_RELEASE}"
+        IMPORTED_LOCATION_MINSIZEREL "${THORVG_LIBRARY_RELEASE}"
+        IMPORTED_LOCATION_DEBUG "${THORVG_LIBRARY_DEBUG}"
+    )
+    message(STATUS "NoxUI: ThorVG enabled (${THORVG_INCLUDE_DIR}) — full SVG & Lottie support active")
+endif()
+
+function(noxui_copy_thorvg_dll TARGET_NAME)
+    if(WIN32 AND NOXUI_HAS_THORVG AND (THORVG_DLL_RELEASE OR THORVG_DLL_DEBUG))
+        add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<IF:$<CONFIG:Debug>,${THORVG_DLL_DEBUG},${THORVG_DLL_RELEASE}>"
+                $<TARGET_FILE_DIR:${TARGET_NAME}>
+        )
+    endif()
+endfunction()
+
 if(NOT TARGET msdf-atlas-gen::msdf-atlas-gen)
     set(MSDF_ATLAS_BUILD_STANDALONE OFF CACHE BOOL "" FORCE)
     set(MSDF_ATLAS_USE_VCPKG OFF CACHE BOOL "" FORCE)
@@ -104,6 +169,10 @@ target_link_libraries(NoxUI
         msdf-atlas-gen::msdf-atlas-gen
         Freetype::Freetype # (UIGlyphCache rasterizes small text with it)
 )
+if(NOXUI_HAS_THORVG)
+    target_link_libraries(NoxUI PRIVATE ThorVG::ThorVG)
+    target_compile_definitions(NoxUI PUBLIC NOXUI_HAS_THORVG=1)
+endif()
 
 # -----------------------------------------------------------------------------
 # Layer 2: Optional Platform & Renderer Backends (ImGui-style header-only)
@@ -197,6 +266,7 @@ if(NOXUI_BUILD_EXAMPLES)
             "${CMAKE_CURRENT_SOURCE_DIR}/shaders"
             "$<TARGET_FILE_DIR:UIDemo>/shaders"
     )
+    noxui_copy_thorvg_dll(UIDemo)
 endif()
 
 # -----------------------------------------------------------------------------
@@ -242,6 +312,7 @@ if(NOXUI_BUILD_EDITOR)
             COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:NoxUIEditor>/assets"
             COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_CURRENT_SOURCE_DIR}/shaders" "$<TARGET_FILE_DIR:NoxUIEditor>/shaders"
         )
+        noxui_copy_thorvg_dll(NoxUIEditor)
     endif()
 
     # UIDemo hosts the same UI Studio as a dockable tab (the way an engine editor embeds it).
@@ -261,9 +332,11 @@ if(NOXUI_BUILD_TESTS)
     add_executable(UIFrameReplay tests/UIFrameReplay.cpp)
     target_link_libraries(UIFrameReplay PRIVATE NoxUI::Core)
     target_compile_definitions(UIFrameReplay PRIVATE NOXUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    noxui_copy_thorvg_dll(UIFrameReplay)
 
     add_executable(NoxUITests tests/NoxUITests.cpp)
     target_link_libraries(NoxUITests PRIVATE NoxUI::Core)
+    noxui_copy_thorvg_dll(NoxUITests)
     if(NOXUI_BUILD_EDITOR)
         target_link_libraries(NoxUITests PRIVATE NoxUI::EditorTools)
         target_compile_definitions(NoxUITests PRIVATE NOXUI_HAS_EDITOR_TESTS=1)

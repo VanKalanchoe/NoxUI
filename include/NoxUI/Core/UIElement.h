@@ -364,6 +364,7 @@ namespace NoxUI
         bool m_StyleSettled = false;
         bool m_DeferredBorder = false;
         bool m_LoadedTriggersFired = false;
+        float m_NoisePhase = 0.0f;
         std::string m_FillImageLoadedPath;
         UITextureID m_FillImageTexId = kInvalidTextureID;
 

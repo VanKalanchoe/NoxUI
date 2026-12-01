@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <map>
+#include <map>.
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -586,6 +586,8 @@ static NoxUI::Ref<NoxUI::UIElement> buildBindingDemoPanel(AppState& state)
 static void initNoxUI(AppState& state)
 {
     NoxUI::SetLogCallback(onUILog);
+    NoxUI::UIFont::SetPathResolver(resolveAssetPath);
+    NoxUI::UILottie::SetPathResolver(resolveAssetPath);
     NoxUI::UIFont::SetDefaultFontPath(resolveAssetPath("assets/fonts/OpenSans-Regular.ttf"));
 
     state.uiTheme = NoxUI::UITheme::CreateDefault();

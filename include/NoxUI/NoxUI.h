@@ -61,6 +61,7 @@
 #include "NoxUI/Widgets/UILabel.h"
 #include "NoxUI/Widgets/UILevelMeter.h"
 #include "NoxUI/Widgets/UILogView.h"
+#include "NoxUI/Widgets/UILottie.h"
 #include "NoxUI/Widgets/UIMenu.h"
 #include "NoxUI/Widgets/UIModal.h"
 #include "NoxUI/Widgets/UINodeGraph.h"

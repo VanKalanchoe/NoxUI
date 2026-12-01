@@ -16,12 +16,14 @@ namespace NoxUI
         std::vector<uint8_t> PixelsRGBA8;
     };
 
-    // Zero-dependency C++20 SVG parser + 4x supersampled anti-aliased scanline rasterizer.
-    // Supports <svg viewBox>, <g transform>, <path d="M/L/H/V/C/S/Q/T/A/Z">, <polygon>,
-    // <polyline>, <rect>, <circle>, <ellipse>, <line>, fill/stroke/opacity/fill-rule and inline style="...".
+    // Vector graphics & SVG rasterizer.
+    // Powered by ThorVG (MIT) when NOXUI_HAS_THORVG=1 (full SVG 1.1/2.0: gradients, masks, clipPaths,
+    // <defs>, <use>, strokes, dashes, Illustrator/Figma art) with a built-in fallback rasterizer.
     class UISvg
     {
     public:
+        static bool IsThorVGEnabled();
+        static bool EnsureThorVGInitialized();
         static bool RasterizeString(std::string_view svgXml, uint32_t maxDim, UISvgImage& out);
         static bool RasterizeFile(const std::filesystem::path& path, uint32_t maxDim, UISvgImage& out);
         static bool RasterizePathData(std::string_view pathD, const glm::vec4& viewBox,

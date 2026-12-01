@@ -68,16 +68,24 @@ namespace
             return rel;
         if (const char* base = SDL_GetBasePath())
         {
-            auto cand = std::filesystem::path(base) / rel;
-            if (std::filesystem::exists(cand, ec))
-                return cand;
+            std::filesystem::path dir(base);
+            for (int depth = 0; depth < 5 && !dir.empty(); ++depth)
+            {
+                auto cand = dir / rel;
+                if (std::filesystem::exists(cand, ec))
+                    return cand;
+                auto parent = dir.parent_path();
+                if (parent == dir)
+                    break;
+                dir = parent;
+            }
         }
         return rel;
     }
 
     struct EditorApp
     {
-        NriGraphicsAPI api = NRI_GRAPHICS_API_NONE;
+        NriGraphicsAPI api = NRI_GRAPHICS_API_VULKAN;
         bool vsync = true;
         int maxFrames = -1;
         std::string initialFile;
@@ -88,6 +96,7 @@ namespace
         bool startPlay = false;
         bool startFullscreen = false;
         bool osFullscreen = false;
+        bool inIterate = false;
         int startTemplate = -1;
         std::string hoverTarget;
         std::string clickTarget;
@@ -199,6 +208,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->api = NRI_GRAPHICS_API_VULKAN;
         else if (std::strcmp(argv[i], "--dx12") == 0 || std::strcmp(argv[i], "--d3d12") == 0)
             app->api = NRI_GRAPHICS_API_D3D12;
+        else if (std::strcmp(argv[i], "--none") == 0 || std::strcmp(argv[i], "--headless") == 0)
+            app->api = NRI_GRAPHICS_API_NONE;
         else if (std::strcmp(argv[i], "--vsync") == 0)
             app->vsync = true;
         else if (std::strcmp(argv[i], "--no-vsync") == 0)
@@ -300,6 +311,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
 
         app->uiContext.SetTheme(NoxUI::Editor::CreateStudioTheme(false));
 
+        NoxUI::UIFont::SetPathResolver(ResolveAsset);
+        NoxUI::UILottie::SetPathResolver(ResolveAsset);
         NoxUI::UIFont::SetDefaultFontPath(ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
         NoxUI::UIFont::RegisterFontPath("Regular",  ResolveAsset("assets/fonts/OpenSans-Regular.ttf"));
         NoxUI::UIFont::RegisterFontPath("SemiBold", ResolveAsset("assets/fonts/OpenSans-SemiBold.ttf"));
@@ -358,7 +371,13 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         if (app->startLight)
             app->workspace->SetLightTheme(true);
         if (!app->initialFile.empty())
-            app->workspace->LoadDocument(app->initialFile);
+        {
+            const auto resolved = ResolveAsset(app->initialFile);
+            if (app->workspace->LoadDocument(resolved))
+                std::fprintf(stderr, "[NoxUIEditor] Loaded document: %s\n", resolved.string().c_str());
+            else
+                std::fprintf(stderr, "[NoxUIEditor] Failed to load document: %s\n", resolved.string().c_str());
+        }
         else if (app->startTemplate >= 0)
             app->workspace->LoadTemplate(app->startTemplate);
         if (app->startCode)
@@ -406,6 +425,9 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event)
         return SDL_APP_CONTINUE;
     if (event->type == SDL_EVENT_QUIT)
         return SDL_APP_SUCCESS;
+    if (event->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+        event->window.windowID == SDL_GetWindowID(app->window))
+        return SDL_APP_SUCCESS;
 
     app->lastActivity = std::chrono::steady_clock::now();
 
@@ -444,6 +466,11 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event)
 SDL_AppResult SDL_AppIterate(void* appstate)
 {
     auto* app = static_cast<EditorApp*>(appstate);
+    if (!app || app->inIterate)
+        return SDL_APP_CONTINUE;
+    struct IterateGuard { bool& f; ~IterateGuard() { f = false; } } guard{ app->inIterate };
+    app->inIterate = true;
+
     if (app->maxFrames >= 0 && static_cast<int>(app->frameNumber) >= app->maxFrames)
         return g_Errors > 0 ? SDL_APP_FAILURE : SDL_APP_SUCCESS;
 
@@ -457,8 +484,8 @@ SDL_AppResult SDL_AppIterate(void* appstate)
     {
         const auto now = std::chrono::steady_clock::now();
 
-        // Event-driven idle sleep: when sitting idle (no input for 450ms), sleep until the next SDL event
-        // so the editor uses ~0% GPU and ~0% CPU instead of spinning at full power.
+        // Low-power idle sleep (never call SDL_WaitEventTimeout inside SDL_AppIterate — it re-entrantly
+        // pumps Win32 WM_SIZE/WM_MOVE callbacks and triggers STATUS_FATAL_USER_CALLBACK_EXCEPTION!).
         if (app->maxFrames < 0 && app->frameNumber >= 4 && !app->needsResize &&
             !(app->workspace && app->workspace->IsAnimating()))
         {
@@ -469,24 +496,34 @@ SDL_AppResult SDL_AppIterate(void* appstate)
                 const bool hasTextFocus = app->uiContext.GetFocused() != nullptr;
                 if (!hasTextFocus || blinkMs < 500)
                 {
-                    SDL_WaitEventTimeout(nullptr, 100);
+                    SDL_Delay(16);
                     return SDL_APP_CONTINUE;
                 }
                 app->lastIdleBlink = now;
             }
         }
 
-        const float dt = std::clamp(std::chrono::duration<float>(now - app->lastTime).count(), 0.0001f, 0.1f);
+        const float rawDt = std::clamp(std::chrono::duration<float>(now - app->lastTime).count(), 0.0001f, 0.1f);
+        const float dt = (!app->screenshotPath.empty() && app->maxFrames > 0) ? (1.0f / 60.0f) : rawDt;
         app->lastTime = now;
 
         if (app->needsResize)
         {
+            int curW = 0, curH = 0;
+            SDL_GetWindowSizeInPixels(app->window, &curW, &curH);
+            if (curW <= 0 || curH <= 0)
+            {
+                SDL_Delay(16);
+                return SDL_APP_CONTINUE;
+            }
+            app->width = curW;
+            app->height = curH;
             app->device.waitIdle();
             app->renderGraph.ReleaseResources();
             app->swapchain.reset();
             app->swapchain = nri::createSwapchain(app->device, {
-                .width = static_cast<uint32_t>(std::max(1, app->width)),
-                .height = static_cast<uint32_t>(std::max(1, app->height)),
+                .width = static_cast<uint32_t>(app->width),
+                .height = static_cast<uint32_t>(app->height),
                 .vsync = app->vsync
             });
             app->needsResize = false;
@@ -502,6 +539,12 @@ SDL_AppResult SDL_AppIterate(void* appstate)
         }
 
         const nri::Extent2D extent = app->swapchain.getExtent();
+        if (extent.width == 0 || extent.height == 0)
+        {
+            app->needsResize = true;
+            SDL_Delay(16);
+            return SDL_APP_CONTINUE;
+        }
         NoxUI_ImplSDL3_NewFrame(app->uiContext);
 
         // Optional automated hover/click injection for visual verification of interactive states!
@@ -570,7 +613,9 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             app->needsResize = true;
         ++app->frameNumber;
 
-        const uint32_t screenshotFrame = (!app->clickTarget.empty() || !app->hoverTarget.empty()) ? 16u : 3u;
+        const uint32_t screenshotFrame = (!app->screenshotPath.empty() && app->maxFrames > 4)
+            ? static_cast<uint32_t>(app->maxFrames - 1)
+            : ((!app->clickTarget.empty() || !app->hoverTarget.empty()) ? 16u : 3u);
         if (!app->screenshotPath.empty() && !app->screenshotTaken && app->frameNumber >= screenshotFrame)
         {
             app->screenshotTaken = true;
@@ -618,6 +663,7 @@ void SDL_AppQuit(void* appstate, SDL_AppResult)
     app->workspace.reset();
     app->uiContext.SetRoot(nullptr);
     NoxUI::UIImage::SetTextureLoader(nullptr);
+    NoxUI::UILottie::SetPathResolver({});
     app->imageCache.clear();
     NoxUI::UIFont::ReleaseAll();
     NoxUI_ImplSDL3_Shutdown();

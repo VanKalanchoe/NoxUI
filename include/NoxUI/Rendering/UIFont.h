@@ -60,6 +60,9 @@ namespace NoxUI
         using AtlasUploadCallback = std::function<UITextureID(uint32_t width, uint32_t height, const void* rgba8Pixels)>;
         static void SetAtlasUploadCallback(AtlasUploadCallback callback);
 
+        using PathResolver = std::function<std::filesystem::path(const std::filesystem::path&)>;
+        static void SetPathResolver(PathResolver resolver) { s_PathResolver = std::move(resolver); }
+
     private:
         void Load(const std::vector<uint8_t>& fontData, const std::string& name);
 
@@ -77,5 +80,6 @@ namespace NoxUI
         inline static std::unordered_map<std::string, std::filesystem::path> s_FontPaths;
         inline static std::unordered_map<std::string, Ref<UIFont>> s_FontCache;
         inline static AtlasUploadCallback s_UploadCallback;
+        inline static PathResolver s_PathResolver;
     };
 }

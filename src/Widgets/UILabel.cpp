@@ -262,9 +262,10 @@ namespace NoxUI
             return FixedSize.y;
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : GetResolvedStyle().FontSize;
         const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
-        if (WordWrap && width > 1.0f && !Text.empty())
-            return GetWrapped(width, fontSize).Height;
-        return MeasureText(Text, resolvedFont, fontSize).y;
+        const float innerW = std::max(0.0f, width - Padding.Horizontal());
+        if (WordWrap && innerW > 1.0f && !Text.empty())
+            return GetWrapped(innerW, fontSize).Height + Padding.Vertical();
+        return MeasureText(Text, resolvedFont, fontSize).y + Padding.Vertical();
     }
 
     UIVec2 UILabel::ComputeDesiredSize()
@@ -272,8 +273,9 @@ namespace NoxUI
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : GetResolvedStyle().FontSize;
         const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
         if (WordWrap && WidthMode == UISizeMode::Fill)
-            return { 0.0f, MeasureText(Text.empty() ? " " : Text, resolvedFont, fontSize).y };
-        return MeasureText(Text, resolvedFont, fontSize);
+            return { 0.0f, MeasureText(Text.empty() ? " " : Text, resolvedFont, fontSize).y + Padding.Vertical() };
+        const UIVec2 sz = MeasureText(Text, resolvedFont, fontSize);
+        return { sz.x + Padding.Horizontal(), sz.y + Padding.Vertical() };
     }
 
     void UILabel::OnPaint(UIDrawList& drawList, const UITheme& theme)
@@ -287,7 +289,7 @@ namespace NoxUI
         const UIColor color = UseColorOverride ? ColorOverride : style.TextColor;
         const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
 
-        const UIRect& b = GetBounds();
+        const UIRect b = GetBounds().Inset(Padding);
         std::string_view painted = (WordWrap && b.Width() > 1.0f) ? std::string_view(GetWrapped(b.Width(), fontSize).Text) : std::string_view(Text);
 
         // A line wider than the label is shortened: text never leaves the space its parent gave it.

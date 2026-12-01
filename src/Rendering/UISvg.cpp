@@ -4,11 +4,18 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <unordered_map>
+
+#ifdef NOXUI_HAS_THORVG
+#include <thorvg.h>
+#endif
 
 namespace NoxUI
 {
@@ -763,6 +770,99 @@ namespace NoxUI
         }
     }
 
+    bool UISvg::IsThorVGEnabled()
+    {
+#ifdef NOXUI_HAS_THORVG
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    bool UISvg::EnsureThorVGInitialized()
+    {
+#ifdef NOXUI_HAS_THORVG
+        struct ThorVGGuard
+        {
+            bool Ready = false;
+            ThorVGGuard() { Ready = (tvg::Initializer::init(0) == tvg::Result::Success); }
+            ~ThorVGGuard() { if (Ready) tvg::Initializer::term(); }
+        };
+        static ThorVGGuard s_Guard;
+        return s_Guard.Ready;
+#else
+        return false;
+#endif
+    }
+
+    namespace
+    {
+#ifdef NOXUI_HAS_THORVG
+        bool RasterizeSvgWithThorVG(std::string_view svgXml, const char* rpath, uint32_t maxDim, UISvgImage& out)
+        {
+            if (svgXml.empty() || maxDim == 0 || !UISvg::EnsureThorVGInitialized())
+                return false;
+
+            auto* pic = tvg::Picture::gen();
+            if (!pic)
+                return false;
+            if (pic->load(svgXml.data(), static_cast<uint32_t>(svgXml.size()), "svg", rpath, true) != tvg::Result::Success)
+            {
+                tvg::Paint::rel(pic);
+                return false;
+            }
+
+            float vw = 0.0f, vh = 0.0f;
+            pic->size(&vw, &vh);
+            if (vw <= 0.0f || vh <= 0.0f)
+            {
+                vw = static_cast<float>(maxDim);
+                vh = static_cast<float>(maxDim);
+            }
+            const float scale = static_cast<float>(maxDim) / std::max(vw, vh);
+            const uint32_t outW = std::max(1u, static_cast<uint32_t>(std::round(vw * scale)));
+            const uint32_t outH = std::max(1u, static_cast<uint32_t>(std::round(vh * scale)));
+            pic->size(static_cast<float>(outW), static_cast<float>(outH));
+
+            auto* canvas = tvg::SwCanvas::gen();
+            if (!canvas)
+            {
+                tvg::Paint::rel(pic);
+                return false;
+            }
+
+            std::vector<uint32_t> buffer(static_cast<size_t>(outW) * outH, 0u);
+            if (canvas->target(buffer.data(), outW, outW, outH, tvg::ColorSpace::ABGR8888S) != tvg::Result::Success ||
+                canvas->add(pic) != tvg::Result::Success)
+            {
+                tvg::Paint::rel(pic);
+                delete canvas;
+                return false;
+            }
+
+            canvas->draw(true);
+            canvas->sync();
+            delete canvas;
+
+            out.Width = outW;
+            out.Height = outH;
+            out.PixelsRGBA8.resize(static_cast<size_t>(outW) * outH * 4u);
+            std::memcpy(out.PixelsRGBA8.data(), buffer.data(), out.PixelsRGBA8.size());
+            return true;
+        }
+
+        std::string FormatSvgColor(const UIColor& c)
+        {
+            char buf[32];
+            const int r = static_cast<int>(std::clamp(c.r, 0.0f, 1.0f) * 255.0f + 0.5f);
+            const int g = static_cast<int>(std::clamp(c.g, 0.0f, 1.0f) * 255.0f + 0.5f);
+            const int b = static_cast<int>(std::clamp(c.b, 0.0f, 1.0f) * 255.0f + 0.5f);
+            std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", r, g, b);
+            return buf;
+        }
+#endif
+    }
+
     bool UISvg::RasterizePathData(std::string_view pathD, const glm::vec4& viewBox,
                                   const UIColor& fillColor, const UIColor& strokeColor,
                                   float strokeWidth, uint32_t targetW, uint32_t targetH,
@@ -770,6 +870,51 @@ namespace NoxUI
     {
         if (pathD.empty() || targetW == 0 || targetH == 0)
             return false;
+#ifdef NOXUI_HAS_THORVG
+        if (EnsureThorVGInitialized())
+        {
+            const float vbW = std::max(1e-3f, viewBox.z);
+            const float vbH = std::max(1e-3f, viewBox.w);
+            std::ostringstream xml;
+            xml << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << targetW << "\" height=\"" << targetH
+                << "\" viewBox=\"" << viewBox.x << " " << viewBox.y << " " << vbW << " " << vbH << "\">"
+                << "<path d=\"" << pathD << "\"";
+            if (fillColor.a > 0.001f)
+                xml << " fill=\"" << FormatSvgColor(fillColor) << "\" fill-opacity=\"" << fillColor.a << "\"";
+            else
+                xml << " fill=\"none\"";
+            if (evenOdd)
+                xml << " fill-rule=\"evenodd\"";
+            if (strokeColor.a > 0.001f && strokeWidth > 0.001f)
+                xml << " stroke=\"" << FormatSvgColor(strokeColor) << "\" stroke-opacity=\"" << strokeColor.a
+                    << "\" stroke-width=\"" << strokeWidth << "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"";
+            xml << " /></svg>";
+
+            const std::string xmlStr = xml.str();
+            auto* pic = tvg::Picture::gen();
+            auto* canvas = tvg::SwCanvas::gen();
+            if (pic && canvas &&
+                pic->load(xmlStr.data(), static_cast<uint32_t>(xmlStr.size()), "svg", nullptr, true) == tvg::Result::Success)
+            {
+                pic->size(static_cast<float>(targetW), static_cast<float>(targetH));
+                std::vector<uint32_t> buffer(static_cast<size_t>(targetW) * targetH, 0u);
+                if (canvas->target(buffer.data(), targetW, targetW, targetH, tvg::ColorSpace::ABGR8888S) == tvg::Result::Success &&
+                    canvas->add(pic) == tvg::Result::Success)
+                {
+                    canvas->draw(true);
+                    canvas->sync();
+                    delete canvas;
+                    out.Width = targetW;
+                    out.Height = targetH;
+                    out.PixelsRGBA8.resize(static_cast<size_t>(targetW) * targetH * 4u);
+                    std::memcpy(out.PixelsRGBA8.data(), buffer.data(), out.PixelsRGBA8.size());
+                    return true;
+                }
+            }
+            if (pic) tvg::Paint::rel(pic);
+            delete canvas;
+        }
+#endif
         const float vbW = std::max(1e-3f, viewBox.z);
         const float vbH = std::max(1e-3f, viewBox.w);
         const float scale = std::min(static_cast<float>(targetW) / vbW, static_cast<float>(targetH) / vbH);
@@ -800,7 +945,10 @@ namespace NoxUI
     {
         if (svgXml.empty() || maxDim == 0)
             return false;
-
+#ifdef NOXUI_HAS_THORVG
+        if (RasterizeSvgWithThorVG(svgXml, nullptr, maxDim, out))
+            return true;
+#endif
         glm::vec4 viewBox{ 0.0f, 0.0f, 0.0f, 0.0f };
         bool hasViewBox = false;
         float svgW = 0.0f, svgH = 0.0f;
@@ -1064,6 +1212,12 @@ namespace NoxUI
             return false;
         std::ostringstream ss;
         ss << in.rdbuf();
-        return RasterizeString(ss.str(), maxDim, out);
+        const std::string content = ss.str();
+#ifdef NOXUI_HAS_THORVG
+        const std::string rpath = path.parent_path().string();
+        if (RasterizeSvgWithThorVG(content, rpath.empty() ? nullptr : rpath.c_str(), maxDim, out))
+            return true;
+#endif
+        return RasterizeString(content, maxDim, out);
     }
 }

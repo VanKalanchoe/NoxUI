@@ -227,6 +227,20 @@ namespace NoxUI
             resolved = std::filesystem::path(key);
 
         std::error_code ec;
+        if (!resolved.empty() && !std::filesystem::exists(resolved, ec) && s_PathResolver)
+            resolved = s_PathResolver(resolved);
+        if (!resolved.empty() && !std::filesystem::exists(resolved, ec))
+        {
+            std::filesystem::path dir = std::filesystem::current_path(ec);
+            for (int depth = 0; depth < 5 && !dir.empty(); ++depth)
+            {
+                auto cand = dir / resolved;
+                if (std::filesystem::exists(cand, ec)) { resolved = cand; break; }
+                auto parent = dir.parent_path();
+                if (parent == dir) break;
+                dir = parent;
+            }
+        }
         if (!resolved.empty() && std::filesystem::exists(resolved, ec))
         {
             Ref<UIFont> loaded = CreateRef<UIFont>(resolved);

@@ -103,16 +103,24 @@ namespace NoxUI
             const float cellW = availW / static_cast<float>(cols);
             const int rows = static_cast<int>((vis.size() + static_cast<size_t>(cols) - 1) / static_cast<size_t>(cols));
 
+            const bool fillHeight = (HeightMode == UISizeMode::Fill) && (contentRect.Height() > 1.0f);
+            const float uniformRowH = fillHeight
+                ? std::max(0.0f, contentRect.Height() - Spacing * static_cast<float>(rows - 1)) / static_cast<float>(rows)
+                : 0.0f;
+
             float y = contentRect.Min.y;
             for (int r = 0; r < rows; ++r)
             {
-                float rowH = 0.0f;
-                for (int c = 0; c < cols; ++c)
+                float rowH = uniformRowH;
+                if (!fillHeight)
                 {
-                    const size_t idx = static_cast<size_t>(r * cols + c);
-                    if (idx >= vis.size())
-                        break;
-                    rowH = std::max(rowH, vis[idx]->GetDesiredSize().y);
+                    for (int c = 0; c < cols; ++c)
+                    {
+                        const size_t idx = static_cast<size_t>(r * cols + c);
+                        if (idx >= vis.size())
+                            break;
+                        rowH = std::max(rowH, vis[idx]->GetDesiredSize().y);
+                    }
                 }
                 for (int c = 0; c < cols; ++c)
                 {

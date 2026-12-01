@@ -39,6 +39,29 @@ namespace NoxUI
         return s_TextureUploader(width, height, rgba8Pixels, srgb);
     }
 
+    void UIImage::SetTextureUpdater(TextureUpdateCallback updater)
+    {
+        s_TextureUpdater = std::move(updater);
+    }
+
+    bool UIImage::UpdateTextureRGBA8(UITextureID id, uint32_t width, uint32_t height, const void* rgba8Pixels)
+    {
+        if (!s_TextureUpdater || id == kInvalidTextureID || width == 0 || height == 0 || !rgba8Pixels)
+            return false;
+        return s_TextureUpdater(id, width, height, rgba8Pixels);
+    }
+
+    void UIImage::SetTextureDestroyer(TextureDestroyCallback destroyer)
+    {
+        s_TextureDestroyer = std::move(destroyer);
+    }
+
+    void UIImage::DestroyTexture(UITextureID id)
+    {
+        if (s_TextureDestroyer && id != kInvalidTextureID)
+            s_TextureDestroyer(id);
+    }
+
     void UIImage::SetSource(const std::string& path)
     {
         m_Source = path;

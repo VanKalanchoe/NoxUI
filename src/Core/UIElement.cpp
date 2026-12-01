@@ -262,7 +262,7 @@ namespace NoxUI
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
           VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
           GridColumnSpan, Dock, AcceptedDropType);
-        h(m_State, m_HasResolvedStyle, m_StyleSettled);
+        h(m_State, m_HasResolvedStyle, m_StyleSettled, m_NoisePhase);
         for (const auto& g : VisualStateGroups)
             h(g.Name, g.ActiveState);
         if (!m_StyleSettled) // (a transition still running: the box itself; settled, it is the theme's for class / variant / state)
@@ -496,6 +496,12 @@ namespace NoxUI
             m_LoadedTriggersFired = true;
             if (!Triggers.empty())
                 FireTriggers(UITriggerEvent::Loaded);
+        }
+
+        if (NoiseAmount > 0.001f && NoiseSeed < 0.0f)
+        {
+            // Animated film grain stepped at ~24fps cinematic cadence when NoiseSeed < 0.
+            m_NoisePhase = std::fmod(m_NoisePhase + dt * 24.0f, 1000.0f);
         }
 
         if (HoverScale != 1.0f)
@@ -880,10 +886,12 @@ namespace NoxUI
         }
         if (NoiseAmount > 0.001f)
         {
+            const UIColor noiseTint = InlineStyle.FillColor.value_or(UIColor{ 1.0f, 1.0f, 1.0f, 1.0f });
+            const float seedVal = (NoiseSeed < 0.0f) ? (std::floor(m_NoisePhase) * 0.73f - NoiseSeed) : NoiseSeed;
             drawList.AddNoise(
                 m_Bounds.Min, m_Bounds.Max,
-                { 1.0f, 1.0f, 1.0f, 1.0f },
-                NoiseAmount, NoiseMonochromatic, NoiseSeed,
+                noiseTint,
+                NoiseAmount, NoiseMonochromatic, seedVal,
                 m_CurrentStyle.CornerRadius.ToVec4()
             );
         }

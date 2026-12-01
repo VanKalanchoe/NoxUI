@@ -448,7 +448,8 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
                 glowAccum += sampleMSDFMaskInBounds(atlas, samp, input.uv + off, uvLo, uvHi) * w;
                 wSum += w;
             }
-            const float glowA = saturate((glowAccum / wSum) * 1.25) * prim.shadowColor.a;
+            const float spreadFade = 1.0 / (1.0 + prim.shadowBlur * 0.085);
+            const float glowA = saturate((glowAccum / wSum) * spreadFade) * prim.shadowColor.a;
             outColor = float4(prim.shadowColor.rgb, glowA);
         }
 
@@ -499,13 +500,11 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         const float aa = max(fwidth(d), 0.75);
         const float mask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
 
-        const float2 uvBox = (input.localPos + halfSize) / max(halfSize * 2.0, float2(1.0));
-        const float dist = length((uvBox - 0.5) * 2.0);
+        const float2 uvBox = saturate((input.localPos + halfSize) / max(halfSize * 2.0, float2(1.0)));
+        const float2 edgeUV = uvBox * (1.0 - uvBox);
         const float strength = max(prim.extraOrP2P3.x, 0.0);
-        const float sz = clamp(prim.extraOrP2P3.y, 0.01, 1.5);
-        const float innerR = max(0.0, 1.0 - sz * 1.6);
-        const float edge = saturate((dist - innerR) / max(1.41421356 - innerR, 0.05));
-        const float vig = (strength > 0.001) ? (1.0 - exp(-edge * edge * (0.65 + min(strength, 64.0) * 0.065))) : 0.0;
+        const float sz = clamp(prim.extraOrP2P3.y, 0.01, 2.0);
+        const float vig = (strength > 0.001) ? (1.0 - pow(saturate(edgeUV.x * edgeUV.y * strength), sz)) : 0.0;
         outColor = float4(prim.color0.rgb, prim.color0.a * vig * mask);
     }
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_NOISE))
@@ -515,14 +514,23 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         const float aa = max(fwidth(d), 0.75);
         const float mask = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
 
-        const float2 px = floor(input.pixelPos);
-        const float seed = prim.extraOrP2P3.z;
-        const float h1 = frac(sin(dot(px + seed * 17.3, float2(12.9898, 78.233))) * 43758.5453);
-        const float h2 = frac(sin(dot(px + seed * 31.7, float2(39.346, 11.135))) * 43758.5453);
-        const float h3 = frac(sin(dot(px + seed * 53.1, float2(73.156, 52.235))) * 43758.5453);
+        const uint2 p = uint2(max(floor(input.pixelPos), float2(0.0, 0.0)));
+        const uint s = uint(abs(prim.extraOrP2P3.z) * 100.0);
+        uint n1 = p.x * 374761393u + p.y * 668265263u + s * 2246822519u + 1442695041u;
+        n1 = (n1 ^ (n1 >> 13u)) * 1274126177u;
+        n1 ^= (n1 >> 16u);
+        uint n2 = n1 * 747796405u + 2891336453u;
+        n2 = ((n2 >> ((n2 >> 28u) + 4u)) ^ n2) * 277803737u;
+        n2 ^= (n2 >> 22u);
+        uint n3 = n2 * 747796405u + 2891336453u;
+        n3 = ((n3 >> ((n3 >> 28u) + 4u)) ^ n3) * 277803737u;
+        n3 ^= (n3 >> 22u);
+        const float h1 = float(n1 & 0x00FFFFFFu) * (1.0 / 16777215.0);
+        const float h2 = float(n2 & 0x00FFFFFFu) * (1.0 / 16777215.0);
+        const float h3 = float(n3 & 0x00FFFFFFu) * (1.0 / 16777215.0);
         const float3 grain = (prim.extraOrP2P3.y > 0.5) ? float3(h1, h1, h1) : float3(h1, h2, h3);
         const float amount = saturate(prim.extraOrP2P3.x);
-        const float3 rgb = lerp(float3(1.0, 1.0, 1.0), grain, amount) * prim.color0.rgb;
+        const float3 rgb = saturate(prim.color0.rgb + (grain - 0.5) * amount * 1.5);
         outColor = float4(rgb, prim.color0.a * mask);
     }
 
@@ -910,6 +918,48 @@ inline NoxUI::UITextureID NoxUI_ImplNoxRHI_CreateTexture(uint32_t width, uint32_
     return id;
 }
 
+inline bool NoxUI_ImplNoxRHI_UpdateTexture(NoxUI::UITextureID textureId, uint32_t width, uint32_t height, const void* rgba8Pixels)
+{
+    auto* bd = NoxUI::Detail::GetBackendDataPtr();
+    if (!bd || !bd->device || textureId == NoxUI::kInvalidTextureID || width == 0 || height == 0 || !rgba8Pixels)
+        return false;
+
+    std::scoped_lock lock(bd->mutex);
+    auto it = bd->textures.find(textureId);
+    if (it == bd->textures.end() || it->second.width != width || it->second.height != height)
+        return false;
+
+    bd->device->waitIdle();
+    const uint64_t byteSize = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4ull;
+    nri::Buffer staging = bd->device->createBuffer({
+        .size = byteSize,
+        .usage = NRI_BUFFER_USAGE_STAGING
+    });
+    void* mapped = staging.map(0, byteSize);
+    std::memcpy(mapped, rgba8Pixels, static_cast<size_t>(byteSize));
+    staging.unmap();
+
+    bd->uploadAllocator.resetPool();
+    bd->uploadCmd.begin(0, true);
+    const nri::TextureBarrierDesc toWrite[] = { {
+        .texture = it->second.texture.handle(),
+        .before = { nri::AccessBits::ShaderRead, nri::StageBits::Fragment },
+        .after = { nri::AccessBits::TransferWrite, nri::StageBits::Transfer }
+    } };
+    bd->uploadCmd.resourceBarriers(toWrite, {});
+    const size_t mipOffset = 0;
+    it->second.texture.recordUpload(bd->uploadCmd.handle(), staging.handle(), 0, { &mipOffset, 1 });
+    const nri::TextureBarrierDesc toRead[] = { {
+        .texture = it->second.texture.handle(),
+        .before = { nri::AccessBits::TransferWrite, nri::StageBits::Transfer },
+        .after = { nri::AccessBits::ShaderRead, nri::StageBits::Fragment }
+    } };
+    bd->uploadCmd.resourceBarriers(toRead, {});
+    bd->uploadCmd.end(0);
+    bd->device->submitAndWait(bd->uploadCmd, 0);
+    return true;
+}
+
 inline void NoxUI_ImplNoxRHI_DestroyTexture(NoxUI::UITextureID textureId)
 {
     auto* bd = NoxUI::Detail::GetBackendDataPtr();
@@ -1248,6 +1298,14 @@ inline bool NoxUI_ImplNoxRHI_Init(const NoxUI_ImplNoxRHI_InitInfo& info)
     {
         return NoxUI_ImplNoxRHI_CreateTexture(width, height, rgba8Pixels, srgb);
     });
+    NoxUI::UIImage::SetTextureUpdater([](NoxUI::UITextureID id, uint32_t width, uint32_t height, const void* rgba8Pixels) -> bool
+    {
+        return NoxUI_ImplNoxRHI_UpdateTexture(id, width, height, rgba8Pixels);
+    });
+    NoxUI::UIImage::SetTextureDestroyer([](NoxUI::UITextureID id)
+    {
+        NoxUI_ImplNoxRHI_DestroyTexture(id);
+    });
 
     if (info.viewportManager)
     {
@@ -1415,6 +1473,8 @@ inline void NoxUI_ImplNoxRHI_Shutdown()
 
     NoxUI::UIFont::SetAtlasUploadCallback({});
     NoxUI::UIImage::SetTextureUploader({});
+    NoxUI::UIImage::SetTextureUpdater({});
+    NoxUI::UIImage::SetTextureDestroyer({});
     NoxUI::UIFont::ReleaseDefault();
     NoxUI::UIGlyphCache::Get().Clear(); // (its atlas goes with the backend: text falls back to the distance field)
 

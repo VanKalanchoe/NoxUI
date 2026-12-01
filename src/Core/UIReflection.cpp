@@ -17,6 +17,7 @@
 #include "NoxUI/Widgets/UIImage.h"
 #include "NoxUI/Widgets/UIItemsRepeater.h"
 #include "NoxUI/Widgets/UILabel.h"
+#include "NoxUI/Widgets/UILottie.h"
 #include "NoxUI/Widgets/UIPath.h"
 #include "NoxUI/Widgets/UIProgressBar.h"
 #include "NoxUI/Widgets/UIScrollView.h"
@@ -413,6 +414,7 @@ namespace NoxUI
         if (dynamic_cast<const UIBadge*>(&element)) return "Badge";
         if (dynamic_cast<const UIIcon*>(&element)) return "Icon";
         if (dynamic_cast<const UIImage*>(&element)) return "Image";
+        if (dynamic_cast<const UILottie*>(&element)) return "Lottie";
         if (dynamic_cast<const UIVideo*>(&element)) return "Video";
         if (dynamic_cast<const UIItemsRepeater*>(&element)) return "ItemsRepeater";
         if (dynamic_cast<const UIPath*>(&element)) return "Path";
@@ -1392,6 +1394,88 @@ namespace NoxUI
             { "AmbientFallback", "Behavior", UIPropKind::Bool,
               [](const UIElement& e) { return static_cast<const UIVideo&>(e).AmbientSmokeFallback ? std::string() : std::string("false"); },
               [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIVideo&>(e).AmbientSmokeFallback); } }
+        });
+
+        Register<UILottie>("Lottie", "Element", {
+            { "Src", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UILottie&>(e).GetSource(); },
+              [](UIElement& e, std::string_view v) { static_cast<UILottie&>(e).SetSource(std::string(Trim(v))); return true; } },
+            { "Playing", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UILottie&>(e).Playing ? std::string() : std::string("false"); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UILottie&>(e).Playing); } },
+            { "Loop", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UILottie&>(e).Loop ? std::string() : std::string("false"); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UILottie&>(e).Loop); } },
+            { "AutoReverse", "Behavior", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UILottie&>(e).AutoReverse ? std::string("true") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UILottie&>(e).AutoReverse); } },
+            { "Speed", "Behavior", UIPropKind::Float,
+              [](const UIElement& e) {
+                  const float s = static_cast<const UILottie&>(e).Speed;
+                  return s == 1.0f ? std::string() : FormatFloat(s);
+              },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UILottie&>(e).Speed); } },
+            { "Progress", "Behavior", UIPropKind::Float,
+              [](const UIElement& e) {
+                  const float p = static_cast<const UILottie&>(e).GetProgress();
+                  return p <= 0.0f ? std::string() : FormatFloat(p);
+              },
+              [](UIElement& e, std::string_view v) {
+                  float p = 0.0f;
+                  if (!ParseFloat(v, p)) return false;
+                  static_cast<UILottie&>(e).SetProgress(p);
+                  return true;
+              } },
+            { "RenderResolution", "Rendering", UIPropKind::Int,
+              [](const UIElement& e) {
+                  const uint32_t r = static_cast<const UILottie&>(e).RenderResolution;
+                  return r == 256u ? std::string() : std::to_string(r);
+              },
+              [](UIElement& e, std::string_view v) {
+                  uint32_t r = 256u;
+                  if (!ParseUInt(v, r) || r == 0u) return false;
+                  static_cast<UILottie&>(e).RenderResolution = r;
+                  return true;
+              } },
+            { "Stretch", "Layout", UIPropKind::String,
+              [](const UIElement& e) {
+                  switch (static_cast<const UILottie&>(e).Stretch)
+                  {
+                  case UIImageStretch::Fill:          return std::string("Fill");
+                  case UIImageStretch::Uniform:       return std::string("Uniform");
+                  case UIImageStretch::UniformToFill: return std::string("UniformToFill");
+                  case UIImageStretch::None:          return std::string("None");
+                  }
+                  return std::string("Uniform");
+              },
+              [](UIElement& e, std::string_view v) {
+                  v = Trim(v);
+                  auto& l = static_cast<UILottie&>(e);
+                  if (v == "Fill") { l.Stretch = UIImageStretch::Fill; return true; }
+                  if (v == "Uniform" || v == "Contain") { l.Stretch = UIImageStretch::Uniform; return true; }
+                  if (v == "UniformToFill" || v == "Cover") { l.Stretch = UIImageStretch::UniformToFill; return true; }
+                  if (v == "None") { l.Stretch = UIImageStretch::None; return true; }
+                  return false;
+              } },
+            { "Tint", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const UIColor& t = static_cast<const UILottie&>(e).Tint;
+                  if (t.r == 1.0f && t.g == 1.0f && t.b == 1.0f && t.a == 1.0f) return std::string();
+                  return FormatHexColor(t);
+              },
+              [](UIElement& e, std::string_view v) {
+                  auto& l = static_cast<UILottie&>(e);
+                  if (Trim(v).empty()) { l.Tint = { 1, 1, 1, 1 }; return true; }
+                  return ParseHexColor(v, l.Tint);
+              } },
+            { "Radius", "Style", UIPropKind::String,
+              [](const UIElement& e) {
+                  const auto& r = static_cast<const UILottie&>(e).CornerRadius;
+                  if (r.TopLeft == 0.0f && r.TopRight == 0.0f && r.BottomRight == 0.0f && r.BottomLeft == 0.0f)
+                      return std::string();
+                  return FormatCornerRadius(r);
+              },
+              [](UIElement& e, std::string_view v) { return ParseCornerRadius(v, static_cast<UILottie&>(e).CornerRadius); } }
         });
 
         Register<UIItemsRepeater>("ItemsRepeater", "Element", {

@@ -2378,6 +2378,7 @@ namespace NoxUI::Editor
             { EditorIcon::WidgetProgress, "ProgressBar",  "Progress" },
             { EditorIcon::WidgetBadge,    "Badge",        "Badge" },
             { EditorIcon::Palette,        "Image",        "Image" },
+            { EditorIcon::Animation,      "Lottie",       "Lottie" },
             { EditorIcon::Video,          "Video",        "Video" },
             { EditorIcon::Animation,      "Path",         "Path" },
             { EditorIcon::Resources,      "Icon",         "Icon" },
@@ -4717,6 +4718,26 @@ namespace NoxUI::Editor
             contentSec->AddContent(makeRow("Tint", MakeUI<UIColorEdit>(ctx, vid->Tint,
                 [weakSel](const UIColor& c) { if (auto t = weakSel.Lock()) static_cast<UIVideo*>(t.get())->Tint = c; })));
         }
+        else if (auto* lot = dynamic_cast<UILottie*>(sel.get()))
+        {
+            hasContent = true;
+            auto srcIn = MakeUI<UITextInput>(lot->GetSource(), "assets/...lottie.json");
+            srcIn->WidthMode = UISizeMode::Fill;
+            srcIn->OnChanged = [weakSel](const std::string& v) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->SetSource(v); };
+            contentSec->AddContent(makeRow("Source", srcIn));
+            contentSec->AddContent(makeRow("Playing", MakeUI<UIToggleSwitch>("", lot->Playing,
+                [weakSel](bool v) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->Playing = v; })));
+            contentSec->AddContent(makeRow("Loop", MakeUI<UIToggleSwitch>("", lot->Loop,
+                [weakSel](bool v) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->Loop = v; })));
+            contentSec->AddContent(makeRow("AutoReverse", MakeUI<UIToggleSwitch>("", lot->AutoReverse,
+                [weakSel](bool v) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->AutoReverse = v; })));
+            contentSec->AddContent(makeRow("Speed", makeDrag(lot->Speed, 0.05f, 0.0f, 5.0f, "{:.2f}x",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->Speed = v; })));
+            contentSec->AddContent(makeRow("Resolution", makeDrag(static_cast<float>(lot->RenderResolution), 8.0f, 32.0f, 1024.0f, "{:.0f} px",
+                [weakSel](float v) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->RenderResolution = static_cast<uint32_t>(std::clamp(v, 32.0f, 1024.0f)); })));
+            contentSec->AddContent(makeRow("Tint", MakeUI<UIColorEdit>(ctx, lot->Tint,
+                [weakSel](const UIColor& c) { if (auto t = weakSel.Lock()) static_cast<UILottie*>(t.get())->Tint = c; })));
+        }
         else if (auto* stack = dynamic_cast<UIStackBox*>(sel.get()))
         {
             hasContent = true;
@@ -6042,6 +6063,20 @@ namespace NoxUI::Editor
     void UIEditorWorkspace::SetStatus(std::string msg)
     {
         if (m_StatusLabel) m_StatusLabel->Text = std::move(msg);
+    }
+
+    bool UIEditorWorkspace::HasActiveAnimatedWidgets(const UIElement* el)
+    {
+        if (!el || !el->Visible)
+            return false;
+        if (const auto* lot = dynamic_cast<const UILottie*>(el))
+            if (lot->Playing && lot->IsLoaded()) return true;
+        if (el->NoiseAmount > 0.0f && el->NoiseSeed < 0.0f)
+            return true;
+        for (const auto& child : el->GetChildren())
+            if (HasActiveAnimatedWidgets(child.get()))
+                return true;
+        return false;
     }
 
     void UIEditorWorkspace::HashState(UIStateHasher& h) const

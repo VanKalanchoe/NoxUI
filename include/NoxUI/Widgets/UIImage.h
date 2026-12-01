@@ -35,6 +35,14 @@ namespace NoxUI
         static void SetTextureUploader(TextureUploadCallback uploader);
         static UITextureID UploadTextureRGBA8(uint32_t width, uint32_t height, const void* rgba8Pixels, bool srgb = true);
 
+        using TextureUpdateCallback = std::function<bool(UITextureID id, uint32_t width, uint32_t height, const void* rgba8Pixels)>;
+        static void SetTextureUpdater(TextureUpdateCallback updater);
+        static bool UpdateTextureRGBA8(UITextureID id, uint32_t width, uint32_t height, const void* rgba8Pixels);
+
+        using TextureDestroyCallback = std::function<void(UITextureID id)>;
+        static void SetTextureDestroyer(TextureDestroyCallback destroyer);
+        static void DestroyTexture(UITextureID id);
+
         UITextureID TextureId = kInvalidTextureID;
         UIVec2 UVMin{ 0.0f, 0.0f };
         UIVec2 UVMax{ 1.0f, 1.0f };
@@ -54,5 +62,7 @@ namespace NoxUI
         UIVec2 m_Desired{ 64.0f, 64.0f };
         inline static TextureLoadCallback s_TextureLoader;
         inline static TextureUploadCallback s_TextureUploader;
+        inline static TextureUpdateCallback s_TextureUpdater;
+        inline static TextureDestroyCallback s_TextureDestroyer;
     };
 }
