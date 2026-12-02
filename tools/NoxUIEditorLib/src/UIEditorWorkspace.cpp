@@ -1552,7 +1552,7 @@ namespace NoxUI::Editor
         else
         {
             Ref<UIElement> blank = UIMarkup::LoadXmlString(
-                R"(<OverlayBox Name="Root" Width="Fill" Height="Fill" HitTest="PassThrough"></OverlayBox>)");
+                R"(<Overlay Name="Root" Width="Fill" Height="Fill" HitTest="PassThrough"></Overlay>)");
             if (blank)
                 AttachDocument(blank);
         }
@@ -1765,6 +1765,7 @@ namespace NoxUI::Editor
             }
         }
         if (title == "XML Code") RefreshCodeView();
+        if (title == "Resources" && !m_ResourcesPopulated) RebuildResourcesPanel(false);
         SetStatus("Focused " + title + " panel.");
     }
 
@@ -3207,10 +3208,34 @@ namespace NoxUI::Editor
 
     Ref<UIElement> UIEditorWorkspace::BuildResourcesPanel()
     {
-        auto root = MakeUI<UIScrollView>();
+        class LazyResourcesScrollView final : public UIScrollView
+        {
+        public:
+            std::function<void()> OnFirstShow;
+            bool Populated = false;
+
+        protected:
+            UIVec2 ComputeDesiredSize() override
+            {
+                if (!Populated)
+                {
+                    Populated = true;
+                    if (OnFirstShow)
+                        OnFirstShow();
+                }
+                return UIScrollView::ComputeDesiredSize();
+            }
+        };
+
+        auto root = CreateRef<LazyResourcesScrollView>();
         root->WidthMode = UISizeMode::Fill;
         root->HeightMode = UISizeMode::Fill;
         root->Padding = UIThickness::All(8.0f);
+        root->OnFirstShow = [this]()
+        {
+            if (!m_ResourcesPopulated)
+                RebuildResourcesPanel(false);
+        };
 
         auto stack = MakeUI<UIStackBox>(UIOrientation::Vertical, 8.0f);
         stack->WidthMode = UISizeMode::Fill;
@@ -3222,12 +3247,21 @@ namespace NoxUI::Editor
         fontSec->AddContent(m_FontAssetsList);
         stack->AddChild(fontSec);
 
-        // 2. Live Visual Image & SVG Assets Browser (scans assets/ dynamically!)
+        // 2. Live Visual Image & SVG Assets Browser (scans project assets lazily on first open)
         auto imgSec = MakeUI<UICollapsingHeader>("Assets Browser (Images & SVG)", true);
+        auto imgStack = MakeUI<UIStackBox>(UIOrientation::Vertical, 6.0f);
+        imgStack->WidthMode = UISizeMode::Fill;
+        auto refreshBtn = MakeUI<UIButton>("Refresh Project Images", [this]() { RebuildResourcesPanel(true); });
+        refreshBtn->StyleClasses.push_back("compact");
+        refreshBtn->WidthMode = UISizeMode::Fill;
+        refreshBtn->HeightMode = UISizeMode::Fixed;
+        refreshBtn->FixedSize = { 0.0f, 24.0f };
+        imgStack->AddChild(refreshBtn);
         m_ImageAssetsGrid = MakeUI<UIGridBox>(2, 6.0f, 6.0f);
         m_ImageAssetsGrid->MinColumnWidth = 96.0f;
         m_ImageAssetsGrid->WidthMode = UISizeMode::Fill;
-        imgSec->AddContent(m_ImageAssetsGrid);
+        imgStack->AddChild(m_ImageAssetsGrid);
+        imgSec->AddContent(imgStack);
         stack->AddChild(imgSec);
 
         // 2b. Brush & Style Presets (1-click apply to selected element!)
@@ -3281,7 +3315,6 @@ namespace NoxUI::Editor
         stack->AddChild(cssSec);
 
         root->AddChild(stack);
-        RebuildResourcesPanel();
         return root;
     }
 
@@ -4428,7 +4461,8 @@ namespace NoxUI::Editor
         RebuildHierarchy();
         RebuildInspector();
         RebuildInteractivityPanel();
-        RebuildResourcesPanel();
+        if (m_ResourcesPopulated)
+            RebuildResourcesPanel(false);
     }
 
     void UIEditorWorkspace::SetLightTheme(bool light)
@@ -4438,7 +4472,11 @@ namespace NoxUI::Editor
         Ref<UITheme> next = CreateStudioTheme(m_LightTheme);
         if (OnThemeChanged) OnThemeChanged(next);
         else if (UIContext* ctx = UIContext::GetCurrent()) ctx->SetTheme(next);
-        RebuildResourcesPanel();
+        if (m_ResourcesPopulated)
+        {
+            if (m_ThemeList) m_ThemeList->ClearChildren();
+            RebuildResourcesPanel(false);
+        }
         SetStatus(m_LightTheme ? "Switched to Light theme." : "Switched to Dark theme.");
     }
 
@@ -5650,8 +5688,9 @@ namespace NoxUI::Editor
         }
     }
 
-    void UIEditorWorkspace::RebuildResourcesPanel()
+    void UIEditorWorkspace::RebuildResourcesPanel(bool forceRescanAssets)
     {
+        m_ResourcesPopulated = true;
         UIContext* ctx = m_Context ? m_Context : UIContext::GetCurrent();
         const Ref<UIElement> sel = m_Selected.Lock();
         const std::string activeFont = sel ? sel->FontName : std::string();
@@ -5768,30 +5807,67 @@ namespace NoxUI::Editor
             }
         }
 
-        // 2. Live Image & SVG Assets Browser: dynamically scans assets/ (+ fallback curated list)
-        if (m_ImageAssetsGrid && m_ImageAssetsGrid->GetChildren().empty())
+        // 2. Live Image & SVG Assets Browser: scans project assets (EmbeddedMode) or assets/ (standalone)
+        if (m_ImageAssetsGrid && (forceRescanAssets || m_ImageAssetsGrid->GetChildren().empty()))
         {
+            if (forceRescanAssets)
+                m_ImageAssetsGrid->ClearChildren();
+
             struct AssetEntry { std::string Path; std::string Display; std::string Ext; bool IsIcon; };
             std::vector<AssetEntry> discovered;
             std::error_code ec;
-            if (std::filesystem::exists("assets", ec) && std::filesystem::is_directory("assets", ec))
+
+            std::filesystem::path scanRoot;
+            if (m_Options.EmbeddedMode)
+                scanRoot = m_ProjectAssetRoot;
+            else
+                scanRoot = !m_ProjectAssetRoot.empty() ? m_ProjectAssetRoot : std::filesystem::path("assets");
+
+            constexpr size_t kMaxAssetTiles = 32;
+            constexpr uintmax_t kMaxThumbBytes = 4u * 1024u * 1024u;
+            if (!scanRoot.empty() && std::filesystem::exists(scanRoot, ec) && std::filesystem::is_directory(scanRoot, ec))
             {
-                for (const auto& de : std::filesystem::recursive_directory_iterator("assets", ec))
+                auto it = std::filesystem::recursive_directory_iterator(
+                    scanRoot, std::filesystem::directory_options::skip_permission_denied, ec);
+                for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
                 {
+                    const auto& de = *it;
+                    if (de.is_directory(ec))
+                    {
+                        const std::string dirName = ToLowerStr(de.path().filename().string());
+                        if (!dirName.empty() && (dirName[0] == '.' || dirName == "shadercache" || dirName == "cache" || dirName == "bin" || dirName == "obj"))
+                            it.disable_recursion_pending();
+                        continue;
+                    }
                     if (!de.is_regular_file(ec)) continue;
                     std::string ext = ToLowerStr(de.path().extension().string());
                     if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".svg")
                         continue;
-                    std::string rel = de.path().generic_string();
+                    const uintmax_t fsize = de.file_size(ec);
+                    if (!ec && fsize > kMaxThumbBytes)
+                        continue;
+
+                    std::string rel;
+                    if (m_Options.EmbeddedMode)
+                    {
+                        std::filesystem::path relPath = std::filesystem::relative(de.path(), scanRoot, ec);
+                        rel = ec ? de.path().generic_string() : relPath.generic_string();
+                    }
+                    else
+                    {
+                        rel = de.path().generic_string();
+                    }
                     std::string stem = de.path().stem().string();
                     std::string extUp = ext.substr(1);
                     for (char& ch : extUp) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                     const bool isIcon = (ext == ".svg" || ext == ".png");
                     discovered.push_back({ rel, stem, extUp, isIcon });
+                    if (discovered.size() >= kMaxAssetTiles)
+                        break;
                 }
                 std::sort(discovered.begin(), discovered.end(), [](const AssetEntry& a, const AssetEntry& b) { return a.Path < b.Path; });
             }
-            if (discovered.empty())
+            if (discovered.empty() && !m_Options.EmbeddedMode)
             {
                 discovered = {
                     { "assets/templates/hytale_world.jpg",     "hytale_world",     "JPG", false },
@@ -5807,6 +5883,12 @@ namespace NoxUI::Editor
                     { "assets/templates/item_potion.png",      "item_potion",      "PNG", true  },
                     { "assets/templates/item_shield.png",      "item_shield",      "PNG", true  }
                 };
+            }
+            if (discovered.empty())
+            {
+                auto emptyLbl = MakeUI<UILabel>("No PNG / JPG / SVG assets found in project.", 13.5f);
+                emptyLbl->InlineStyle.TextToken = "$TextMuted";
+                m_ImageAssetsGrid->AddChild(emptyLbl);
             }
 
             for (const auto& entry : discovered)
@@ -5959,7 +6041,7 @@ namespace NoxUI::Editor
         }
 
         // 3. Theme Color Resources ($Tokens)
-        if (!m_ThemeList) return;
+        if (!m_ThemeList || (!forceRescanAssets && !m_ThemeList->GetChildren().empty())) return;
         m_ThemeList->ClearChildren();
         if (!ctx || !ctx->GetTheme()) return;
 

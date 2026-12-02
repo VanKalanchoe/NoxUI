@@ -134,7 +134,7 @@ namespace NoxUI::Editor
         void RebuildInteractivityPanel();
         void RebuildPalette();
         void RebuildDataPanel();
-        void RebuildResourcesPanel();
+        void RebuildResourcesPanel(bool forceRescanAssets = false);
         void RefreshStoryboardSelector();
         void RefreshCodeView();
         void ValidateCodeLive();
@@ -244,6 +244,7 @@ namespace NoxUI::Editor
 
         // Data & Resources dynamic containers
         int m_ActiveDataSet = 0;
+        bool m_ResourcesPopulated = false;
         std::vector<Ref<UIButton>> m_DataSetBtns;
         Ref<UIStackBox> m_DataCollectionsList;
         Ref<UIStackBox> m_FontAssetsList;

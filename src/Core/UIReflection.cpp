@@ -376,8 +376,16 @@ namespace NoxUI
         m_Types[info.TagName] = std::move(info);
     }
 
+    static std::string_view NormalizeTagAlias(std::string_view tagName)
+    {
+        if (tagName == "OverlayBox")
+            return "Overlay";
+        return tagName;
+    }
+
     Ref<UIElement> UIRegistry::Create(std::string_view tagName) const
     {
+        tagName = NormalizeTagAlias(tagName);
         if (auto it = m_Types.find(tagName); it != m_Types.end() && it->second.Factory)
             return it->second.Factory();
         return nullptr;
@@ -385,6 +393,7 @@ namespace NoxUI
 
     const UIWidgetTypeInfo* UIRegistry::FindType(std::string_view tagName) const
     {
+        tagName = NormalizeTagAlias(tagName);
         if (auto it = m_Types.find(tagName); it != m_Types.end())
             return &it->second;
         return nullptr;
