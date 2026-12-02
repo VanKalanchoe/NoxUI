@@ -1503,14 +1503,20 @@ namespace NoxUI::Editor
         return m_Storyboard;
     }
 
-    UIEditorWorkspace::UIEditorWorkspace(UIContext* context)
+    UIEditorWorkspace::UIEditorWorkspace(UIContext* context, UIEditorOptions options)
         : m_Context(context)
+        , m_Options(options)
     {
         WidthMode = UISizeMode::Fill;
         HeightMode = UISizeMode::Fill;
         StyleClass = "Background";
         DrawBackground = true;
         Focusable = true;
+        if (m_Options.EmbeddedMode)
+        {
+            m_ArtboardSize = { 1280.0f, 720.0f };
+            m_StageZoom = 0.65f;
+        }
         BuildChrome();
 
         // Hook declarative Trigger PlayStoryboard / StopStoryboard & InvokeCommand actions to this workspace
@@ -1539,7 +1545,17 @@ namespace NoxUI::Editor
                 self->ShowPreviewToast("Command '" + std::string(cmdName) + "'" + (param.empty() ? "" : (" (" + std::string(param) + ")")));
         });
 
-        LoadTemplate(0);
+        if (m_Options.LoadDefaultTemplate && !m_Options.EmbeddedMode)
+        {
+            LoadTemplate(0);
+        }
+        else
+        {
+            Ref<UIElement> blank = UIMarkup::LoadXmlString(
+                R"(<OverlayBox Name="Root" Width="Fill" Height="Fill" HitTest="PassThrough"></OverlayBox>)");
+            if (blank)
+                AttachDocument(blank);
+        }
     }
 
     void UIEditorWorkspace::OnUpdate(float dt)
@@ -1800,7 +1816,8 @@ namespace NoxUI::Editor
             p.replace_extension(".nuib");
             CookDocument(p);
         });
-        m_ThemeBtn = addRailBtn("RailTheme", EditorIcon::Sun, "Toggle Dark / Light Theme", [this]() { SetLightTheme(!m_LightTheme); });
+        if (!m_Options.EmbeddedMode)
+            m_ThemeBtn = addRailBtn("RailTheme", EditorIcon::Sun, "Toggle Dark / Light Theme", [this]() { SetLightTheme(!m_LightTheme); });
 
         rootDock->AddChild(m_ActivityRail);
 
@@ -1905,18 +1922,21 @@ namespace NoxUI::Editor
         liveLbl->InlineStyle.TextColor = UIColor{ 0.86f, 0.89f, 0.94f, 1.0f };
         fsBar->AddChild(liveLbl);
 
-        m_FullscreenTemplateDrop = MakeUI<UIDropdown>(m_Context,
-            std::vector<std::string>{ "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas" }, 0,
-            [this](int idx)
-            {
-                LoadTemplate(idx);
-                if (m_FullscreenPreview)
-                    ReplayIntroAnimation();
-            });
-        m_FullscreenTemplateDrop->WidthMode = UISizeMode::Fixed;
-        m_FullscreenTemplateDrop->FixedSize = { 160.0f, 24.0f };
-        m_FullscreenTemplateDrop->VAlign = UIAlignment::Center;
-        fsBar->AddChild(m_FullscreenTemplateDrop);
+        if (!m_Options.EmbeddedMode)
+        {
+            m_FullscreenTemplateDrop = MakeUI<UIDropdown>(m_Context,
+                std::vector<std::string>{ "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas" }, 0,
+                [this](int idx)
+                {
+                    LoadTemplate(idx);
+                    if (m_FullscreenPreview)
+                        ReplayIntroAnimation();
+                });
+            m_FullscreenTemplateDrop->WidthMode = UISizeMode::Fixed;
+            m_FullscreenTemplateDrop->FixedSize = { 160.0f, 24.0f };
+            m_FullscreenTemplateDrop->VAlign = UIAlignment::Center;
+            fsBar->AddChild(m_FullscreenTemplateDrop);
+        }
 
         // Unified Game-Engine UI Scale Selector (Auto Reference Resolution OR Minecraft-style fixed percentage!)
         m_FullscreenScaleDrop = MakeUI<UIDropdown>(m_Context,
@@ -2046,13 +2066,16 @@ namespace NoxUI::Editor
         bar->DrawBackground = true;
         bar->Padding = UIThickness::Symmetric(8.0f, 4.0f);
 
-        m_TemplateDrop = MakeUI<UIDropdown>(m_Context,
-            std::vector<std::string>{ "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas" }, 0,
-            [this](int idx) { LoadTemplate(idx); });
-        m_TemplateDrop->WidthMode = UISizeMode::Fixed;
-        m_TemplateDrop->FixedSize = { 160.0f, 26.0f };
-        m_TemplateDrop->VAlign = UIAlignment::Center;
-        bar->AddChild(m_TemplateDrop);
+        if (!m_Options.EmbeddedMode)
+        {
+            m_TemplateDrop = MakeUI<UIDropdown>(m_Context,
+                std::vector<std::string>{ "Hytale HUD", "Minecraft Launcher", "Ombras Select", "AAA Settings", "Blank Canvas" }, 0,
+                [this](int idx) { LoadTemplate(idx); });
+            m_TemplateDrop->WidthMode = UISizeMode::Fixed;
+            m_TemplateDrop->FixedSize = { 160.0f, 26.0f };
+            m_TemplateDrop->VAlign = UIAlignment::Center;
+            bar->AddChild(m_TemplateDrop);
+        }
 
         auto addFlatBtn = [&](const char* name, EditorIcon ic, const char* tip, std::function<void()> fn) -> Ref<StudioIconButton>
         {
@@ -2101,7 +2124,8 @@ namespace NoxUI::Editor
         bar->AddChild(MakeUI<UISpacer>(1.0f));
 
         auto artDrop = MakeUI<UIDropdown>(m_Context,
-            std::vector<std::string>{ "748 x 492", "960 x 540", "1280 x 720", "1920 x 1080", "Phone 390", "Fill Stage" }, 0,
+            std::vector<std::string>{ "748 x 492", "960 x 540", "1280 x 720", "1920 x 1080", "Phone 390", "Fill Stage" },
+            m_Options.EmbeddedMode ? 2 : 0,
             [this](int idx)
             {
                 if (idx == 0) { SetArtboardSize(748, 492, "748x492"); m_StageZoom = 1.0f; }
@@ -2197,16 +2221,19 @@ namespace NoxUI::Editor
         pane->Padding = UIThickness::All(8.0f);
 
         auto hdr = MakeUI<UIStackBox>(UIOrientation::Horizontal, 6.0f);
-        m_PathInput = MakeUI<UITextInput>(m_CurrentPath.string(), "screen.nui");
-        m_PathInput->WidthMode = UISizeMode::Fixed;
-        m_PathInput->FixedSize = { 180.0f, 26.0f };
-        m_PathInput->VAlign = UIAlignment::Center;
-        hdr->AddChild(m_PathInput);
+        if (!m_Options.EmbeddedMode)
+        {
+            m_PathInput = MakeUI<UITextInput>(m_CurrentPath.string(), "screen.nui");
+            m_PathInput->WidthMode = UISizeMode::Fixed;
+            m_PathInput->FixedSize = { 180.0f, 26.0f };
+            m_PathInput->VAlign = UIAlignment::Center;
+            hdr->AddChild(m_PathInput);
 
-        auto loadBtn = MakeUI<UIButton>("Load", [this]() { LoadDocument(m_PathInput->Text); });
-        loadBtn->StyleClasses.push_back("compact");
-        loadBtn->VAlign = UIAlignment::Center;
-        hdr->AddChild(loadBtn);
+            auto loadBtn = MakeUI<UIButton>("Load", [this]() { LoadDocument(m_PathInput->Text); });
+            loadBtn->StyleClasses.push_back("compact");
+            loadBtn->VAlign = UIAlignment::Center;
+            hdr->AddChild(loadBtn);
+        }
 
         hdr->AddChild(MakeUI<UISpacer>(1.0f));
 
@@ -4325,6 +4352,8 @@ namespace NoxUI::Editor
         if (m_UndoStack.size() > 40) m_UndoStack.erase(m_UndoStack.begin());
         m_RedoStack.clear();
         UpdateHistoryButtons();
+        if (OnModified)
+            OnModified();
     }
 
     void UIEditorWorkspace::Undo()

@@ -20,13 +20,22 @@ namespace NoxUI::Editor
         Play
     };
 
-    // Embeddable Noesis Studio-grade Visual UI Editor built on UIDockSpace (movable/dockable/floatable panels,
+    struct UIEditorOptions
+    {
+        // True when hosted inside a game engine editor (hides standalone demo templates, raw file-path bar,
+        // and Dark/Light theme switcher so the workspace blends natively with the host editor).
+        bool EmbeddedMode = false;
+        // True for standalone NoxUIEditor (loads showcase template on startup); false starts with a clean blank canvas.
+        bool LoadDefaultTemplate = true;
+    };
+
+    // Embeddable Visual UI Editor built on UIDockSpace (movable/dockable/floatable panels,
     // viewport adorners & direct resize, keyframe Animation Timeline, Design-Time DataContext bindings, and Resources/CSS).
     class UIEditorWorkspace : public UIElement
     {
     public:
         NOXUI_STATE_HASH(UIEditorWorkspace)
-        explicit UIEditorWorkspace(UIContext* context = nullptr);
+        explicit UIEditorWorkspace(UIContext* context = nullptr, UIEditorOptions options = {});
 
         void SetContext(UIContext* context) { m_Context = context; if (m_DockSpace) m_DockSpace->SetContext(context); }
 
@@ -89,6 +98,7 @@ namespace NoxUI::Editor
 
         std::function<void(const Ref<UITheme>&)> OnThemeChanged;
         std::function<void(const std::filesystem::path&)> OnDocumentSaved;
+        std::function<void()> OnModified;
 
     protected:
         void OnUpdate(float dt) override;
@@ -136,6 +146,7 @@ namespace NoxUI::Editor
         void SetStatus(std::string msg);
 
         UIContext* m_Context = nullptr;
+        UIEditorOptions m_Options{};
         Ref<UIElement> m_DocRoot;
         WeakRef<UIElement> m_Selected;
         std::filesystem::path m_CurrentPath = "screen.nui";
