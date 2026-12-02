@@ -136,29 +136,36 @@ namespace NoxUI
         std::string rpath;
         if (payload.empty() && !m_Source.empty())
         {
-            std::filesystem::path resolved(m_Source);
-            std::error_code ec;
-            if (!std::filesystem::exists(resolved, ec) && s_PathResolver)
-                resolved = s_PathResolver(resolved);
-            if (!std::filesystem::exists(resolved, ec))
+            if (s_BytesLoader && s_BytesLoader(m_Source, payload) && !payload.empty())
             {
-                std::filesystem::path dir = std::filesystem::current_path(ec);
-                for (int depth = 0; depth < 5 && !dir.empty(); ++depth)
-                {
-                    auto cand = dir / resolved;
-                    if (std::filesystem::exists(cand, ec)) { resolved = cand; break; }
-                    auto parent = dir.parent_path();
-                    if (parent == dir) break;
-                    dir = parent;
-                }
+                // Loaded directly from host VFS / packed archive.
             }
-            std::ifstream in(resolved, std::ios::binary);
-            if (!in)
-                return;
-            std::ostringstream ss;
-            ss << in.rdbuf();
-            payload = ss.str();
-            rpath = resolved.parent_path().string();
+            else
+            {
+                std::filesystem::path resolved(m_Source);
+                std::error_code ec;
+                if (!std::filesystem::exists(resolved, ec) && s_PathResolver)
+                    resolved = s_PathResolver(resolved);
+                if (!std::filesystem::exists(resolved, ec))
+                {
+                    std::filesystem::path dir = std::filesystem::current_path(ec);
+                    for (int depth = 0; depth < 5 && !dir.empty(); ++depth)
+                    {
+                        auto cand = dir / resolved;
+                        if (std::filesystem::exists(cand, ec)) { resolved = cand; break; }
+                        auto parent = dir.parent_path();
+                        if (parent == dir) break;
+                        dir = parent;
+                    }
+                }
+                std::ifstream in(resolved, std::ios::binary);
+                if (!in)
+                    return;
+                std::ostringstream ss;
+                ss << in.rdbuf();
+                payload = ss.str();
+                rpath = resolved.parent_path().string();
+            }
         }
         if (payload.empty())
             return;

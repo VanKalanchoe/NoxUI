@@ -39,6 +39,9 @@ namespace NoxUI
         using PathResolver = std::function<std::filesystem::path(const std::filesystem::path&)>;
         static void SetPathResolver(PathResolver resolver) { s_PathResolver = std::move(resolver); }
 
+        using BytesLoader = std::function<bool(const std::string& path, std::string& outBytes)>;
+        static void SetBytesLoader(BytesLoader loader) { s_BytesLoader = std::move(loader); }
+
         bool Playing = true;
         bool Loop = true;
         bool AutoReverse = false;
@@ -77,5 +80,6 @@ namespace NoxUI
         std::vector<uint8_t> m_PixelBuf;
 
         inline static PathResolver s_PathResolver;
+        inline static BytesLoader s_BytesLoader;
     };
 }

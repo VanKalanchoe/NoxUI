@@ -1465,6 +1465,15 @@ inline bool NoxUI_ImplNoxRHI_Init(const NoxUI_ImplNoxRHI_InitInfo& info)
     return true;
 }
 
+inline void NoxUI_ImplNoxRHI_ReleaseViewportSlot(uint32_t viewportSlot)
+{
+    auto* bd = NoxUI::Detail::GetBackendDataPtr();
+    if (!bd)
+        return;
+    for (uint32_t f = 0; f < bd->framesInFlight; ++f)
+        bd->geometry.erase(NoxUI::Detail::MakeGeometryKey(viewportSlot, f));
+}
+
 inline void NoxUI_ImplNoxRHI_Shutdown()
 {
     auto*& bdPtr = NoxUI::Detail::GetBackendDataPtr();

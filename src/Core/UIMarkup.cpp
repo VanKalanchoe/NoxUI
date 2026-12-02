@@ -546,7 +546,7 @@ namespace NoxUI::UIMarkup
         // Cooked binary (.nuib) helpers
         // ---------------------------------------------------------------------
         constexpr uint32_t kNuibMagic = 0x4249554Eu; // "NUIB" little-endian
-        constexpr uint32_t kNuibVersion = 1u;
+        constexpr uint32_t kNuibVersion = 2u;
 
         void WriteU32(std::vector<uint8_t>& buf, uint32_t v)
         {
@@ -596,6 +596,44 @@ namespace NoxUI::UIMarkup
                     WriteU32(NodeStream, Intern(k));
                     WriteU32(NodeStream, Intern(v));
                 }
+
+                // v2: VisualStateGroups
+                WriteU32(NodeStream, static_cast<uint32_t>(elem.VisualStateGroups.size()));
+                for (const UIVisualStateGroup& grp : elem.VisualStateGroups)
+                {
+                    WriteU32(NodeStream, Intern(grp.Name));
+                    WriteU32(NodeStream, static_cast<uint32_t>(grp.States.size()));
+                    for (const UIVisualState& st : grp.States)
+                    {
+                        WriteU32(NodeStream, Intern(st.Name));
+                        WriteU32(NodeStream, Intern(st.StoryboardName));
+                        WriteU32(NodeStream, static_cast<uint32_t>(st.Setters.size()));
+                        for (const UIStateSetter& setter : st.Setters)
+                        {
+                            WriteU32(NodeStream, Intern(setter.TargetName));
+                            WriteU32(NodeStream, Intern(setter.Property));
+                            WriteU32(NodeStream, Intern(setter.Value));
+                        }
+                    }
+                }
+
+                // v2: Triggers
+                WriteU32(NodeStream, static_cast<uint32_t>(elem.Triggers.size()));
+                for (const UITrigger& tr : elem.Triggers)
+                {
+                    WriteU32(NodeStream, static_cast<uint32_t>(tr.Event));
+                    WriteU32(NodeStream, Intern(tr.BindingKey));
+                    WriteU32(NodeStream, Intern(tr.CompareValue));
+                    WriteU32(NodeStream, static_cast<uint32_t>(tr.Actions.size()));
+                    for (const UITriggerAction& act : tr.Actions)
+                    {
+                        WriteU32(NodeStream, static_cast<uint32_t>(act.Kind));
+                        WriteU32(NodeStream, Intern(act.TargetName));
+                        WriteU32(NodeStream, Intern(act.Property));
+                        WriteU32(NodeStream, Intern(act.Value));
+                    }
+                }
+
                 const bool generated = dynamic_cast<const UIItemsRepeater*>(&elem) != nullptr;
                 WriteU32(NodeStream, generated ? 0u : static_cast<uint32_t>(elem.GetChildren().size()));
                 if (!generated)
@@ -604,7 +642,7 @@ namespace NoxUI::UIMarkup
             }
         };
 
-        Ref<UIElement> ReadBinaryNode(const uint8_t* data, size_t size, size_t& cursor, const std::vector<std::string>& strings, std::string& err)
+        Ref<UIElement> ReadBinaryNode(const uint8_t* data, size_t size, size_t& cursor, uint32_t version, const std::vector<std::string>& strings, std::string& err)
         {
             uint32_t tagId = 0, propCount = 0;
             if (!ReadU32(data, size, cursor, tagId) || !ReadU32(data, size, cursor, propCount) || tagId >= strings.size())
@@ -631,6 +669,97 @@ namespace NoxUI::UIMarkup
                 if (!TryRecordBinding(*elem, strings[kId], strings[vId]))
                     reg.SetProperty(*elem, strings[kId], strings[vId]);
             }
+
+            if (version >= 2u)
+            {
+                uint32_t groupCount = 0;
+                if (!ReadU32(data, size, cursor, groupCount))
+                {
+                    err = "Corrupt .nuib visual state group count";
+                    return nullptr;
+                }
+                elem->VisualStateGroups.reserve(groupCount);
+                for (uint32_t g = 0; g < groupCount; ++g)
+                {
+                    uint32_t gNameId = 0, stateCount = 0;
+                    if (!ReadU32(data, size, cursor, gNameId) || !ReadU32(data, size, cursor, stateCount) ||
+                        gNameId >= strings.size())
+                    {
+                        err = "Corrupt .nuib visual state group";
+                        return nullptr;
+                    }
+                    UIVisualStateGroup grp;
+                    grp.Name = strings[gNameId];
+                    grp.States.reserve(stateCount);
+                    for (uint32_t s = 0; s < stateCount; ++s)
+                    {
+                        uint32_t sNameId = 0, sbNameId = 0, setterCount = 0;
+                        if (!ReadU32(data, size, cursor, sNameId) || !ReadU32(data, size, cursor, sbNameId) ||
+                            !ReadU32(data, size, cursor, setterCount) ||
+                            sNameId >= strings.size() || sbNameId >= strings.size())
+                        {
+                            err = "Corrupt .nuib visual state";
+                            return nullptr;
+                        }
+                        UIVisualState st;
+                        st.Name = strings[sNameId];
+                        st.StoryboardName = strings[sbNameId];
+                        st.Setters.reserve(setterCount);
+                        for (uint32_t k = 0; k < setterCount; ++k)
+                        {
+                            uint32_t tId = 0, pId = 0, vId = 0;
+                            if (!ReadU32(data, size, cursor, tId) || !ReadU32(data, size, cursor, pId) ||
+                                !ReadU32(data, size, cursor, vId) ||
+                                tId >= strings.size() || pId >= strings.size() || vId >= strings.size())
+                            {
+                                err = "Corrupt .nuib state setter";
+                                return nullptr;
+                            }
+                            st.Setters.push_back(UIStateSetter{ strings[tId], strings[pId], strings[vId] });
+                        }
+                        grp.States.push_back(std::move(st));
+                    }
+                    elem->VisualStateGroups.push_back(std::move(grp));
+                }
+
+                uint32_t triggerCount = 0;
+                if (!ReadU32(data, size, cursor, triggerCount))
+                {
+                    err = "Corrupt .nuib trigger count";
+                    return nullptr;
+                }
+                elem->Triggers.reserve(triggerCount);
+                for (uint32_t t = 0; t < triggerCount; ++t)
+                {
+                    uint32_t evEnum = 0, bindId = 0, cmpId = 0, actCount = 0;
+                    if (!ReadU32(data, size, cursor, evEnum) || !ReadU32(data, size, cursor, bindId) ||
+                        !ReadU32(data, size, cursor, cmpId) || !ReadU32(data, size, cursor, actCount) ||
+                        bindId >= strings.size() || cmpId >= strings.size())
+                    {
+                        err = "Corrupt .nuib trigger";
+                        return nullptr;
+                    }
+                    UITrigger tr;
+                    tr.Event = static_cast<UITriggerEvent>(evEnum);
+                    tr.BindingKey = strings[bindId];
+                    tr.CompareValue = strings[cmpId];
+                    tr.Actions.reserve(actCount);
+                    for (uint32_t a = 0; a < actCount; ++a)
+                    {
+                        uint32_t kindEnum = 0, tId = 0, pId = 0, vId = 0;
+                        if (!ReadU32(data, size, cursor, kindEnum) || !ReadU32(data, size, cursor, tId) ||
+                            !ReadU32(data, size, cursor, pId) || !ReadU32(data, size, cursor, vId) ||
+                            tId >= strings.size() || pId >= strings.size() || vId >= strings.size())
+                        {
+                            err = "Corrupt .nuib trigger action";
+                            return nullptr;
+                        }
+                        tr.Actions.push_back(UITriggerAction{ static_cast<UIActionKind>(kindEnum), strings[tId], strings[pId], strings[vId] });
+                    }
+                    elem->Triggers.push_back(std::move(tr));
+                }
+            }
+
             uint32_t childCount = 0;
             if (!ReadU32(data, size, cursor, childCount))
             {
@@ -639,7 +768,7 @@ namespace NoxUI::UIMarkup
             }
             for (uint32_t i = 0; i < childCount; ++i)
             {
-                Ref<UIElement> child = ReadBinaryNode(data, size, cursor, strings, err);
+                Ref<UIElement> child = ReadBinaryNode(data, size, cursor, version, strings, err);
                 if (!child)
                     return nullptr;
                 elem->AddChild(child);
@@ -714,7 +843,7 @@ namespace NoxUI::UIMarkup
         size_t cursor = 0;
         uint32_t magic = 0, version = 0, strCount = 0;
         if (!ReadU32(data, size, cursor, magic) || magic != kNuibMagic ||
-            !ReadU32(data, size, cursor, version) || version != kNuibVersion ||
+            !ReadU32(data, size, cursor, version) || (version != 1u && version != kNuibVersion) ||
             !ReadU32(data, size, cursor, strCount))
         {
             if (outError) *outError = "Invalid .nuib header or unsupported version";
@@ -734,7 +863,7 @@ namespace NoxUI::UIMarkup
             cursor += len;
         }
         std::string err;
-        Ref<UIElement> root = ReadBinaryNode(data, size, cursor, strings, err);
+        Ref<UIElement> root = ReadBinaryNode(data, size, cursor, version, strings, err);
         if (!root && outError)
             *outError = err;
         return root;

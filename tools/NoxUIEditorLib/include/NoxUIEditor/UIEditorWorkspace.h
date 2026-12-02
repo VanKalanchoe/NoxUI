@@ -37,6 +37,9 @@ namespace NoxUI::Editor
         bool CookDocument(const std::filesystem::path& nuibPath);
 
         const Ref<UIElement>& GetDocumentRoot() const { return m_DocRoot; }
+        const std::filesystem::path& GetCurrentPath() const { return m_CurrentPath; }
+        void SetProjectAssetRoot(const std::filesystem::path& root) { m_ProjectAssetRoot = root; }
+        const std::filesystem::path& GetProjectAssetRoot() const { return m_ProjectAssetRoot; }
         UIElement* GetSelected() const { return m_Selected.Lock().get(); }
         void SelectElement(UIElement* element);
         void FocusDockPanel(const std::string& title);
@@ -85,6 +88,7 @@ namespace NoxUI::Editor
         const Ref<UIStackBox>& GetInspectorList() const { return m_InspectorList; }
 
         std::function<void(const Ref<UITheme>&)> OnThemeChanged;
+        std::function<void(const std::filesystem::path&)> OnDocumentSaved;
 
     protected:
         void OnUpdate(float dt) override;
@@ -135,6 +139,7 @@ namespace NoxUI::Editor
         Ref<UIElement> m_DocRoot;
         WeakRef<UIElement> m_Selected;
         std::filesystem::path m_CurrentPath = "screen.nui";
+        std::filesystem::path m_ProjectAssetRoot;
         std::filesystem::file_time_type m_WatchedWriteTime{};
         bool m_HasWatchedFile = false;
         float m_HotReloadTimer = 0.0f;

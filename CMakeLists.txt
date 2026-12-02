@@ -21,7 +21,8 @@ option(NOXUI_BUILD_SDL3_BACKEND   "Provide header-only SDL3 platform backend tar
 option(NOXUI_BUILD_NOXRHI_BACKEND "Provide header-only NoxRHI renderer backend target (NoxUI::NoxRHI)" ON)
 option(NOXUI_BUILD_FFMPEG_VIDEO_BACKEND "Provide optional header-only FFmpeg (LGPL) video decoder backend target (NoxUI::VideoFFmpeg)" ON)
 option(NOXUI_BUILD_EXAMPLES       "Build standalone NoxUI examples (UIDemo)" ON)
-option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library and standalone NoxUIEditor app" ON)
+option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library" ON)
+option(NOXUI_BUILD_EDITOR_APP     "Build standalone NoxUIEditor executable when NOXUI_BUILD_EDITOR=ON" ON)
 option(NOXUI_BUILD_TESTS          "Build NoxUI's headless tests (UIFrameReplay)" ON)
 
 set(NOXRHI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendors/NoxRHI" CACHE PATH "Path to NoxRHI repository")
@@ -392,7 +393,7 @@ if(NOXUI_BUILD_EDITOR)
     target_link_libraries(NoxUI_EditorTools PUBLIC NoxUI::Core)
     target_compile_features(NoxUI_EditorTools PUBLIC cxx_std_20)
 
-    if(NOXUI_BUILD_SDL3_BACKEND AND NOXUI_BUILD_NOXRHI_BACKEND)
+    if(NOXUI_BUILD_EDITOR_APP AND NOXUI_BUILD_SDL3_BACKEND AND NOXUI_BUILD_NOXRHI_BACKEND)
         find_package(Stb QUIET)
         add_executable(NoxUIEditor tools/NoxUIEditor/main.cpp)
         if(Stb_FOUND OR DEFINED Stb_INCLUDE_DIR)

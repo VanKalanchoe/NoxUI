@@ -38,8 +38,29 @@ namespace NoxUI
         static std::filesystem::path CssPath(const std::filesystem::path& nuiPath);
         static std::filesystem::path DataPath(const std::filesystem::path& nuiPath);
 
-        bool Load(const std::filesystem::path& nuiPath, std::string* outError = nullptr);
+        // Loads from disk: supports cooked v2 .nuib single-file bundles ("NUID"), v1/v2 .nuib trees ("NUIB"),
+        // or authoring .nui XML + sidecars (.anim.json, .nstyle, .data.json).
+        bool Load(const std::filesystem::path& nuiPath, std::string* outError = nullptr, bool preferCooked = false);
+
+        // In-memory / VFS loader (zero disk I/O): auto-detects "NUID" v2 bundle, "NUIB" binary tree, or XML.
+        bool LoadFromBytes(const uint8_t* data, size_t size, std::string* outError = nullptr);
+
+        // In-memory authoring loader when XML and sidecars were fetched from a virtual filesystem.
+        bool LoadFromXmlAndSidecars(std::string_view xml,
+                                    std::string_view animJson = {},
+                                    std::string_view css = {},
+                                    std::string_view dataJson = {},
+                                    std::string* outError = nullptr);
+
         bool Save(const std::filesystem::path& nuiPath) const;
+
+        // Cooks the entire document (UI tree + VisualStateGroups + Triggers + Storyboards + CSS + optional SampleData)
+        // into a single self-contained binary .nuib v2 bundle ("NUID").
+        bool CookToBinary(std::vector<uint8_t>& outBytes, bool includeSampleData = true) const;
+        static bool CookFile(const std::filesystem::path& nuiPath,
+                             const std::filesystem::path& nuibPath,
+                             std::string* outError = nullptr,
+                             bool includeSampleData = true);
 
         UIStoryboard* FindStoryboard(std::string_view name);
         void PlayStoryboardByName(std::string_view name, bool restart = true);

@@ -1779,6 +1779,88 @@ static void TestVideoStreamingAndFFmpeg()
 #endif
 }
 
+static void TestUIDocumentV2BinaryBundleRoundTrip()
+{
+    using namespace NoxUI;
+    const char* xml = R"(
+        <VStack Name="HudRoot" Padding="16">
+            <VisualStateGroup Name="CommonStates">
+                <VisualState Name="Hover" Storyboard="PulseAnim">
+                    <Setter Target="TitleLbl" Property="Opacity" Value="0.75" />
+                </VisualState>
+            </VisualStateGroup>
+            <Trigger Event="DataEquals" Binding="Alert" Value="true">
+                <Action Kind="PlayStoryboard" Value="PulseAnim" />
+            </Trigger>
+            <Label Name="TitleLbl" Text="{Binding PlayerName}" />
+            <Button Name="PlayBtn" Text="Start" Command="StartGame" />
+        </VStack>
+    )";
+
+    UIDocument src;
+    std::string err;
+    CHECK(src.LoadFromXmlAndSidecars(xml, {}, ".accent { border-width: 2px; }", R"({"PlayerName":"Aria","Scores":[{"Name":"A","Pts":"100"}]})", &err));
+    CHECK(src.Root != nullptr);
+    if (!src.Root) return;
+
+    src.Storyboard.Name = "Intro";
+    src.Storyboard.Duration = 1.5f;
+    src.Storyboard.Loop = false;
+    src.Storyboard.FindOrAddTrack("TitleLbl", UIAnimProp::Opacity).SetKeyframe(0.0f, 0.0f);
+    src.Storyboard.FindOrAddTrack("TitleLbl", UIAnimProp::Opacity).SetKeyframe(1.5f, 1.0f, UIEasing::EaseOutCubic);
+
+    UIStoryboard pulse;
+    pulse.Name = "PulseAnim";
+    pulse.Duration = 0.8f;
+    pulse.Loop = true;
+    pulse.AutoReverse = true;
+    pulse.FindOrAddTrack("PlayBtn", UIAnimProp::ScaleX).SetKeyframe(0.0f, 1.0f);
+    pulse.FindOrAddTrack("PlayBtn", UIAnimProp::ScaleX).SetKeyframe(0.4f, 1.1f);
+    src.Storyboards.push_back(pulse);
+
+    std::vector<uint8_t> bundle;
+    CHECK(src.CookToBinary(bundle, true));
+    CHECK(bundle.size() > 16);
+    CHECK(bundle[0] == 'N' && bundle[1] == 'U' && bundle[2] == 'I' && bundle[3] == 'D');
+
+    UIDocument dst;
+    CHECK(dst.LoadFromBytes(bundle.data(), bundle.size(), &err));
+    CHECK(dst.Root != nullptr && err.empty());
+    if (!dst.Root) return;
+
+    // VisualStateGroups & Triggers survived binary v2 cooking
+    CHECK(dst.Root->VisualStateGroups.size() == 1);
+    if (dst.Root->VisualStateGroups.size() == 1)
+    {
+        CHECK(dst.Root->VisualStateGroups[0].Name == "CommonStates");
+        CHECK(dst.Root->VisualStateGroups[0].States.size() == 1);
+        CHECK(dst.Root->VisualStateGroups[0].States[0].StoryboardName == "PulseAnim");
+        CHECK(dst.Root->VisualStateGroups[0].States[0].Setters.size() == 1);
+        CHECK(dst.Root->VisualStateGroups[0].States[0].Setters[0].TargetName == "TitleLbl");
+    }
+    CHECK(dst.Root->Triggers.size() == 1);
+    if (dst.Root->Triggers.size() == 1)
+    {
+        CHECK(dst.Root->Triggers[0].Event == UITriggerEvent::DataEquals);
+        CHECK(dst.Root->Triggers[0].BindingKey == "Alert");
+        CHECK(dst.Root->Triggers[0].CompareValue == "true");
+        CHECK(dst.Root->Triggers[0].Actions.size() == 1);
+        CHECK(dst.Root->Triggers[0].Actions[0].Kind == UIActionKind::PlayStoryboard);
+    }
+
+    // Storyboards, CSS, and SampleData survived binary v2 cooking
+    CHECK(dst.Storyboard.Name == "Intro" && dst.Storyboard.Tracks.size() == 1 && Near(dst.Storyboard.Duration, 1.5f));
+    CHECK(dst.Storyboards.size() == 1 && dst.Storyboards[0].Name == "PulseAnim" && dst.Storyboards[0].Loop && dst.Storyboards[0].AutoReverse);
+    CHECK(dst.Css == ".accent { border-width: 2px; }");
+    CHECK(dst.SampleData.Get("PlayerName") == "Aria");
+    CHECK(dst.SampleData.GetItems("Scores") != nullptr && dst.SampleData.GetItems("Scores")->size() == 1);
+
+    // Verify bindings still work after binary load
+    dst.SampleData.ApplyToTree(dst.Root.get());
+    auto* lbl = UIMarkup::FindByName<UILabel>(*dst.Root, "TitleLbl");
+    CHECK(lbl != nullptr && lbl->Text == "Aria");
+}
+
 int main()
 {
     TestRefAndWeakRef();
@@ -1808,6 +1890,7 @@ int main()
     TestNoesisStudio4ParityFeatures();
     TestThorVGAndLottie();
     TestVideoStreamingAndFFmpeg();
+    TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif

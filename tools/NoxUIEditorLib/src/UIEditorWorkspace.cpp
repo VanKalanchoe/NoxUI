@@ -4205,6 +4205,7 @@ namespace NoxUI::Editor
         if (!doc.Load(path, &err)) { SetStatus("Load failed: " + err); return false; }
         Ref<UIElement> loaded = doc.Root;
         m_CurrentPath = path;
+        if (m_PathInput) m_PathInput->Text = path.string();
         std::error_code ec;
         if (std::filesystem::exists(path, ec))
         {
@@ -4264,10 +4265,13 @@ namespace NoxUI::Editor
         if (doc.Save(path))
         {
             m_CurrentPath = path;
+            if (m_PathInput) m_PathInput->Text = path.string();
             std::error_code ec;
             m_WatchedWriteTime = std::filesystem::last_write_time(path, ec);
             m_HasWatchedFile = !ec;
             SetStatus("Saved '" + path.string() + "' (+ .anim.json / .nstyle / .data.json)");
+            if (OnDocumentSaved)
+                OnDocumentSaved(path);
             return true;
         }
         SetStatus("Failed to save '" + path.string() + "'");
@@ -4277,12 +4281,22 @@ namespace NoxUI::Editor
     bool UIEditorWorkspace::CookDocument(const std::filesystem::path& nuibPath)
     {
         if (!m_DocRoot) return false;
+        UIDocument doc;
+        doc.Root = m_DocRoot;
+        doc.Storyboard = m_Storyboard;
+        doc.Storyboard.Playing = false;
+        doc.Storyboards = m_ExtraStoryboards;
+        for (auto& sb : doc.Storyboards) sb.Playing = false;
+        doc.Css = m_CssEditor ? m_CssEditor->Text : m_CustomCss;
+        for (const auto& [k, v] : m_DataContext.GetValues()) doc.SampleData.Set(k, v);
+        for (const auto& [k, rows] : m_DataContext.GetAllItems()) doc.SampleData.SetItems(k, rows);
+
         std::vector<uint8_t> bytes;
-        if (!UIMarkup::CookToBinary(*m_DocRoot, bytes)) return false;
-        std::ofstream out(nuibPath, std::ios::binary);
+        if (!doc.CookToBinary(bytes, true)) return false;
+        std::ofstream out(nuibPath, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) { SetStatus("Could not write '" + nuibPath.string() + "'"); return false; }
         out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        SetStatus("Cooked '" + nuibPath.string() + "' (" + std::to_string(bytes.size()) + " bytes)");
+        SetStatus("Cooked v2 bundle '" + nuibPath.string() + "' (" + std::to_string(bytes.size()) + " bytes)");
         return out.good();
     }
 
