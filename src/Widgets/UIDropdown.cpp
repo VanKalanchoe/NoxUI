@@ -37,7 +37,7 @@ namespace NoxUI
                     return true; // on the list: the item acts on the release
                 if (e.Button == 1 && m_Context)
                 {
-                    m_Context->ClearOverlay();
+                    m_Context->RemoveOverlay(this); // (only the list: a dialog it opened over stays)
                     return true;
                 }
                 return false;
@@ -224,13 +224,15 @@ namespace NoxUI
         scroll->HeightMode = UISizeMode::Auto;
         scroll->ChildSpacing = 2.0f;
 
+        // The list goes on top of the overlays (a dropdown in a modal dialog: the dialog stays open) and takes only itself away.
+        auto list = std::make_shared<UIElement*>(nullptr);
         for (int i = 0; i < static_cast<int>(m_Items.size()); ++i)
         {
             const bool isSelected = (i == m_SelectedIndex);
-            Ref<UIButton> itemBtn(new UIButton(m_Items[i], [this, i]()
+            Ref<UIButton> itemBtn(new UIButton(m_Items[i], [this, i, list]()
             {
-                if (m_Context)
-                    m_Context->ClearOverlay();
+                if (m_Context && *list)
+                    m_Context->RemoveOverlay(*list);
                 SetSelectedIndex(i, true);
             }));
             itemBtn->StyleClass = "MenuItem";
@@ -243,7 +245,8 @@ namespace NoxUI
 
         popup->AddChild(scroll);
         Ref<UIDropdownBackdrop> backdrop(new UIDropdownBackdrop(m_Context, b, popup, scroll));
-        m_Context->SetOverlay(backdrop);
+        *list = backdrop.get();
+        m_Context->PushOverlay(backdrop);
     }
 
     void UIDropdown::HashState(UIStateHasher& h) const

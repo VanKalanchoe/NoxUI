@@ -226,7 +226,12 @@ namespace NoxUI
                     }
                     auto cb = m_OnTrigger;
                     if (m_Context)
-                        m_Context->ClearOverlay();
+                    {
+                        if (m_Host)
+                            m_Context->RemoveOverlay(m_Host); // (only this menu: one opened in a modal dialog leaves the dialog)
+                        else
+                            m_Context->ClearOverlay();
+                    }
                     if (cb)
                         cb();
                     return true;
@@ -353,7 +358,7 @@ namespace NoxUI
                     return true; // on a menu: its row acts on the release
                 if ((e.Button == 1 || e.Button == 3) && m_Ctx)
                 {
-                    m_Ctx->ClearOverlay();
+                    m_Ctx->RemoveOverlay(this); // (only this menu: a dialog beneath stays)
                     return true;
                 }
                 return false;
@@ -384,7 +389,7 @@ namespace NoxUI
                     return true; // on a menu: its row acts on the release
                 if ((e.Button == 1 || e.Button == 3) && m_Ctx)
                 {
-                    m_Ctx->ClearOverlay();
+                    m_Ctx->RemoveOverlay(this); // (only this menu: a dialog beneath stays)
                     return true;
                 }
                 return false;
@@ -465,7 +470,7 @@ namespace NoxUI
         Ref<UIContextMenuBackdrop> backdrop(new UIContextMenuBackdrop(&context));
         Ref<UIMenuPopup> popup(new UIMenuPopup(std::move(items), &context, backdrop.get(), 0));
         backdrop->SetRootPopup(popup, { screenPos, screenPos }, false, false);
-        context.SetOverlay(backdrop);
+        context.PushOverlay(backdrop); // (on top of the overlays: a context menu in a modal dialog keeps the dialog)
     }
 
     void UIMenuPopup::ShowPopupMenu(UIContext& context, const UIRect& anchorRect, std::vector<UIMenuItem> items, bool alignRight)
@@ -476,7 +481,7 @@ namespace NoxUI
         Ref<UIContextMenuBackdrop> backdrop(new UIContextMenuBackdrop(&context));
         Ref<UIMenuPopup> popup(new UIMenuPopup(std::move(items), &context, backdrop.get(), 0));
         backdrop->SetRootPopup(popup, anchorRect, true, alignRight);
-        context.SetOverlay(backdrop);
+        context.PushOverlay(backdrop);
     }
 
     UIMenuBar::UIMenuBar()

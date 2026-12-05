@@ -246,6 +246,59 @@ namespace
         CHECK(stopCount == 1);
     }
 
+    // A dropdown in a modal dialog (the engine's Import Model window): opening its list must not close the dialog, and picking an item
+    // must take away only the list. (The list replaced the whole overlay stack: the dialog vanished on the first click.)
+    void TestDropdownInsideModalKeepsModal()
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        ctx.SetRoot(CreateRef<UIStackBox>(UIOrientation::Vertical, 0.0f));
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 800.0f, 600.0f }, 1.0f / 60.0f);
+
+        int picked = -1;
+        Ref<UIDropdown> dropdown(new UIDropdown(&ctx, { "Meshes", "Voxel Model (.vox)" }, 0, [&](int index) { picked = index; }));
+        auto content = CreateRef<UIStackBox>(UIOrientation::Vertical, 4.0f);
+        content->AddChild(dropdown);
+        UIModal::ShowCustom(ctx, "Import Model", content, { { "Cook & Import", {}, true }, { "Cancel", {}, false } }, 400.0f);
+        ctx.UpdateAndRender(dl, { 800.0f, 600.0f }, 1.0f / 60.0f);
+        CHECK(ctx.GetOverlayCount() == 1);
+        const Ref<UIElement> dialog = ctx.GetOverlay();
+
+        // Open the list (a click on the dropdown).
+        const UIVec2 at = dropdown->GetBounds().Center();
+        ctx.OnPointerMove(at);
+        ctx.OnPointerDown(at, UIMouseButton::Left);
+        ctx.OnPointerUp(at, UIMouseButton::Left);
+        ctx.UpdateAndRender(dl, { 800.0f, 600.0f }, 1.0f / 60.0f);
+        CHECK(ctx.GetOverlayCount() == 2);
+
+        // Pick the second item (its button in the list).
+        std::function<UIButton*(UIElement*)> find = [&](UIElement* element) -> UIButton*
+        {
+            if (auto* button = dynamic_cast<UIButton*>(element); button && button->GetText() == "Voxel Model (.vox)")
+                return button;
+            for (const Ref<UIElement>& child : element->GetChildren())
+                if (UIButton* found = find(child.get()))
+                    return found;
+            return nullptr;
+        };
+        UIButton* item = ctx.GetOverlay() ? find(ctx.GetOverlay().get()) : nullptr;
+        CHECK(item != nullptr);
+        if (item)
+        {
+            const UIVec2 itemAt = item->GetBounds().Center();
+            ctx.OnPointerMove(itemAt);
+            ctx.OnPointerDown(itemAt, UIMouseButton::Left);
+            ctx.OnPointerUp(itemAt, UIMouseButton::Left);
+            ctx.UpdateAndRender(dl, { 800.0f, 600.0f }, 1.0f / 60.0f);
+        }
+        CHECK(picked == 1);
+        CHECK(ctx.GetOverlayCount() == 1);
+        CHECK(ctx.GetOverlay() == dialog);
+        CHECK(dropdown->GetSelectedIndex() == 1);
+    }
+
     void TestTextInputBlinkIdleHash()
     {
         auto theme = UITheme::CreateDefault();
@@ -1878,6 +1931,7 @@ int main()
     TestUIGridTracksAndSpans();
     TestUIDockPanelAndCanvasAndOverlayAndSpacer();
     TestOverlayStackAndFocusNavigation();
+    TestDropdownInsideModalKeepsModal();
     TestRenderTransformOpacityAndTween();
     TestUtf8AndTextInputEditing();
     TestMarkupXmlAndNuibBinaryRoundTrip();

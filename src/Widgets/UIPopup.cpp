@@ -35,8 +35,8 @@ namespace NoxUI
                 // A press on the content bubbles up to here as well: only one outside it closes the popup.
                 if (AnyChildContains(e.Position))
                     return true;
-                if (m_Context && m_Context->GetOverlay().get() == this)
-                    m_Context->ClearOverlay();
+                if (m_Context)
+                    m_Context->RemoveOverlay(this); // (only this popup: one opened in a modal dialog leaves the dialog open)
                 return true;
             }
 
@@ -81,7 +81,7 @@ namespace NoxUI
     {
         Ref<UIPopupBackdrop> backdrop(new UIPopupBackdrop(context, anchorRect, content, alignRight));
         std::shared_ptr<const bool> open = backdrop->GetOpenFlag();
-        context.SetOverlay(backdrop);
+        context.PushOverlay(backdrop); // (on top of the overlays: a popup in a modal dialog keeps the dialog)
         return open;
     }
 }

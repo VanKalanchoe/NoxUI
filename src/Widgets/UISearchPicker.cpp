@@ -89,7 +89,7 @@ namespace NoxUI
                     return true; // (on the popup: its row acts on the release)
                 if ((e.Button == UIMouseButton::Left || e.Button == UIMouseButton::Right) && m_Context)
                 {
-                    m_Context->ClearOverlay();
+                    m_Context->RemoveOverlay(this); // (only the picker: a dialog beneath stays)
                     return true;
                 }
                 return false;
@@ -145,7 +145,7 @@ namespace NoxUI
                 // Copied first: closing the popup destroys this.
                 auto onPick = m_OnPick;
                 if (m_Context)
-                    m_Context->ClearOverlay();
+                    m_Context->RemoveOverlay(this);
                 if (onPick)
                     onPick(id);
             }
@@ -229,7 +229,7 @@ namespace NoxUI
                               std::function<void(uint64_t)> onPick, UISearchPickerSettings settings)
     {
         Ref<UISearchPickerBackdrop> backdrop(new UISearchPickerBackdrop(&context, anchor, std::move(options), current, std::move(onPick), std::move(settings)));
-        context.SetOverlay(backdrop);
+        context.PushOverlay(backdrop); // (on top: a picker opened from a modal dialog keeps the dialog)
         backdrop->FocusSearch();
     }
 }
