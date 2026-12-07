@@ -13,11 +13,13 @@ else
 fi
 
 # Options:
-#   --xcode    Generate an Xcode project instead of Ninja / Unix Makefiles
-#   --release  Configure Release build type (default: Debug, for single-config generators)
-#   --debug    Configure Debug build type
+#   --xcode     Generate an Xcode project instead of Ninja / Unix Makefiles
+#   --headless  Disable SDL3, NoxRHI, UIDemo, and NoxUIEditor (headless core + tests only)
+#   --release   Configure Release build type (default: Debug, for single-config generators)
+#   --debug     Configure Debug build type
 # Any other arguments are forwarded directly to CMake (e.g. -DNOXUI_BUILD_TESTS=OFF).
-USE_XCODE=0
+USE_XCODE=1
+HEADLESS=0
 BUILD_TYPE="Debug"
 EXTRA_ARGS=()
 
@@ -25,6 +27,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --xcode)
             USE_XCODE=1
+            shift
+            ;;
+        --headless)
+            HEADLESS=1
             shift
             ;;
         --release)
@@ -42,24 +48,35 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Windowed apps (UIDemo, NoxUIEditor) are disabled on macOS until NoxRHI's Metal backend lands.
 CMAKE_ARGS=(
     -S "${ROOT_DIR}"
     -B "${BUILD_DIR}"
-    -DNOXUI_BUILD_SDL3_BACKEND=OFF
-    -DNOXUI_BUILD_NOXRHI_BACKEND=OFF
-    -DNOXUI_BUILD_EXAMPLES=OFF
-    -DNOXUI_BUILD_EDITOR_APP=OFF
 )
 
+if [[ "${HEADLESS}" -eq 1 ]]; then
+    CMAKE_ARGS+=(
+        -DNOXUI_BUILD_SDL3_BACKEND=OFF
+        -DNOXUI_BUILD_NOXRHI_BACKEND=OFF
+        -DNOXUI_BUILD_EXAMPLES=OFF
+        -DNOXUI_BUILD_EDITOR_APP=OFF
+    )
+else
+    CMAKE_ARGS+=(
+        -DNOXUI_BUILD_SDL3_BACKEND=ON
+        -DNOXUI_BUILD_NOXRHI_BACKEND=ON
+        -DNOXUI_BUILD_EXAMPLES=ON
+        -DNOXUI_BUILD_EDITOR_APP=ON
+    )
+fi
+
 if [[ "${USE_XCODE}" -eq 1 ]]; then
-    echo "Configuring NoxUI (headless core + EditorTools + tests) for macOS (${VCPKG_TRIPLET}) with Xcode..."
+    echo "Configuring NoxUI for macOS (${VCPKG_TRIPLET}) with Xcode..."
     CMAKE_ARGS+=(-G "Xcode")
 elif command -v ninja >/dev/null 2>&1; then
-    echo "Configuring NoxUI (headless core + EditorTools + tests) for macOS (${VCPKG_TRIPLET}) with Ninja (${BUILD_TYPE})..."
+    echo "Configuring NoxUI for macOS (${VCPKG_TRIPLET}) with Ninja (${BUILD_TYPE})..."
     CMAKE_ARGS+=(-G "Ninja" "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 else
-    echo "Configuring NoxUI (headless core + EditorTools + tests) for macOS (${VCPKG_TRIPLET}) with Unix Makefiles (${BUILD_TYPE})..."
+    echo "Configuring NoxUI for macOS (${VCPKG_TRIPLET}) with Unix Makefiles (${BUILD_TYPE})..."
     CMAKE_ARGS+=(-G "Unix Makefiles" "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}")
 fi
 

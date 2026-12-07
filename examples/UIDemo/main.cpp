@@ -1,6 +1,9 @@
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef __APPLE__
+#include <SDL3/SDL_metal.h>
+#endif
 
 #ifdef NOXUI_HAS_STB
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -93,12 +96,27 @@ static void onUILog(NoxUI::LogLevel level, std::string_view message)
         ++g_validationErrors;
 }
 
-static nri::NativeWindowHandle getWindowHandle(SDL_Window* window)
+static nri::NativeWindowHandle getWindowHandle(SDL_Window* window, NriGraphicsAPI api
+#ifdef __APPLE__
+    , SDL_MetalView* outMetalView
+#endif
+)
 {
     nri::NativeWindowHandle handle{};
 #ifdef _WIN32
+    (void)api;
     handle.type = NRI_WINDOW_SYSTEM_WIN32;
     handle.hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#elif defined(__APPLE__)
+    if (api == NRI_GRAPHICS_API_METAL)
+    {
+        *outMetalView = SDL_Metal_CreateView(window);
+        handle.type = NRI_WINDOW_SYSTEM_METAL;
+        handle.hwnd = *outMetalView ? SDL_Metal_GetLayer(*outMetalView) : nullptr;
+    }
+#else
+    (void)window;
+    (void)api;
 #endif
     return handle;
 }
@@ -273,6 +291,9 @@ namespace
     struct AppState
     {
         SDL_Window* window = nullptr;
+#ifdef __APPLE__
+        SDL_MetalView metalView = nullptr;
+#endif
         NriGraphicsAPI api = NRI_GRAPHICS_API_NONE;
         int width = 1472;
         int height = 860;
@@ -382,6 +403,7 @@ static NoxUI::Ref<NoxUI::UIElement> buildTelemetryPanel(AppState& state)
 
     const char* apiLabel = (state.api == NRI_GRAPHICS_API_D3D12) ? "Direct3D 12"
                          : (state.api == NRI_GRAPHICS_API_VULKAN) ? "Vulkan"
+                         : (state.api == NRI_GRAPHICS_API_METAL) ? "Metal 4"
                          : "None (No-GPU)";
 
     auto page = MakeUI<UIScrollView>();
@@ -972,6 +994,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             state->api = NRI_GRAPHICS_API_VULKAN;
         else if (std::strcmp(argv[i], "--dx12") == 0 || std::strcmp(argv[i], "--d3d12") == 0)
             state->api = NRI_GRAPHICS_API_D3D12;
+        else if (std::strcmp(argv[i], "--metal") == 0 || std::strcmp(argv[i], "--mtl") == 0)
+            state->api = NRI_GRAPHICS_API_METAL;
         else if (std::strcmp(argv[i], "--tab") == 0 && i + 1 < argc)
             state->startTab = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--panel") == 0 && i + 1 < argc)
@@ -1015,15 +1039,18 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         return SDL_APP_FAILURE;
     }
 
-    state->window = SDL_CreateWindow("NoxUI Demo Gallery (NoxRHI Backend)", state->width, state->height,
-                                     SDL_WINDOW_RESIZABLE | (state->fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    SDL_WindowFlags winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (state->fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+#ifdef __APPLE__
+    if (state->api == NRI_GRAPHICS_API_METAL)
+        winFlags |= SDL_WINDOW_METAL;
+#endif
+    state->window = SDL_CreateWindow("NoxUI Demo Gallery (NoxRHI Backend)", state->width, state->height, winFlags);
     if (!state->window)
     {
         std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         return SDL_APP_FAILURE;
     }
-    if (state->fullscreen) // (borderless: SDL's fullscreen without a display mode -- the desktop's resolution, no mode switch)
-        SDL_GetWindowSizeInPixels(state->window, &state->width, &state->height);
+    SDL_GetWindowSizeInPixels(state->window, &state->width, &state->height);
 
     try
     {
@@ -1034,7 +1061,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
 #endif
         nri::DeviceDesc devDesc{};
         devDesc.api = state->api;
-        devDesc.window = getWindowHandle(state->window);
+        devDesc.window = getWindowHandle(state->window, state->api
+#ifdef __APPLE__
+            , &state->metalView
+#endif
+        );
         devDesc.enableValidation = kEnableValidation;
         devDesc.shaderCacheDir = "shader_cache_uidemo";
         devDesc.logCallback = onNriLog;
@@ -1184,8 +1215,7 @@ SDL_AppResult SDL_AppIterate(void* appstate)
         if (state->resizeTest && state->frameNumber == 4)
         {
             SDL_SetWindowSize(state->window, 1152, 720);
-            state->width = 1152;
-            state->height = 720;
+            SDL_GetWindowSizeInPixels(state->window, &state->width, &state->height);
             state->needsResize = true;
         }
         if (state->tabCycleTest)
@@ -1221,8 +1251,7 @@ SDL_AppResult SDL_AppIterate(void* appstate)
             else if (state->frameNumber == 18)
             {
                 SDL_SetWindowSize(state->window, 1216, 720);
-                state->width = 1216;
-                state->height = 720;
+                SDL_GetWindowSizeInPixels(state->window, &state->width, &state->height);
                 state->needsResize = true;
             }
             else if (state->frameNumber == 22)
@@ -1366,7 +1395,7 @@ SDL_AppResult SDL_AppIterate(void* appstate)
                 // manually here on Vulkan frees the slot early so the new uiCache reclaims it, and then the
                 // deferred ~TextureVK() frees the live slot again (causing subsequent textures to collide with
                 // uiCache). D3D12's TextureD3D12 destructor does not unregister slots, so D3D12 unregisters here.
-                if (state->api == NRI_GRAPHICS_API_D3D12)
+                if (state->api == NRI_GRAPHICS_API_D3D12 || state->api == NRI_GRAPHICS_API_METAL)
                     state->resourceHeap.unregisterTexture(state->uiCacheSlot);
                 state->uiCache.reset();
             }
@@ -1574,6 +1603,10 @@ void SDL_AppQuit(void* appstate, SDL_AppResult result)
         state->resourceHeap.reset();
         state->swapchain.reset();
         state->device.reset();
+#ifdef __APPLE__
+        if (state->metalView)
+            SDL_Metal_DestroyView(state->metalView);
+#endif
         if (state->window)
             SDL_DestroyWindow(state->window);
 
@@ -1594,7 +1627,10 @@ void SDL_AppQuit(void* appstate, SDL_AppResult result)
         const auto average = [](double sum, uint64_t count) { return count ? sum / static_cast<double>(count) : 0.0; };
         const uint64_t frames = std::max<uint64_t>(state->frameNumber, 1);
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - state->runStart).count();
-        const char* api = state->api == NRI_GRAPHICS_API_VULKAN ? "Vulkan" : state->api == NRI_GRAPHICS_API_D3D12 ? "D3D12" : "None (no GPU)";
+        const char* api = state->api == NRI_GRAPHICS_API_VULKAN ? "Vulkan"
+                        : state->api == NRI_GRAPHICS_API_D3D12 ? "D3D12"
+                        : state->api == NRI_GRAPHICS_API_METAL ? "Metal 4"
+                        : "None (no GPU)";
         line("==== summary ====");
         line("command line:%s", state->commandLine.c_str());
         line("API %s, %s %dx%d, %u frames in %.1f s (%.0f FPS, %.3f ms a frame), present: %s", api, state->fullscreen ? "borderless fullscreen" : "window", state->width, state->height, state->frameNumber,

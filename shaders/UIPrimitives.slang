@@ -1,6 +1,22 @@
 // ============================================================================
-// NoxUI Self-Contained Cross-API SDF UI Shader (Vulkan BDA + D3D12 Bindless)
+// NoxUI Self-Contained Cross-API SDF UI Shader (Vulkan BDA + D3D12 + Metal 4)
 // ============================================================================
+
+#ifdef NOX_METAL
+struct NoxMetalResourceHeap
+{
+    Texture2D<float4> textures[4096];
+    RWTexture2D<float4> rwTextures[4096];
+    RWTexture2D<int> rwTexturesInt[4096];
+    RaytracingAccelerationStructure tlases[64];
+};
+struct NoxMetalSamplerHeap
+{
+    SamplerState samplers[256];
+};
+ParameterBlock<NoxMetalResourceHeap> g_NoxResourceHeap;
+ParameterBlock<NoxMetalSamplerHeap> g_NoxSamplerHeap;
+#endif
 
 enum UIPrimitiveType : uint
 {
@@ -53,7 +69,7 @@ struct UIPushConstants
 
 UIPrimitive loadPrimitive(UIPushConstants pc, uint index)
 {
-#ifdef NOX_VULKAN
+#if defined(NOX_VULKAN) || defined(NOX_METAL)
     UIPrimitive* prims = (UIPrimitive*)pc.primitiveAddress;
     return prims[index];
 #else
@@ -83,7 +99,7 @@ UIPrimitive loadPrimitive(UIPushConstants pc, uint index)
 
 UIClipRect loadClipRect(UIPushConstants pc, uint index)
 {
-#ifdef NOX_VULKAN
+#if defined(NOX_VULKAN) || defined(NOX_METAL)
     UIClipRect* clips = (UIClipRect*)pc.clipRectAddress;
     return clips[index];
 #else
@@ -98,7 +114,20 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 
 Texture2D loadUITexture(uint slot)
 {
+#ifdef NOX_METAL
+    return g_NoxResourceHeap.textures[slot];
+#else
     return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
+#endif
+}
+
+SamplerState loadUISampler(uint slot)
+{
+#ifdef NOX_METAL
+    return g_NoxSamplerHeap.samplers[slot];
+#else
+    return SamplerState.Handle(uint2(slot, 0));
+#endif
 }
 
 struct UIVSOutput
@@ -342,7 +371,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_TEXTURED_QUAD))
     {
         Texture2D tex = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
-        SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
+        SamplerState samp = loadUISampler(pc.samplerSlot);
         float4 sampled;
         if ((prim.flags & 32u) != 0u && prim.extraOrP2P3.x > 0.01)
         {
@@ -381,7 +410,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_MSDF_GLYPH))
     {
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
-        SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
+        SamplerState samp = loadUISampler(pc.samplerSlot);
         const float2 uvLo = min(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
         const float2 uvHi = max(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
 
@@ -429,7 +458,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_GLYPH_BITMAP))
     {
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
-        SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
+        SamplerState samp = loadUISampler(pc.samplerSlot);
         float coverage = atlas.Sample(samp, input.uv).r;
         if (pc.linearColorOutput != 0u)
         {

@@ -1,6 +1,6 @@
 #pragma once
 
-// NoxRHI Renderer Backend for NoxUI (Vulkan, D3D12, and DeviceNone).
+// NoxRHI Renderer Backend for NoxUI (Vulkan, D3D12, Metal 4, and DeviceNone).
 // Modeled directly on NoxRHI's imgui_impl_noxrhi.h.
 
 #include <algorithm>
@@ -56,6 +56,22 @@ struct NoxUI_NoxRHIDrawData
 namespace NoxUI::Detail
 {
     inline constexpr const char* kEmbeddedUIShaderSource = R"SLANG(
+#ifdef NOX_METAL
+struct NoxMetalResourceHeap
+{
+    Texture2D<float4> textures[4096];
+    RWTexture2D<float4> rwTextures[4096];
+    RWTexture2D<int> rwTexturesInt[4096];
+    RaytracingAccelerationStructure tlases[64];
+};
+struct NoxMetalSamplerHeap
+{
+    SamplerState samplers[256];
+};
+ParameterBlock<NoxMetalResourceHeap> g_NoxResourceHeap;
+ParameterBlock<NoxMetalSamplerHeap> g_NoxSamplerHeap;
+#endif
+
 enum UIPrimitiveType : uint
 {
     UI_PRIM_ROUNDED_RECT  = 0u,
@@ -107,7 +123,7 @@ struct UIPushConstants
 
 UIPrimitive loadPrimitive(UIPushConstants pc, uint index)
 {
-#ifdef NOX_VULKAN
+#if defined(NOX_VULKAN) || defined(NOX_METAL)
     UIPrimitive* prims = (UIPrimitive*)pc.primitiveAddress;
     return prims[index];
 #else
@@ -137,7 +153,7 @@ UIPrimitive loadPrimitive(UIPushConstants pc, uint index)
 
 UIClipRect loadClipRect(UIPushConstants pc, uint index)
 {
-#ifdef NOX_VULKAN
+#if defined(NOX_VULKAN) || defined(NOX_METAL)
     UIClipRect* clips = (UIClipRect*)pc.clipRectAddress;
     return clips[index];
 #else
@@ -152,7 +168,20 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 
 Texture2D loadUITexture(uint slot)
 {
+#ifdef NOX_METAL
+    return g_NoxResourceHeap.textures[slot];
+#else
     return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
+#endif
+}
+
+SamplerState loadUISampler(uint slot)
+{
+#ifdef NOX_METAL
+    return g_NoxSamplerHeap.samplers[slot];
+#else
+    return SamplerState.Handle(uint2(slot, 0));
+#endif
 }
 
 struct UIVSOutput
@@ -389,7 +418,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_TEXTURED_QUAD))
     {
         Texture2D tex = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
-        SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
+        SamplerState samp = loadUISampler(pc.samplerSlot);
         float4 sampled;
         if ((prim.flags & 32u) != 0u && prim.extraOrP2P3.x > 0.01)
         {
@@ -427,7 +456,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_MSDF_GLYPH))
     {
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
-        SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
+        SamplerState samp = loadUISampler(pc.samplerSlot);
         const float2 uvLo = min(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
         const float2 uvHi = max(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
 
@@ -474,7 +503,7 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
     else if (prim.type == uint(UIPrimitiveType.UI_PRIM_GLYPH_BITMAP))
     {
         Texture2D atlas = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
-        SamplerState samp = SamplerState.Handle(uint2(pc.samplerSlot, 0));
+        SamplerState samp = loadUISampler(pc.samplerSlot);
         float coverage = atlas.Sample(samp, input.uv).r;
         if (pc.linearColorOutput != 0u)
         {
@@ -970,8 +999,9 @@ inline void NoxUI_ImplNoxRHI_DestroyTexture(NoxUI::UITextureID textureId)
     std::scoped_lock lock(bd->mutex);
     if (auto it = bd->textures.find(textureId); it != bd->textures.end())
     {
-        // Vulkan's TextureVK::~TextureVK() unregisters its slot on deferred destruction; D3D12 does not.
-        if (bd->device->getAPI() == NRI_GRAPHICS_API_D3D12 && bd->resourceHeap)
+        // Vulkan's TextureVK::~TextureVK() unregisters its slot on deferred destruction; D3D12 and Metal do not.
+        const NriGraphicsAPI api = bd->device->getAPI();
+        if ((api == NRI_GRAPHICS_API_D3D12 || api == NRI_GRAPHICS_API_METAL) && bd->resourceHeap)
             bd->resourceHeap->unregisterTexture(it->second.descriptorSlot);
         bd->textures.erase(it);
     }
@@ -1322,6 +1352,9 @@ inline bool NoxUI_ImplNoxRHI_Init(const NoxUI_ImplNoxRHI_InitInfo& info)
             vp->height = std::max(1u, pixelH);
 #ifdef _WIN32
             vp->window.type = NRI_WINDOW_SYSTEM_WIN32;
+            vp->window.hwnd = nativeRawHandle;
+#elif defined(__APPLE__)
+            vp->window.type = NRI_WINDOW_SYSTEM_METAL;
             vp->window.hwnd = nativeRawHandle;
 #endif
             vp->swapchain = nri::createSwapchain(*b->device, {

@@ -307,6 +307,9 @@ inline bool NoxUI_ImplSDL3_Init(SDL_Window* mainWindow, NoxUI::UIContext& mainCo
             SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
             SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, true);
             SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+#ifdef __APPLE__
+            SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_METAL_BOOLEAN, true);
+#endif
             SDL_Window* win = SDL_CreateWindowWithProperties(props);
             SDL_DestroyProperties(props);
             if (!win)
@@ -315,13 +318,15 @@ inline bool NoxUI_ImplSDL3_Init(SDL_Window* mainWindow, NoxUI::UIContext& mainCo
             SDL_SetWindowMinimumSize(win, 220, 140);
             SDL_StartTextInput(win);
 
-            void* hwnd = nullptr;
+            void* nativeHandle = nullptr;
 #ifdef _WIN32
-            hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+            nativeHandle = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#elif defined(__APPLE__)
+            nativeHandle = SDL_GetPointerProperty(SDL_GetWindowProperties(win), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 #endif
             return NoxUI::UIViewportOSWindow{
                 .WindowHandle = win,
-                .NativeRawHandle = hwnd,
+                .NativeRawHandle = nativeHandle,
                 .WindowID = SDL_GetWindowID(win)
             };
         };

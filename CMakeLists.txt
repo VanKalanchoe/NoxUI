@@ -17,20 +17,12 @@ if(MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/MP>)
 endif()
 
-if(APPLE)
-    # Windowed NoxUI backends/apps (UIDemo, NoxUIEditor) await NoxRHI's Metal backend;
-    # default to headless Core + EditorTools + tests on macOS.
-    set(_NOXUI_DEFAULT_WINDOWED OFF)
-else()
-    set(_NOXUI_DEFAULT_WINDOWED ON)
-endif()
-
-option(NOXUI_BUILD_SDL3_BACKEND   "Provide header-only SDL3 platform backend target (NoxUI::SDL3)" ${_NOXUI_DEFAULT_WINDOWED})
-option(NOXUI_BUILD_NOXRHI_BACKEND "Provide header-only NoxRHI renderer backend target (NoxUI::NoxRHI)" ${_NOXUI_DEFAULT_WINDOWED})
+option(NOXUI_BUILD_SDL3_BACKEND   "Provide header-only SDL3 platform backend target (NoxUI::SDL3)" ON)
+option(NOXUI_BUILD_NOXRHI_BACKEND "Provide header-only NoxRHI renderer backend target (NoxUI::NoxRHI)" ON)
 option(NOXUI_BUILD_FFMPEG_VIDEO_BACKEND "Provide optional header-only FFmpeg (LGPL) video decoder backend target (NoxUI::VideoFFmpeg)" ON)
-option(NOXUI_BUILD_EXAMPLES       "Build standalone NoxUI examples (UIDemo)" ${_NOXUI_DEFAULT_WINDOWED})
+option(NOXUI_BUILD_EXAMPLES       "Build standalone NoxUI examples (UIDemo)" ON)
 option(NOXUI_BUILD_EDITOR         "Build reusable NoxUI::EditorTools library" ON)
-option(NOXUI_BUILD_EDITOR_APP     "Build standalone NoxUIEditor executable when NOXUI_BUILD_EDITOR=ON" ${_NOXUI_DEFAULT_WINDOWED})
+option(NOXUI_BUILD_EDITOR_APP     "Build standalone NoxUIEditor executable when NOXUI_BUILD_EDITOR=ON" ON)
 option(NOXUI_BUILD_TESTS          "Build NoxUI's headless tests (UIFrameReplay)" ON)
 
 set(NOXRHI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendors/NoxRHI" CACHE PATH "Path to NoxRHI repository")

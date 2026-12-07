@@ -1,6 +1,9 @@
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#ifdef __APPLE__
+#include <SDL3/SDL_metal.h>
+#endif
 
 #ifdef NOXUI_HAS_STB
 #define STB_IMAGE_IMPLEMENTATION
@@ -54,12 +57,27 @@ namespace
             ++g_Errors;
     }
 
-    nri::NativeWindowHandle GetWindowHandle(SDL_Window* window)
+    nri::NativeWindowHandle GetWindowHandle(SDL_Window* window, NriGraphicsAPI api
+#ifdef __APPLE__
+        , SDL_MetalView* outMetalView
+#endif
+    )
     {
         nri::NativeWindowHandle handle{};
 #ifdef _WIN32
+        (void)api;
         handle.type = NRI_WINDOW_SYSTEM_WIN32;
         handle.hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+#elif defined(__APPLE__)
+        if (api == NRI_GRAPHICS_API_METAL)
+        {
+            *outMetalView = SDL_Metal_CreateView(window);
+            handle.type = NRI_WINDOW_SYSTEM_METAL;
+            handle.hwnd = *outMetalView ? SDL_Metal_GetLayer(*outMetalView) : nullptr;
+        }
+#else
+        (void)window;
+        (void)api;
 #endif
         return handle;
     }
@@ -88,7 +106,11 @@ namespace
 
     struct EditorApp
     {
+#ifdef __APPLE__
+        NriGraphicsAPI api = NRI_GRAPHICS_API_METAL;
+#else
         NriGraphicsAPI api = NRI_GRAPHICS_API_VULKAN;
+#endif
         bool vsync = true;
         int maxFrames = -1;
         std::string initialFile;
@@ -106,6 +128,9 @@ namespace
         bool interactionApplied = false;
 
         SDL_Window* window = nullptr;
+#ifdef __APPLE__
+        SDL_MetalView metalView = nullptr;
+#endif
         int width = 1472;
         int height = 860;
         int screenshotWidth = 0;
@@ -185,8 +210,8 @@ namespace
         std::memcpy(rgba.data(), mapped, static_cast<size_t>(bytes));
         readback.unmap();
 
-        // Vulkan Windows swapchain surface format is BGRA; D3D12 NRI_FORMAT_SURFACE is RGBA.
-        if (app.api == NRI_GRAPHICS_API_VULKAN)
+        // Vulkan Windows and Metal swapchain surface formats are BGRA; D3D12 NRI_FORMAT_SURFACE is RGBA.
+        if (app.device.isSurfaceFormatBGRA())
         {
             for (size_t i = 0; i < rgba.size(); i += 4)
                 std::swap(rgba[i], rgba[i + 2]);
@@ -211,6 +236,8 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
             app->api = NRI_GRAPHICS_API_VULKAN;
         else if (std::strcmp(argv[i], "--dx12") == 0 || std::strcmp(argv[i], "--d3d12") == 0)
             app->api = NRI_GRAPHICS_API_D3D12;
+        else if (std::strcmp(argv[i], "--metal") == 0 || std::strcmp(argv[i], "--mtl") == 0)
+            app->api = NRI_GRAPHICS_API_METAL;
         else if (std::strcmp(argv[i], "--none") == 0 || std::strcmp(argv[i], "--headless") == 0)
             app->api = NRI_GRAPHICS_API_NONE;
         else if (std::strcmp(argv[i], "--vsync") == 0)
@@ -250,7 +277,12 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
         return SDL_APP_FAILURE;
     }
 
-    app->window = SDL_CreateWindow("NoxUI Studio", app->width, app->height, SDL_WINDOW_RESIZABLE);
+    SDL_WindowFlags winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef __APPLE__
+    if (app->api == NRI_GRAPHICS_API_METAL)
+        winFlags |= SDL_WINDOW_METAL;
+#endif
+    app->window = SDL_CreateWindow("NoxUI Studio", app->width, app->height, winFlags);
     if (!app->window)
     {
         std::fprintf(stderr, "[NoxUIEditor] SDL_CreateWindow failed: %s\n", SDL_GetError());
@@ -267,7 +299,11 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
 #endif
         nri::DeviceDesc devDesc{};
         devDesc.api = app->api;
-        devDesc.window = GetWindowHandle(app->window);
+        devDesc.window = GetWindowHandle(app->window, app->api
+#ifdef __APPLE__
+            , &app->metalView
+#endif
+        );
         devDesc.enableValidation = kValidation;
         devDesc.shaderCacheDir = "shader_cache_uieditor";
         devDesc.logCallback = OnNriLog;
@@ -683,6 +719,10 @@ void SDL_AppQuit(void* appstate, SDL_AppResult)
     app->resourceHeap.reset();
     app->swapchain.reset();
     app->device.reset();
+#ifdef __APPLE__
+    if (app->metalView)
+        SDL_Metal_DestroyView(app->metalView);
+#endif
     if (app->window)
         SDL_DestroyWindow(app->window);
     SDL_Quit();
