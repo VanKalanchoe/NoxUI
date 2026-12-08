@@ -56,22 +56,6 @@ struct NoxUI_NoxRHIDrawData
 namespace NoxUI::Detail
 {
     inline constexpr const char* kEmbeddedUIShaderSource = R"SLANG(
-#ifdef NOX_METAL
-struct NoxMetalResourceHeap
-{
-    Texture2D<float4> textures[4096];
-    RWTexture2D<float4> rwTextures[4096];
-    RWTexture2D<int> rwTexturesInt[4096];
-    RaytracingAccelerationStructure tlases[64];
-};
-struct NoxMetalSamplerHeap
-{
-    SamplerState samplers[256];
-};
-ParameterBlock<NoxMetalResourceHeap> g_NoxResourceHeap;
-ParameterBlock<NoxMetalSamplerHeap> g_NoxSamplerHeap;
-#endif
-
 enum UIPrimitiveType : uint
 {
     UI_PRIM_ROUNDED_RECT  = 0u,
@@ -123,7 +107,7 @@ struct UIPushConstants
 
 UIPrimitive loadPrimitive(UIPushConstants pc, uint index)
 {
-#if defined(NOX_VULKAN) || defined(NOX_METAL)
+#ifdef NOX_VULKAN
     UIPrimitive* prims = (UIPrimitive*)pc.primitiveAddress;
     return prims[index];
 #else
@@ -153,7 +137,7 @@ UIPrimitive loadPrimitive(UIPushConstants pc, uint index)
 
 UIClipRect loadClipRect(UIPushConstants pc, uint index)
 {
-#if defined(NOX_VULKAN) || defined(NOX_METAL)
+#ifdef NOX_VULKAN
     UIClipRect* clips = (UIClipRect*)pc.clipRectAddress;
     return clips[index];
 #else
@@ -168,20 +152,12 @@ UIClipRect loadClipRect(UIPushConstants pc, uint index)
 
 Texture2D loadUITexture(uint slot)
 {
-#ifdef NOX_METAL
-    return g_NoxResourceHeap.textures[slot];
-#else
     return Texture2D.Handle(uint2(NonUniformResourceIndex(slot), 0));
-#endif
 }
 
 SamplerState loadUISampler(uint slot)
 {
-#ifdef NOX_METAL
-    return g_NoxSamplerHeap.samplers[slot];
-#else
     return SamplerState.Handle(uint2(slot, 0));
-#endif
 }
 
 struct UIVSOutput
