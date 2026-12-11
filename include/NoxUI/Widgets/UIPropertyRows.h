@@ -56,7 +56,8 @@ namespace NoxUI
     // Each row follows its value through the UI's per-element sync (UIElement::OnSync): nothing to run by hand, nothing left running
     // after the rows are gone. Rows go into `body` (a vertical UIStackBox); Section and Group return builders for nested bodies.
     //
-    // Theme tokens: PropertyLabel (row labels), PropertySubheader (Header), PropertyReason (why a row is greyed out).
+    // Theme tokens: PropertyLabel (row labels; else Text), PropertySubheader (Header; else Text), PropertyReason (why a row is greyed out;
+    // else Warning), TextMuted (Text / Note without a colour). Sizes: labels 16 px, notes 15, headers 17, reasons 14.
     class UIPropertyRows
     {
     public:
@@ -89,9 +90,9 @@ namespace NoxUI
         Ref<UIElement> Color4(const std::string& label, glm::vec4* target, std::function<void()> onChange = {}, const std::string& tooltip = {});
         Ref<UIElement> String(const std::string& label, std::string* target, const std::string& placeholder = {}, std::function<void()> onChange = {},
                               const std::string& tooltip = {});
-        // Text that follows a value (stats); `color` the text's.
-        Ref<UIElement> Text(std::function<std::string()> text, const glm::vec4& color = { 0.60f, 0.66f, 0.76f, 1.0f });
-        Ref<UIElement> Note(const std::string& text, const glm::vec4& color = { 0.60f, 0.66f, 0.76f, 1.0f });
+        // Text that follows a value (stats); `color` the text's (alpha below 0: the theme's TextMuted).
+        Ref<UIElement> Text(std::function<std::string()> text, const glm::vec4& color = glm::vec4(-1.0f));
+        Ref<UIElement> Note(const std::string& text, const glm::vec4& color = glm::vec4(-1.0f));
         Ref<UIElement> Button(const std::string& label, std::function<void()> onClick, const std::string& tooltip = {});
         Ref<UIElement> Header(const std::string& title, const std::string& tooltip = {});
         Ref<UIElement> Separator();

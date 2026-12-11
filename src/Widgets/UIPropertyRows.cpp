@@ -33,6 +33,14 @@ namespace NoxUI
             return context && context->GetTheme() ? context->GetTheme()->GetToken(name, fallback) : fallback;
         }
 
+        // A Text / Note colour: the caller's, or (alpha below 0) the theme's muted text.
+        UIColor MutedOr(UIContext* context, const glm::vec4& color)
+        {
+            if (color.a < 0.0f)
+                return Token(context, "TextMuted", { 0.60f, 0.62f, 0.68f, 1.0f });
+            return UIColor{ color.r, color.g, color.b, color.a };
+        }
+
         Ref<UILabel> ColoredLabel(const std::string& text, float size, const UIColor& color)
         {
             Ref<UILabel> label(new UILabel(text, size));
@@ -57,7 +65,7 @@ namespace NoxUI
                 }
                 box->AddChild(editor);
             }
-            Ref<UILabel> reason = ColoredLabel("", 13.5f, Token(context, "PropertyReason", { 0.85f, 0.66f, 0.36f, 1.0f }));
+            Ref<UILabel> reason = ColoredLabel("", 14.0f, Token(context, "PropertyReason", Token(context, "Warning", { 0.85f, 0.62f, 0.22f, 1.0f })));
             reason->StyleClass = kReasonClass;
             reason->VAlign = UIAlignment::Center;
             reason->Visible = false;
@@ -257,7 +265,7 @@ namespace NoxUI
 
     Ref<UIElement> UIPropertyRows::Row(const std::string& labelText, const Ref<UIElement>& editor, const std::string& tooltip)
     {
-        Ref<UILabel> label = ColoredLabel(labelText, 15.0f, Token(m_Context, "PropertyLabel", { 0.72f, 0.77f, 0.85f, 1.0f }));
+        Ref<UILabel> label = ColoredLabel(labelText, 16.0f, Token(m_Context, "PropertyLabel", Token(m_Context, "Text", { 0.93f, 0.93f, 0.95f, 1.0f })));
         label->VAlign = UIAlignment::Center;
         // A name too long for its column ends in "..."; the whole name is in the tooltip.
         label->Tooltip = tooltip.empty() ? labelText : labelText + "\n" + tooltip;
@@ -444,7 +452,7 @@ namespace NoxUI
 
     Ref<UIElement> UIPropertyRows::Text(std::function<std::string()> text, const glm::vec4& color)
     {
-        Ref<UILabel> label = ColoredLabel(text ? text() : std::string(), 14.0f, color);
+        Ref<UILabel> label = ColoredLabel(text ? text() : std::string(), 15.0f, MutedOr(m_Context, color));
         label->WordWrap = true;
         label->WidthMode = UISizeMode::Fill;
         m_Body->AddChild(label);
@@ -462,7 +470,7 @@ namespace NoxUI
 
     Ref<UIElement> UIPropertyRows::Note(const std::string& text, const glm::vec4& color)
     {
-        Ref<UILabel> label = ColoredLabel(text, 14.0f, color);
+        Ref<UILabel> label = ColoredLabel(text, 15.0f, MutedOr(m_Context, color));
         label->WordWrap = true;
         label->WidthMode = UISizeMode::Fill;
         m_Body->AddChild(label);
@@ -481,7 +489,7 @@ namespace NoxUI
 
     Ref<UIElement> UIPropertyRows::Header(const std::string& title, const std::string& tooltip)
     {
-        Ref<UILabel> label = ColoredLabel(title, 15.5f, Token(m_Context, "PropertySubheader", { 0.78f, 0.84f, 0.93f, 1.0f }));
+        Ref<UILabel> label = ColoredLabel(title, 17.0f, Token(m_Context, "PropertySubheader", Token(m_Context, "Text", { 0.93f, 0.93f, 0.95f, 1.0f })));
         label->Margin = UIThickness{ 0.0f, 6.0f, 0.0f, 2.0f };
         if (!tooltip.empty())
             label->Tooltip = tooltip;
