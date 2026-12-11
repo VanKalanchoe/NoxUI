@@ -292,6 +292,7 @@ namespace NoxUI
         theme->SetToken("Border",      { 0.200f, 0.235f, 0.322f, 1.00f });
         theme->SetToken("Accent",      { 0.259f, 0.529f, 0.961f, 1.00f });
         theme->SetToken("AccentHover", { 0.349f, 0.592f, 0.976f, 1.00f });
+        theme->SetToken("OnAccent",    { 1.000f, 1.000f, 1.000f, 1.00f });
         theme->SetToken("Success",     { 0.235f, 0.678f, 0.482f, 1.00f });
         theme->SetToken("Warning",     { 0.851f, 0.616f, 0.224f, 1.00f });
         theme->SetToken("Danger",      { 0.835f, 0.310f, 0.333f, 1.00f });
@@ -402,6 +403,12 @@ namespace NoxUI
         buttonPrimaryDisabled.BorderColor = { 0.184f, 0.271f, 0.431f, 1.0f };
         buttonPrimaryDisabled.TextColor = { 0.604f, 0.659f, 0.761f, 1.0f };
         theme->SetStyle("Button.primary:disabled", buttonPrimaryDisabled);
+
+        // A button that is on or picked (UISegmentedControl's selected segment): the accent look here; a theme can make it differ
+        // from "primary" (an action button).
+        theme->SetStyle("Button.on", buttonPrimary);
+        theme->SetStyle("Button.on:hover", buttonPrimaryHover);
+        theme->SetStyle("Button.on:disabled", buttonPrimaryDisabled);
 
         // Inputs & Controls (ImGui-style crisp 3px corners)
         UIStyleBox textInput{};
@@ -789,6 +796,7 @@ namespace NoxUI
         staged.m_Tokens = m_Tokens;
         staged.m_Styles = m_Styles;
         staged.m_Rules = m_Rules;
+        staged.m_Settings = m_Settings;
 
         auto parseColorVal = [&](std::string_view v, UIColor& out) -> bool
         {
@@ -832,6 +840,7 @@ namespace NoxUI
                 continue;
 
             const bool isTokens = (selector == "@tokens" || selector == ":root");
+            const bool isSettings = (selector == "@settings");
             UIStylePatch patch{};
 
             size_t dPos = 0;
@@ -851,6 +860,14 @@ namespace NoxUI
                 const std::string_view prop = trim(decl.substr(0, colon));
                 const std::string_view val = trim(decl.substr(colon + 1));
 
+                if (isSettings)
+                {
+                    std::string_view v = val;
+                    if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'') && v.back() == v.front())
+                        v = v.substr(1, v.size() - 2);
+                    staged.m_Settings[std::string(prop)] = std::string(v);
+                    continue;
+                }
                 if (isTokens)
                 {
                     UIColor c(1.0f);
@@ -939,13 +956,14 @@ namespace NoxUI
                 }
             }
 
-            if (!isTokens)
+            if (!isTokens && !isSettings)
                 staged.SetRule(std::string(selector), patch);
         }
 
         m_Tokens = std::move(staged.m_Tokens);
         m_Styles = std::move(staged.m_Styles);
         m_Rules = std::move(staged.m_Rules);
+        m_Settings = std::move(staged.m_Settings);
         ++m_Version;
         return true;
     }
@@ -990,11 +1008,19 @@ namespace NoxUI
             staged.m_Tokens = m_Tokens;
             staged.m_Styles = m_Styles;
             staged.m_Rules = m_Rules;
+            staged.m_Settings = m_Settings;
 
             if (const YAML::Node tokens = root["tokens"]; tokens && tokens.IsMap())
             {
                 for (const auto& kv : tokens)
                     staged.SetToken(kv.first.as<std::string>(), ReadColorNode(kv.second, staged, UIColor(1.0f)));
+            }
+
+            if (const YAML::Node settings = root["settings"]; settings && settings.IsMap())
+            {
+                for (const auto& kv : settings)
+                    if (kv.second.IsScalar())
+                        staged.m_Settings[kv.first.as<std::string>()] = kv.second.as<std::string>();
             }
 
             if (const YAML::Node styles = root["styles"]; styles && styles.IsMap())
@@ -1034,6 +1060,7 @@ namespace NoxUI
             m_Tokens = std::move(staged.m_Tokens);
             m_Styles = std::move(staged.m_Styles);
             m_Rules = std::move(staged.m_Rules);
+            m_Settings = std::move(staged.m_Settings);
             ++m_Version;
             m_WatchedPath = path;
             LogMessage(LogLevel::Info, "UITheme: Loaded '" + path.string() + "'");
@@ -1064,6 +1091,19 @@ namespace NoxUI
         if (auto it = m_Tokens.find(name); it != m_Tokens.end())
             return it->second;
         return fallback;
+    }
+
+    void UITheme::SetSetting(const std::string& name, const std::string& value)
+    {
+        ++m_Version;
+        m_Settings[name] = value;
+    }
+
+    std::string UITheme::GetSetting(std::string_view name, std::string_view fallback) const
+    {
+        if (auto it = m_Settings.find(name); it != m_Settings.end())
+            return it->second;
+        return std::string(fallback);
     }
 
     void UITheme::SetStyle(const std::string& selector, const UIStyleBox& style)

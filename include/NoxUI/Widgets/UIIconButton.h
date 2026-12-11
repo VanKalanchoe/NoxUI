@@ -10,7 +10,8 @@
 namespace NoxUI
 {
     // A small button that shows only an icon: a toolbar's Play or Move tool, a card's "...", a chevron that opens a section.
-    // The icon is a texture (Texture, inset by Padding) or drawn by DrawIcon in the colour the button's state gives.
+    // The icon is an SVG icon (SvgIcon, "<set>:<icon>" of UISvgIcons, inset by Padding), a texture (Texture, inset by Padding) or
+    // drawn by DrawIcon -- the SVG icon and DrawIcon in the colour the button's state gives.
     //
     // Look: nothing at rest; hovered or pressed, a soft fill; Active (a mode that is on: the Move tool, Play while playing) an
     // accent fill with an accent border (ActiveLook::Fill) or only the soft fill with the icon in the accent colour
@@ -28,9 +29,13 @@ namespace NoxUI
         explicit UIIconButton(IconPainter icon = {}, std::string tooltip = {}, std::function<void()> onClick = {});
         // A texture as the icon (a backend texture).
         static Ref<UIIconButton> FromTexture(UITextureID texture, std::string tooltip = {}, std::function<void()> onClick = {});
+        // An SVG icon of a registered icon set ("lucide:play") as the icon.
+        static Ref<UIIconButton> FromSvg(std::string svgIcon, std::string tooltip = {}, std::function<void()> onClick = {});
 
         IconPainter DrawIcon;
         UITextureID Texture = kInvalidTextureID;
+        std::string SvgIcon;
+        float SvgStrokeWidth = 0.0f; // (icon units; 0: the file's own)
         bool Active = false;
         bool Toggle = false;
         ActiveLook ActiveStyle = ActiveLook::Fill;

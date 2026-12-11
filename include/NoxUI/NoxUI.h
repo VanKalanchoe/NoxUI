@@ -39,6 +39,7 @@
 #include "NoxUI/Rendering/UIGlyphCache.h"
 #include "NoxUI/Rendering/UIIcons.h"
 #include "NoxUI/Rendering/UISvg.h"
+#include "NoxUI/Rendering/UISvgIcons.h"
 
 #include "NoxUI/Widgets/UIAlertBanner.h"
 #include "NoxUI/Widgets/UIBadge.h"

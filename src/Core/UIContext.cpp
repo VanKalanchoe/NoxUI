@@ -942,6 +942,7 @@ namespace NoxUI
             m_PreviousList.Clear(physicalViewport);
         }
         drawList.Clear(physicalViewport);
+        drawList.SetRasterScale(scaled ? m_EffectiveUIScale : 1.0f);
         if (scaled)
         {
             drawList.PushUnclampedClipRect({ -1e6f, -1e6f }, { 1e6f, 1e6f });
@@ -1141,6 +1142,7 @@ namespace NoxUI
             drawList.PopClipRect();
             drawList.TransformRange(0, 1, { 0.0f, 0.0f }, { 0.0f, 0.0f }, { m_EffectiveUIScale, m_EffectiveUIScale }, 1.0f);
         }
+        drawList.SetRasterScale(1.0f);
 
         UpdateDirtyRects(drawList, haveBase, treePrimCount);
         m_DirtyBaseRevision = baseRevision;

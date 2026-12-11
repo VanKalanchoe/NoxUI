@@ -151,6 +151,11 @@ namespace NoxUI
         // A list painted only to fingerprint what would be drawn (UIElement::HashPaintOutput): text records its glyphs (codepoint,
         // pen, size, colour) without asking the glyph cache, which must not rasterize or place glyphs for a list nobody draws.
         void SetFingerprintOnly(bool enabled) { m_FingerprintOnly = enabled; }
+        bool IsFingerprintOnly() const { return m_FingerprintOnly; }
+        // Output pixels per layout unit while UIContext scales the whole UI (its UI scale; 1 otherwise). Raster images drawn at layout
+        // sizes (SVG icons) are rasterized at size * this so they stay sharp after the list is scaled.
+        void SetRasterScale(float scale) { m_RasterScale = scale > 0.0f ? scale : 1.0f; }
+        float GetRasterScale() const { return m_RasterScale; }
         // Forces MSDF rendering for subtrees with non-identity scale (keeps zoomed text infinitely crisp).
         void PushForceMSDF() { ++m_ForceMSDFDepth; }
         void PopForceMSDF() { if (m_ForceMSDFDepth > 0) --m_ForceMSDFDepth; }
@@ -260,6 +265,7 @@ namespace NoxUI
         uint64_t m_Revision = 0;
         bool m_FingerprintOnly = false;
         int m_ForceMSDFDepth = 0;
+        float m_RasterScale = 1.0f;
         inline static std::atomic<uint64_t> s_RevisionCounter{ 0 };
     };
 }

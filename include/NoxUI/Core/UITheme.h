@@ -126,6 +126,13 @@ namespace NoxUI
 
         void SetToken(const std::string& name, const UIColor& color);
         UIColor GetToken(std::string_view name, const UIColor& fallback = { 1.0f, 1.0f, 1.0f, 1.0f }) const;
+        // Colour tokens every widget may read: Background, Surface0-2, Border, Accent, AccentHover, OnAccent (marks and text drawn
+        // on an Accent fill: a checkbox's tick, a switch's knob when on), Success, Warning, Danger, Text, TextMuted.
+
+        // Named settings that are not colours (the YAML map "settings:", or "@settings { name: value; }"): switches an application
+        // reads, e.g. the editor's "category_icons: mono|color". Values are kept as written (quotes removed).
+        void SetSetting(const std::string& name, const std::string& value);
+        std::string GetSetting(std::string_view name, std::string_view fallback = {}) const;
 
         void SetStyle(const std::string& selector, const UIStyleBox& style);
         void SetRule(const std::string& selector, const UIStylePatch& rule);
@@ -155,6 +162,7 @@ namespace NoxUI
         std::unordered_map<std::string, UIColor, StringHash, std::equal_to<>> m_Tokens;
         std::unordered_map<std::string, UIStyleBox, StringHash, std::equal_to<>> m_Styles;
         std::unordered_map<std::string, UIStylePatch, StringHash, std::equal_to<>> m_Rules;
+        std::unordered_map<std::string, std::string, StringHash, std::equal_to<>> m_Settings;
         std::filesystem::path m_WatchedPath;
         std::atomic<bool> m_PendingReload{ false };
         uint64_t m_Version = 0;

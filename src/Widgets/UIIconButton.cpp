@@ -3,6 +3,7 @@
 #include "NoxUI/Core/UIPlatform.h"
 #include "NoxUI/Core/UITheme.h"
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Rendering/UISvgIcons.h"
 
 namespace NoxUI
 {
@@ -25,6 +26,15 @@ namespace NoxUI
         button->Texture = texture;
         button->FixedSize = { 30.0f, 30.0f };
         button->Padding = UIThickness::All(1.0f);
+        return button;
+    }
+
+    Ref<UIIconButton> UIIconButton::FromSvg(std::string svgIcon, std::string tooltip, std::function<void()> onClick)
+    {
+        Ref<UIIconButton> button(new UIIconButton({}, std::move(tooltip), std::move(onClick)));
+        button->SvgIcon = std::move(svgIcon);
+        button->FixedSize = { 30.0f, 30.0f };
+        button->Padding = UIThickness::All(6.0f);
         return button;
     }
 
@@ -109,6 +119,11 @@ namespace NoxUI
                 tint.a = 0.45f;
             drawList.AddTexturedQuad(inner.Min, inner.Max, Texture, { 0.0f, 0.0f }, { 1.0f, 1.0f }, tint, glm::vec4(0.0f));
         }
+        if (!SvgIcon.empty())
+        {
+            const UIRect inner = b.Inset(Padding);
+            UISvgIcons::Get().Draw(drawList, SvgIcon, inner.Min, inner.Max, IconColor(theme), SvgStrokeWidth);
+        }
         if (DrawIcon)
             DrawIcon(drawList, b, IconColor(theme));
     }
@@ -116,7 +131,7 @@ namespace NoxUI
     void UIIconButton::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Texture, Active, Toggle, ActiveStyle, CornerRadius, static_cast<bool>(DrawIcon));
+        h(Texture, SvgIcon, SvgStrokeWidth, Active, Toggle, ActiveStyle, CornerRadius, static_cast<bool>(DrawIcon));
         if (DrawIcon)
             HashPaintOutput(h, m_PaintMemo); // (what the icon painter draws)
     }

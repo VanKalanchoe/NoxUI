@@ -1914,6 +1914,130 @@ static void TestUIDocumentV2BinaryBundleRoundTrip()
     CHECK(lbl != nullptr && lbl->Text == "Aria");
 }
 
+// SVG line icons (UISvgIcons, Lucide-style files) and the built-in rasterizer's stroke caps / joins / rounded rects.
+static void TestSvgIconsAndStrokeCaps()
+{
+    using namespace NoxUI;
+    const auto alphaAt = [](const UISvgImage& img, uint32_t x, uint32_t y) { return img.PixelsRGBA8[(y * img.Width + x) * 4u + 3u]; };
+
+    // Round caps reach half the stroke width past the end; butt caps stop at it.
+    {
+        const char* round = R"(<svg viewBox="0 0 24 24"><path d="M6 12 L18 12" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></svg>)";
+        const char* butt = R"(<svg viewBox="0 0 24 24"><path d="M6 12 L18 12" stroke="#fff" stroke-width="4" fill="none"/></svg>)";
+        UISvgImage a, b;
+        CHECK(UISvg::RasterizeString(round, 24, a) && a.Width == 24 && a.Height == 24);
+        CHECK(UISvg::RasterizeString(butt, 24, b) && b.Width == 24 && b.Height == 24);
+        CHECK(alphaAt(a, 4, 12) > 128); // 1.5 past the end, inside the round cap
+        CHECK(alphaAt(b, 4, 12) == 0);
+        CHECK(alphaAt(a, 12, 12) == 255 && alphaAt(b, 12, 12) == 255);
+        // A zero-length round-capped line is a dot (Lucide's gamepad buttons).
+        const char* dot = R"(<svg viewBox="0 0 24 24"><path d="M12 12h.01" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/></svg>)";
+        UISvgImage d;
+        CHECK(UISvg::RasterizeString(dot, 24, d) && alphaAt(d, 12, 12) > 200);
+    }
+    // <rect rx>: the corners are cut round.
+    {
+        const char* svg = R"(<svg viewBox="0 0 24 24"><rect x="0" y="0" width="24" height="24" rx="8" fill="#fff"/></svg>)";
+        UISvgImage img;
+        CHECK(UISvg::RasterizeString(svg, 24, img));
+        CHECK(alphaAt(img, 0, 0) == 0 && alphaAt(img, 23, 23) == 0);
+        CHECK(alphaAt(img, 12, 12) == 255 && alphaAt(img, 12, 0) == 255);
+    }
+    // PrepareSvg: currentColor turns white, the stroke width is replaced (and kept when 0).
+    {
+        const std::string src = R"(<svg stroke="currentColor" stroke-width="2"><path d="M1 1"/></svg>)";
+        const std::string out = UISvgIcons::PrepareSvg(src, 1.5f);
+        CHECK(out.find("currentColor") == std::string::npos && out.find("#ffffff") != std::string::npos);
+        CHECK(out.find("stroke-width=\"1.5\"") != std::string::npos && out.find("stroke-width=\"2\"") == std::string::npos);
+        CHECK(UISvgIcons::PrepareSvg(src, 0.0f).find("stroke-width=\"2\"") != std::string::npos);
+    }
+    // Icon sets: lookup, one texture per pixel size, a stroke change updates the same texture, fingerprint lists upload nothing.
+    {
+        const std::filesystem::path dir = std::filesystem::temp_directory_path() / "noxui_svgicons_test";
+        std::filesystem::create_directories(dir);
+        {
+            std::ofstream f(dir / "minus.svg", std::ios::binary);
+            f << R"(<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>)";
+        }
+        int uploads = 0, updates = 0;
+        UIImage::SetTextureUploader([&](uint32_t, uint32_t, const void*, bool) { return static_cast<UITextureID>(100 + uploads++); });
+        UIImage::SetTextureUpdater([&](UITextureID, uint32_t, uint32_t, const void*) { ++updates; return true; });
+
+        UISvgIcons& icons = UISvgIcons::Get();
+        CHECK(!icons.AddIconSet("testset", dir / "missing"));
+        CHECK(icons.AddIconSet("testset", dir));
+        CHECK(icons.Has("testset:minus"));
+        CHECK(!icons.Has("testset:plus") && !icons.Has("minus") && !icons.Has("otherset:minus") && !icons.Has("testset:../minus"));
+
+        const UISvgIcons::Image* a = icons.Find("testset:minus", 16);
+        CHECK(a && a->Width == 16 && a->Height == 16 && a->Texture == 100 && uploads == 1);
+        CHECK(icons.Find("testset:minus", 16) == a && uploads == 1);
+        const UISvgIcons::Image* big = icons.Find("testset:minus", 32);
+        CHECK(big && big->Texture == 101 && uploads == 2);
+        const UISvgIcons::Image* thin = icons.Find("testset:minus", 16, 1.0f);
+        CHECK(thin == a && thin->Texture == 100 && updates == 1 && uploads == 2);
+        CHECK(icons.Find("testset:plus", 16) == nullptr);
+
+        UIDrawList dl;
+        dl.Clear({ 200.0f, 200.0f });
+        dl.SetRasterScale(2.0f);
+        CHECK(icons.Draw(dl, "testset:minus", { 10.0f, 10.0f }, { 26.0f, 26.0f }, { 1.0f, 1.0f, 1.0f, 1.0f }));
+        CHECK(dl.GetPrimitives().size() == 1 && uploads == 2); // 16 units at raster scale 2: the 32-pixel image made above
+        UIDrawList fp;
+        fp.Clear({ 200.0f, 200.0f });
+        fp.SetFingerprintOnly(true);
+        const int before = uploads;
+        CHECK(icons.Draw(fp, "testset:minus", { 0.0f, 0.0f }, { 48.0f, 48.0f }, { 1.0f, 1.0f, 1.0f, 1.0f }));
+        CHECK(fp.GetPrimitives().size() == 1 && uploads == before);
+
+        UIImage::SetTextureUploader({});
+        UIImage::SetTextureUpdater({});
+        icons.ClearImages();
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+}
+
+// Theme settings (non-colour switches: "settings:" in YAML, "@settings" in the CSS-like syntax) and the OnAccent token.
+static void TestThemeSettings()
+{
+    using namespace NoxUI;
+    Ref<UITheme> def = UITheme::CreateDefault();
+    CHECK(def->GetSetting("category_icons", "mono") == "mono");
+    CHECK(def->GetToken("OnAccent", { 0.0f, 0.0f, 0.0f, 0.0f }).a == 1.0f);
+
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_settings_test.nstyle";
+    {
+        std::ofstream f(file);
+        f << "tokens:\n  Accent: \"#EDEEF2\"\n  OnAccent: \"#111318\"\nsettings:\n  category_icons: color\n  icon_stroke_width: 1.5\n"
+             "styles:\n  Label:\n    text_color: \"$Accent\"\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    const uint64_t before = theme->GetVersion();
+    CHECK(theme->LoadFromFile(file));
+    CHECK(theme->GetVersion() != before);
+    CHECK(theme->GetSetting("category_icons") == "color");
+    CHECK(theme->GetSetting("icon_stroke_width") == "1.5");
+    CHECK(theme->GetSetting("missing", "fallback") == "fallback");
+    const UIColor onAccent = theme->GetToken("OnAccent");
+    CHECK(std::abs(onAccent.r - 0x11 / 255.0f) < 0.01f);
+    // A file that fails to parse keeps the settings it had.
+    {
+        std::ofstream f(file);
+        f << "tokens: [\n  bad\n";
+    }
+    CHECK(!theme->LoadFromFile(file));
+    CHECK(theme->GetSetting("category_icons") == "color");
+
+    Ref<UITheme> css = UITheme::CreateDefault();
+    CHECK(css->LoadFromCssString("@settings { category_icons: \"color\"; mode: flat; }\nButton { fill: #202020; }"));
+    CHECK(css->GetSetting("category_icons") == "color" && css->GetSetting("mode") == "flat");
+    css->SetSetting("mode", "soft");
+    CHECK(css->GetSetting("mode") == "soft");
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+}
+
 int main()
 {
     TestRefAndWeakRef();
@@ -1943,6 +2067,8 @@ int main()
     TestDataContextCommandsRepeaterAndDocument();
     TestNoesisStudio4ParityFeatures();
     TestThorVGAndLottie();
+    TestSvgIconsAndStrokeCaps();
+    TestThemeSettings();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS

@@ -71,7 +71,8 @@ namespace NoxUI
 
         if (Checked)
         {
-            const UIColor checkCol = theme.GetToken("Text", { 1.0f, 1.0f, 1.0f, 0.98f });
+            // (On the accent fill: OnAccent -- dark on a light accent, white on a coloured one.)
+            const UIColor checkCol = UseCustomAccent ? UIColor{ 1.0f, 1.0f, 1.0f, 0.98f } : theme.GetToken("OnAccent", { 1.0f, 1.0f, 1.0f, 0.98f });
             Icons::DrawCheckmark(drawList, boxMin, boxMax, checkCol, std::max(1.75f, boxSize * 0.13f));
         }
 

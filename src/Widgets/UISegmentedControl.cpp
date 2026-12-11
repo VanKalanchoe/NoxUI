@@ -43,7 +43,7 @@ namespace NoxUI
 
         const auto& children = GetChildren();
         for (int i = 0; i < static_cast<int>(children.size()); ++i)
-            children[i]->StyleVariant = (i == m_SelectedIndex) ? "primary" : "";
+            children[i]->StyleVariant = (i == m_SelectedIndex) ? "on" : ""; // ("Button.on": the theme's look for a button that is on)
 
         if (notify && OnSelectionChanged)
             OnSelectionChanged(m_SelectedIndex);
@@ -59,7 +59,7 @@ namespace NoxUI
                 SetSelectedIndex(i, true);
             }));
             btn->StyleClass = "Button";
-            btn->StyleVariant = (i == m_SelectedIndex) ? "primary" : "";
+            btn->StyleVariant = (i == m_SelectedIndex) ? "on" : "";
             btn->WidthMode = UISizeMode::Fill;
             AddChild(btn);
         }

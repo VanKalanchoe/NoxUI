@@ -53,6 +53,9 @@ namespace NoxUI
             bool HasStroke = false;
             UIColor Stroke{ 0.0f, 0.0f, 0.0f, 1.0f };
             float StrokeWidth = 1.0f;
+            // SVG defaults: butt caps, miter joins. Lucide-style icons use round for both.
+            enum class Cap : uint8_t { Butt, Round, Square } LineCap = Cap::Butt;
+            enum class Join : uint8_t { Miter, Round, Bevel } LineJoin = Join::Miter;
             float Opacity = 1.0f;
             float FillOpacity = 1.0f;
             float StrokeOpacity = 1.0f;
@@ -558,6 +561,16 @@ namespace NoxUI
             {
                 st.StrokeWidth = std::max(0.0f, ParseLengthPx(val, st.StrokeWidth));
             }
+            else if (k == "stroke-linecap")
+            {
+                const std::string v = LowerStr(val);
+                st.LineCap = v == "round" ? SvgStyle::Cap::Round : (v == "square" ? SvgStyle::Cap::Square : SvgStyle::Cap::Butt);
+            }
+            else if (k == "stroke-linejoin")
+            {
+                const std::string v = LowerStr(val);
+                st.LineJoin = v == "round" ? SvgStyle::Join::Round : (v == "bevel" ? SvgStyle::Join::Bevel : SvgStyle::Join::Miter);
+            }
             else if (k == "opacity")
             {
                 st.Opacity *= std::clamp(ParseLengthPx(val, 1.0f), 0.0f, 1.0f);
@@ -731,28 +744,103 @@ namespace NoxUI
             }
         }
 
-        void BuildStrokePolys(const std::vector<Polyline>& src, float halfW, std::vector<Polyline>& out)
+        // A disc as a polygon wound like the segment quads below (negative signed area), so the non-zero fill unions them.
+        void AddStrokeDisc(const glm::vec2& c, float r, std::vector<Polyline>& out)
+        {
+            const int segs = std::clamp(static_cast<int>(std::ceil(r * 2.5f)), 12, 64);
+            Polyline disc;
+            disc.Closed = true;
+            disc.Points.reserve(static_cast<size_t>(segs));
+            for (int i = 0; i < segs; ++i)
+            {
+                const float ang = -2.0f * kPi * static_cast<float>(i) / static_cast<float>(segs);
+                disc.Points.push_back({ c.x + r * std::cos(ang), c.y + r * std::sin(ang) });
+            }
+            out.push_back(std::move(disc));
+        }
+
+        // The stroke outline as polygons for the non-zero fill: one quad per segment, plus the joins (round: a disc; miter and bevel:
+        // a bevel, the miter tip is not drawn) and the caps of an open subpath (round: a disc; square: the end quads extended by half
+        // the width; butt: nothing). A subpath of one point, or of zero length, draws a dot with round caps (SVG's rule).
+        void BuildStrokePolys(const std::vector<Polyline>& src, float halfW, std::vector<Polyline>& out,
+                              SvgStyle::Cap cap = SvgStyle::Cap::Butt, SvgStyle::Join join = SvgStyle::Join::Miter)
         {
             if (halfW <= 0.01f)
                 return;
             for (const Polyline& pl : src)
             {
-                if (pl.Points.size() < 2)
+                // Drop repeated points: they have no direction.
+                std::vector<glm::vec2> pts;
+                pts.reserve(pl.Points.size());
+                for (const glm::vec2& p : pl.Points)
+                    if (pts.empty() || glm::length(p - pts.back()) > 1e-4f)
+                        pts.push_back(p);
+                if (pl.Closed && pts.size() > 2 && glm::length(pts.front() - pts.back()) <= 1e-4f)
+                    pts.pop_back();
+                if (pts.size() < 2)
+                {
+                    if (!pl.Points.empty() && cap == SvgStyle::Cap::Round)
+                        AddStrokeDisc(pl.Points.front(), halfW, out);
                     continue;
-                const size_t segCount = pl.Closed ? pl.Points.size() : (pl.Points.size() - 1);
+                }
+
+                const bool closed = pl.Closed && pts.size() > 2;
+                const size_t segCount = closed ? pts.size() : (pts.size() - 1);
                 for (size_t i = 0; i < segCount; ++i)
                 {
-                    const glm::vec2 a = pl.Points[i];
-                    const glm::vec2 b = pl.Points[(i + 1) % pl.Points.size()];
+                    glm::vec2 a = pts[i];
+                    glm::vec2 b = pts[(i + 1) % pts.size()];
                     const glm::vec2 d = b - a;
                     const float len = glm::length(d);
-                    if (len < 1e-4f)
-                        continue;
-                    const glm::vec2 n{ -d.y / len * halfW, d.x / len * halfW };
+                    const glm::vec2 dir = d / len;
+                    if (!closed && cap == SvgStyle::Cap::Square)
+                    {
+                        if (i == 0)
+                            a -= dir * halfW;
+                        if (i + 1 == segCount)
+                            b += dir * halfW;
+                    }
+                    const glm::vec2 n{ -dir.y * halfW, dir.x * halfW };
                     Polyline quad;
                     quad.Closed = true;
                     quad.Points = { a + n, b + n, b - n, a - n };
                     out.push_back(std::move(quad));
+                }
+
+                // Joins at the inner points (all points of a closed subpath).
+                const size_t first = closed ? 0 : 1;
+                const size_t last = closed ? pts.size() : pts.size() - 1;
+                for (size_t i = first; i < last; ++i)
+                {
+                    const glm::vec2 p = pts[i];
+                    if (join == SvgStyle::Join::Round)
+                    {
+                        AddStrokeDisc(p, halfW, out);
+                        continue;
+                    }
+                    const glm::vec2 prev = pts[(i + pts.size() - 1) % pts.size()];
+                    const glm::vec2 next = pts[(i + 1) % pts.size()];
+                    const glm::vec2 d0 = glm::normalize(p - prev);
+                    const glm::vec2 d1 = glm::normalize(next - p);
+                    const glm::vec2 n0{ -d0.y * halfW, d0.x * halfW };
+                    const glm::vec2 n1{ -d1.y * halfW, d1.x * halfW };
+                    // A bevel on both sides (the outer side fills the gap; the inner one lies under the quads). Wound like the quads.
+                    Polyline bevel;
+                    bevel.Closed = true;
+                    bevel.Points = { p + n0, p + n1, p - n1, p - n0 };
+                    const float area = (bevel.Points[0].x * bevel.Points[1].y - bevel.Points[1].x * bevel.Points[0].y) +
+                                       (bevel.Points[1].x * bevel.Points[2].y - bevel.Points[2].x * bevel.Points[1].y) +
+                                       (bevel.Points[2].x * bevel.Points[3].y - bevel.Points[3].x * bevel.Points[2].y) +
+                                       (bevel.Points[3].x * bevel.Points[0].y - bevel.Points[0].x * bevel.Points[3].y);
+                    if (area > 0.0f)
+                        std::reverse(bevel.Points.begin(), bevel.Points.end());
+                    out.push_back(std::move(bevel));
+                }
+
+                if (!closed && cap == SvgStyle::Cap::Round)
+                {
+                    AddStrokeDisc(pts.front(), halfW, out);
+                    AddStrokeDisc(pts.back(), halfW, out);
                 }
             }
         }
@@ -1039,7 +1127,8 @@ namespace NoxUI
 
             // Compute inherited style for this element
             SvgStyle cur = styleStack.back();
-            for (const char* k : { "fill", "stroke", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "fill-rule", "transform", "style" })
+            for (const char* k : { "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "opacity", "fill-opacity", "stroke-opacity",
+                                   "fill-rule", "transform", "style" })
             {
                 if (auto it = attrs.find(k); it != attrs.end())
                     ApplyStyleKeyVal(cur, k, it->second);
@@ -1105,11 +1194,34 @@ namespace NoxUI
                 const float y = attrs.count("y") ? ParseLengthPx(attrs["y"]) : 0.0f;
                 const float w = attrs.count("width") ? ParseLengthPx(attrs["width"]) : 0.0f;
                 const float h = attrs.count("height") ? ParseLengthPx(attrs["height"]) : 0.0f;
+                // rx / ry: rounded corners (a missing one takes the other's value; each at most half the side).
+                float rx = attrs.count("rx") ? ParseLengthPx(attrs["rx"]) : -1.0f;
+                float ry = attrs.count("ry") ? ParseLengthPx(attrs["ry"]) : -1.0f;
+                if (rx < 0.0f) rx = std::max(ry, 0.0f);
+                if (ry < 0.0f) ry = rx;
+                rx = std::min(rx, w * 0.5f);
+                ry = std::min(ry, h * 0.5f);
                 if (w > 0.0f && h > 0.0f)
                 {
                     Polyline pl;
                     pl.Closed = true;
-                    pl.Points = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } };
+                    if (rx <= 0.0f || ry <= 0.0f)
+                    {
+                        pl.Points = { { x, y }, { x + w, y }, { x + w, y + h }, { x, y + h } };
+                    }
+                    else
+                    {
+                        // Corners clockwise from the top right, each a quarter ellipse (centre, start angle).
+                        constexpr int kCornerSegs = 12;
+                        const glm::vec2 centres[4] = { { x + w - rx, y + ry }, { x + w - rx, y + h - ry }, { x + rx, y + h - ry }, { x + rx, y + ry } };
+                        const float starts[4] = { -0.5f * kPi, 0.0f, 0.5f * kPi, kPi };
+                        for (int c = 0; c < 4; ++c)
+                            for (int k = 0; k <= kCornerSegs; ++k)
+                            {
+                                const float ang = starts[c] + 0.5f * kPi * static_cast<float>(k) / static_cast<float>(kCornerSegs);
+                                pl.Points.push_back({ centres[c].x + rx * std::cos(ang), centres[c].y + ry * std::sin(ang) });
+                            }
+                    }
                     shape.Subpaths.push_back(std::move(pl));
                 }
             }
@@ -1196,7 +1308,7 @@ namespace NoxUI
                 UIColor sc = sh.Style.Stroke;
                 sc.a *= sh.Style.Opacity * sh.Style.StrokeOpacity;
                 std::vector<Polyline> strokePolys;
-                BuildStrokePolys(sh.Subpaths, 0.5f * sh.Style.StrokeWidth * scale, strokePolys);
+                BuildStrokePolys(sh.Subpaths, 0.5f * sh.Style.StrokeWidth * scale, strokePolys, sh.Style.LineCap, sh.Style.LineJoin);
                 RasterizeFillPolys(strokePolys, false, sc, outW, outH, accum);
             }
         }

@@ -1157,11 +1157,11 @@ namespace NoxUI
                 active ? UIColor{ accent.r, accent.g, accent.b, 0.95f } : UIColor{ surface1.r, surface1.g, surface1.b, 0.94f },
                 { 4.0f, 4.0f, 4.0f, 4.0f },
                 1.5f,
-                active ? UIColor{ 0.70f, 0.85f, 1.0f, 1.0f } : border
+                active ? accentHover : border
             );
 
             // Inner directional glyph so each dock square clearly shows placement
-            const UIColor glyphCol = active ? UIColor{ 1.0f, 1.0f, 1.0f, 0.95f } : theme.GetToken("TextMuted", { 0.60f, 0.63f, 0.68f, 0.80f });
+            const UIColor glyphCol = active ? theme.GetToken("OnAccent", { 1.0f, 1.0f, 1.0f, 0.95f }) : theme.GetToken("TextMuted", { 0.60f, 0.63f, 0.68f, 0.80f });
             const UIRect inner = { { r.Min.x + 5.0f, r.Min.y + 5.0f }, { r.Max.x - 5.0f, r.Max.y - 5.0f } };
             UIRect g = inner;
             if (z == UIDockDropZone::Left || z == UIDockDropZone::OuterLeft)

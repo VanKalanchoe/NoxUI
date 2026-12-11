@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Rendering/UISvgIcons.h"
 
 namespace NoxUI
 {
@@ -69,6 +70,11 @@ namespace NoxUI
         const UIColor lo  = Darken(col, 0.58f);
 
         const UIRect inner = GetBounds().Inset(Padding);
+        if (Glyph.find(':') != std::string::npos)
+        {
+            UISvgIcons::Get().Draw(dl, Glyph, inner.Min, inner.Max, col, StrokeWidth);
+            return;
+        }
         const float s = std::max(8.0f, std::min(inner.Width(), inner.Height()));
         const UIVec2 c = inner.Center();
         const float r = s * 0.44f;
@@ -351,6 +357,6 @@ namespace NoxUI
     void UIIcon::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Glyph, Size, UseCustomColor, Color, UseSecondaryColor, SecondaryColor);
+        h(Glyph, Size, UseCustomColor, Color, UseSecondaryColor, SecondaryColor, StrokeWidth);
     }
 }

@@ -173,12 +173,16 @@ namespace NoxUI
                 ? (openLeft + (std::max(openLeft, travelMax) - openLeft - ts.x) * 0.5f)
                 : ((travelMin + knobW) + (openRight - (travelMin + knobW) - ts.x) * 0.5f);
             const float ty = tMin.y + (trackH - ts.y) * 0.5f;
-            const UIColor txtCol = m_Checked ? UIColor{ 1.0f, 1.0f, 1.0f, 0.96f } : UIColor{ 0.62f, 0.66f, 0.72f, 0.92f };
+            const UIColor txtCol = m_Checked ? (UseCustomOnColor ? UIColor{ 1.0f, 1.0f, 1.0f, 0.96f } : theme.GetToken("OnAccent", { 1.0f, 1.0f, 1.0f, 0.96f }))
+                                             : UIColor{ 0.62f, 0.66f, 0.72f, 0.92f };
             drawList.AddText(stTxt, font, { tx, ty }, stFs, txtCol);
         }
         const float kx = travelMin + m_AnimT * std::max(0.0f, travelMax - travelMin);
         const float ky = tMin.y + (trackH - knobH) * 0.5f;
-        const UIColor knobCol = UseCustomKnobColor ? KnobColor : theme.GetToken("Text", { 0.95f, 0.97f, 1.0f, 1.0f });
+        // The knob turns OnAccent as the track turns Accent (a dark knob on a light track; white on a coloured one).
+        const UIColor offKnob = theme.GetToken("Text", { 0.95f, 0.97f, 1.0f, 1.0f });
+        const UIColor onKnob = UseCustomOnColor ? offKnob : theme.GetToken("OnAccent", offKnob);
+        const UIColor knobCol = UseCustomKnobColor ? KnobColor : glm::mix(offKnob, onKnob, m_AnimT);
         drawList.AddRoundedRect({ kx, ky }, { kx + knobW, ky + knobH }, knobCol, glm::vec4(knobR));
     }
 

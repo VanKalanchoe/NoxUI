@@ -1244,6 +1244,9 @@ namespace NoxUI
             { "Size", "Layout", UIPropKind::Float,
               [](const UIElement& e) { return FormatFloat(static_cast<const UIIcon&>(e).Size); },
               [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIIcon&>(e).Size); } },
+            { "StrokeWidth", "Style", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIIcon&>(e).StrokeWidth); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIIcon&>(e).StrokeWidth); } },
             { "Color", "Style", UIPropKind::String,
               [](const UIElement& e) {
                   const auto& ic = static_cast<const UIIcon&>(e);

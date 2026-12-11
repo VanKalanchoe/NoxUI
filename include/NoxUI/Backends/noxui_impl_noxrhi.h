@@ -24,6 +24,7 @@
 #include "NoxUI/Rendering/UIDrawList.h"
 #include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Rendering/UIGlyphCache.h"
+#include "NoxUI/Rendering/UISvgIcons.h"
 #include "NoxUI/Widgets/UIImage.h"
 
 static_assert(sizeof(NoxUI::UIPrimitive) == 160, "NoxUI::UIPrimitive must be 160 bytes to match UIPrimitives.slang");
@@ -1495,6 +1496,7 @@ inline void NoxUI_ImplNoxRHI_Shutdown()
     NoxUI::UIImage::SetTextureDestroyer({});
     NoxUI::UIFont::ReleaseDefault();
     NoxUI::UIGlyphCache::Get().Clear(); // (its atlas goes with the backend: text falls back to the distance field)
+    NoxUI::UISvgIcons::Get().ClearImages(); // (their textures go with the backend: rasterized again for the next one)
 
     if (bdPtr->device && bdPtr->device->handle())
         bdPtr->device->waitIdle();
