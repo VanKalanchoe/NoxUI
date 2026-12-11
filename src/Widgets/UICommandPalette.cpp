@@ -85,7 +85,7 @@ namespace NoxUI
         AnchorMax = { 0.5f, 0.0f };
         AnchorOffsets = { -230.0f, 80.0f, 0.0f, 0.0f };
 
-        m_SearchInput = Ref<UITextInput>(new UITextInput("", "Type a command to filter..."));
+        m_SearchInput = Ref<UITextInput>(new UITextInput("", "Type a command to filter"));
         m_SearchInput->OnChanged = [this](const std::string& text)
         {
             RebuildResults(text);

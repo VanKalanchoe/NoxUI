@@ -97,6 +97,21 @@ namespace NoxUI
             return *this;
         }
 
+        // A leading SVG icon ("<set>:<icon>") on a widget that has one (UIButton).
+        UIWidget& Icon(std::string iconName)
+            requires requires(T& t) { t.Icon = std::string{}; }
+        {
+            m_Element->Icon = std::move(iconName);
+            return *this;
+        }
+        // No icon from the default icon resolver (a button that shows a value, such as an asset picker).
+        UIWidget& NoAutoIcon()
+            requires requires(T& t) { t.AutoIcon = false; }
+        {
+            m_Element->AutoIcon = false;
+            return *this;
+        }
+
         // Styling: classes & per-element inline overrides
         UIWidget& Style(std::string styleClass, std::string variant = {})
         {

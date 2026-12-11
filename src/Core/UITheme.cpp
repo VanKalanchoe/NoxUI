@@ -582,6 +582,43 @@ namespace NoxUI
         menuItemDisabled.TextColor = theme->GetToken("TextMuted");
         theme->SetStyle("MenuItem:disabled", menuItemDisabled);
 
+        // A settings window's category list (UICategorySidebar) and its rows; the picked row is "on".
+        UIStyleBox sidebar{};
+        sidebar.FillColor = theme->GetToken("Surface0");
+        sidebar.FillColorBottom = sidebar.FillColor;
+        sidebar.Padding = UIThickness::All(12.0f);
+        theme->SetStyle("Sidebar", sidebar);
+
+        UIStyleBox sidebarItem = menuItem;
+        sidebarItem.CornerRadius = UICornerRadius::All(8.0f);
+        sidebarItem.Padding = UIThickness::Symmetric(12.0f, 9.0f);
+        sidebarItem.TextColor = theme->GetToken("TextMuted");
+        theme->SetStyle("SidebarItem", sidebarItem);
+        UIStyleBox sidebarItemHover = sidebarItem;
+        sidebarItemHover.FillColor = theme->GetToken("Surface2");
+        sidebarItemHover.FillColorBottom = sidebarItemHover.FillColor;
+        sidebarItemHover.TextColor = theme->GetToken("Text");
+        theme->SetStyle("SidebarItem:hover", sidebarItemHover);
+        UIStyleBox sidebarItemOn = sidebarItemHover;
+        sidebarItemOn.FillColor = theme->GetToken("Surface3", theme->GetToken("Surface2"));
+        sidebarItemOn.FillColorBottom = sidebarItemOn.FillColor;
+        theme->SetStyle("SidebarItem.on", sidebarItemOn);
+        theme->SetStyle("SidebarItem.on:hover", sidebarItemOn);
+
+        // A bound key, mouse button or gamepad input (UIKeyChip).
+        UIStyleBox keyChip = sidebarItem;
+        keyChip.FillColor = theme->GetToken("Surface2");
+        keyChip.FillColorBottom = keyChip.FillColor;
+        keyChip.Padding = UIThickness::Symmetric(10.0f, 6.0f);
+        keyChip.TextColor = theme->GetToken("Text");
+        keyChip.FontSize = 15.0f;
+        theme->SetStyle("KeyChip", keyChip);
+        UIStyleBox keyChipHover = keyChip;
+        keyChipHover.FillColor = theme->GetToken("Surface3", theme->GetToken("Surface2"));
+        keyChipHover.FillColorBottom = keyChipHover.FillColor;
+        theme->SetStyle("KeyChip:hover", keyChipHover);
+        theme->SetStyle("KeyChip.on", keyChipHover);
+
         UIStyleBox templateCard{};
         templateCard.FillColor = theme->GetToken("Surface1");
         templateCard.FillColorBottom = templateCard.FillColor;

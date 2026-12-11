@@ -42,6 +42,7 @@ namespace NoxUI
         if (dismissible)
         {
             auto closeBtn = Ref<UIButton>(new UIButton("X", [this]() { Visible = false; }));
+            closeBtn->IconReplacesText = true;
             closeBtn->VAlign = UIAlignment::Center;
             AddChild(closeBtn);
         }

@@ -976,7 +976,16 @@ namespace NoxUI
         Register<UIButton>("Button", "Element", {
             { "Text", "Content", UIPropKind::String,
               [](const UIElement& e) { return static_cast<const UIButton&>(e).GetText(); },
-              [](UIElement& e, std::string_view v) { static_cast<UIButton&>(e).SetText(std::string(v)); return true; } }
+              [](UIElement& e, std::string_view v) { static_cast<UIButton&>(e).SetText(std::string(v)); return true; } },
+            { "Icon", "Content", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIButton&>(e).Icon; },
+              [](UIElement& e, std::string_view v) { static_cast<UIButton&>(e).Icon = std::string(v); return true; } },
+            { "IconSize", "Layout", UIPropKind::Float,
+              [](const UIElement& e) { return FormatFloat(static_cast<const UIButton&>(e).IconSize); },
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIButton&>(e).IconSize); } },
+            { "AutoIcon", "Content", UIPropKind::Bool,
+              [](const UIElement& e) { return static_cast<const UIButton&>(e).AutoIcon ? "true" : "false"; },
+              [](UIElement& e, std::string_view v) { return ParseBool(v, static_cast<UIButton&>(e).AutoIcon); } }
         });
 
         Register<UICheckBox>("CheckBox", "Element", {

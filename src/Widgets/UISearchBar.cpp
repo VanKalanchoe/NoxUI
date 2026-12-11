@@ -23,7 +23,7 @@ namespace NoxUI
                 OnSearchChanged(text);
         };
 
-        m_CountBadge = Ref<UIBadge>(new UIBadge("0", UIColor{ 0.35f, 0.45f, 0.65f, 1.0f }));
+        m_CountBadge = Ref<UIBadge>(new UIBadge("0", UIColor{ 0.20f, 0.22f, 0.27f, 1.0f }));
         m_CountBadge->VAlign = UIAlignment::Center;
         m_CountBadge->Visible = false;
 
@@ -31,6 +31,7 @@ namespace NoxUI
         {
             SetQuery("", true);
         }));
+        m_ClearBtn->IconReplacesText = true;
         m_ClearBtn->Visible = false;
 
         AddChild(m_Input);

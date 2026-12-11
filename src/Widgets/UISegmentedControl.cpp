@@ -58,6 +58,7 @@ namespace NoxUI
             {
                 SetSelectedIndex(i, true);
             }));
+            btn->AutoIcon = false; // a choice
             btn->StyleClass = "Button";
             btn->StyleVariant = (i == m_SelectedIndex) ? "on" : "";
             btn->WidthMode = UISizeMode::Fill;

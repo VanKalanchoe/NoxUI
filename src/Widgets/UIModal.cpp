@@ -98,13 +98,14 @@ namespace NoxUI
         std::function<void()> onConfirm,
         std::function<void()> onCancel,
         std::string confirmLabel,
-        std::string cancelLabel)
+        std::string cancelLabel,
+        bool destructive)
     {
         Ref<UIModalBackdrop> backdrop(new UIModalBackdrop(&context, onCancel));
         Ref<UIStackBox> card = CreateModalCard(400.0f, 175.0f);
 
-        card->AddChild(Ref<UILabel>(new UILabel(std::move(title), 16.0f)));
-        auto msg = Ref<UILabel>(new UILabel(std::move(message), 13.5f));
+        card->AddChild(Ref<UILabel>(new UILabel(std::move(title), 20.0f)));
+        auto msg = Ref<UILabel>(new UILabel(std::move(message), 16.0f));
         msg->HeightMode = UISizeMode::Fill;
         card->AddChild(msg);
 
@@ -130,6 +131,8 @@ namespace NoxUI
                 run();
         }));
         confirmBtn->StyleVariant = "primary";
+        if (destructive)
+            confirmBtn->StyleClasses.push_back("danger");
 
         btnRow->AddChild(cancelBtn);
         btnRow->AddChild(confirmBtn);
@@ -151,8 +154,8 @@ namespace NoxUI
         Ref<UIModalBackdrop> backdrop(new UIModalBackdrop(&context, onCancel));
         Ref<UIStackBox> card = CreateModalCard(420.0f, 205.0f);
 
-        card->AddChild(Ref<UILabel>(new UILabel(std::move(title), 16.0f)));
-        card->AddChild(Ref<UILabel>(new UILabel(std::move(message), 13.5f)));
+        card->AddChild(Ref<UILabel>(new UILabel(std::move(title), 20.0f)));
+        card->AddChild(Ref<UILabel>(new UILabel(std::move(message), 16.0f)));
 
         Ref<UITextInput> input(new UITextInput(std::move(defaultValue), std::move(placeholder)));
         input->OnSubmit = [&context, onSubmit](const std::string& val)
@@ -207,7 +210,7 @@ namespace NoxUI
         Ref<UIStackBox> card = CreateModalCard(width, 0.0f);
         card->MaxSize.x = width;
 
-        Ref<UILabel> heading(new UILabel(std::move(title), 17.0f));
+        Ref<UILabel> heading(new UILabel(std::move(title), 20.0f));
         card->AddChild(heading);
         if (content)
         {
@@ -229,9 +232,10 @@ namespace NoxUI
                 if (run)
                     run();
             }));
-            button->Padding = UIThickness::Symmetric(14.0f, 6.0f);
             if (it->Primary)
                 button->StyleVariant = "primary";
+            if (it->Danger)
+                button->StyleClasses.push_back("danger");
             if (it->Enabled)
             {
                 UIButton* raw = button.get();

@@ -1,9 +1,11 @@
 #include "NoxUI/Widgets/UIButton.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "NoxUI/Core/UIContext.h"
 #include "NoxUI/Rendering/UIFont.h"
+#include "NoxUI/Rendering/UISvgIcons.h"
 #include "NoxUI/Widgets/UILabel.h"
 
 namespace NoxUI
@@ -39,6 +41,52 @@ namespace NoxUI
     }
 
     UIButton::~UIButton() = default;
+
+    namespace
+    {
+        UIButton::IconResolver& DefaultIconResolverStorage()
+        {
+            static UIButton::IconResolver resolver;
+            return resolver;
+        }
+    }
+
+    void UIButton::SetDefaultIconResolver(IconResolver resolver)
+    {
+        DefaultIconResolverStorage() = std::move(resolver);
+    }
+
+    const UIButton::IconResolver& UIButton::GetDefaultIconResolver()
+    {
+        return DefaultIconResolverStorage();
+    }
+
+    std::string UIButton::ResolvedIcon() const
+    {
+        if (!Icon.empty())
+            return Icon;
+        if (!AutoIcon || m_Label->Text.empty() || (StyleClass != "Button" && !IconReplacesText))
+            return {};
+        const IconResolver& resolver = DefaultIconResolverStorage();
+        return resolver ? resolver(m_Label->Text) : std::string{};
+    }
+
+    bool UIButton::ShowsText(const std::string& icon) const
+    {
+        return !m_Label->Text.empty() && !(IconReplacesText && !icon.empty());
+    }
+
+    float UIButton::IconPixels(float fontSize) const
+    {
+        if (IconSize > 0.0f)
+            return IconSize;
+        return std::round(std::max(12.0f, fontSize) * 1.0625f); // 17 px next to 16 px text
+    }
+
+    float UIButton::IconGap(float fontSize)
+    {
+        return std::round(std::max(12.0f, fontSize) * 0.5f); // 8 px next to 16 px text
+    }
 
     void UIButton::SetText(const std::string& text)
     {
@@ -82,10 +130,19 @@ namespace NoxUI
         const UIThickness padding = ButtonPadding(*this, style);
         m_Label->FontName = FontName;
         m_Label->FontSizeOverride = style.FontSize;
+        const std::string icon = ResolvedIcon();
         const UIVec2 labelSize = m_Label->Measure();
+        UIVec2 content = labelSize;
+        if (!icon.empty())
+        {
+            const float iconPx = IconPixels(style.FontSize);
+            const bool hasText = ShowsText(icon);
+            content.x = hasText ? labelSize.x + iconPx + IconGap(style.FontSize) : iconPx;
+            content.y = std::max(hasText ? labelSize.y : 0.0f, iconPx);
+        }
         return {
-            labelSize.x + padding.Horizontal(),
-            labelSize.y + padding.Vertical()
+            content.x + padding.Horizontal(),
+            content.y + padding.Vertical()
         };
     }
 
@@ -96,30 +153,68 @@ namespace NoxUI
         m_Label->UseColorOverride = true;
         m_Label->ColorOverride = style.TextColor;
         m_Label->FontSizeOverride = style.FontSize;
-        m_Label->HAlign = (StyleClass == "MenuItem" || StyleClass == "TreeRow" || StyleClass == "SectionHeader")
-            ? UIAlignment::Start
-            : UIAlignment::Center;
+        const bool startAligned = AlignStart || StyleClass == "MenuItem" || StyleClass == "TreeRow" || StyleClass == "SectionHeader";
+        m_Label->HAlign = startAligned ? UIAlignment::Start : UIAlignment::Center;
         m_Label->Elide = TextElide;
+        m_IconColor = IconColor.a > 0.0f ? IconColor : style.TextColor;
 
-        const UIRect& bounds = GetBounds();
+        UIRect bounds = GetBounds();
+        bounds.Max.x = std::max(bounds.Min.x, bounds.Max.x - m_ReserveRight);
         UIRect inner = bounds.Inset(ButtonPadding(*this, style));
+
+        std::string icon = ResolvedIcon();
+        const bool showText = ShowsText(icon);
+        const Ref<UIFont> btnFont = !FontName.empty() ? UIFont::GetFont(FontName) : m_Label->FontAsset;
+        const float textWidth = showText ? UILabel::MeasureText(m_Label->Text, btnFont, style.FontSize).x : 0.0f;
+
+        // The icon left of the text: the pair is centred as one (or starts at the left edge for rows). A button too narrow for
+        // the icon and a few letters drops the icon first; an icon-only button centres it and lets the padding give way.
+        m_DrawnIcon.clear();
+        if (!icon.empty())
+        {
+            const float iconPx = IconPixels(style.FontSize);
+            const float gap = IconGap(style.FontSize);
+            const float midY = (bounds.Min.y + bounds.Max.y) * 0.5f;
+            if (!showText)
+            {
+                // The icon alone, centred; a symbol button smaller than the icon shrinks it to fit.
+                const float fit = std::min({ iconPx, bounds.Width(), bounds.Height() });
+                if (fit >= 8.0f)
+                {
+                    const float left = startAligned ? inner.Min.x : (bounds.Min.x + bounds.Max.x - fit) * 0.5f;
+                    m_IconRect = { { left, midY - fit * 0.5f }, { left + fit, midY + fit * 0.5f } };
+                    m_DrawnIcon = std::move(icon);
+                }
+            }
+            else if (inner.Width() + 0.5f >= iconPx + gap + std::min(textWidth, style.FontSize * 2.0f)) // (+0.5: measured to fit exactly)
+            {
+                const float textRoom = std::min(textWidth, inner.Width() - iconPx - gap);
+                const float total = iconPx + gap + textRoom;
+                const float left = startAligned ? inner.Min.x : std::max(inner.Min.x, (inner.Min.x + inner.Max.x - total) * 0.5f);
+                m_IconRect = { { left, midY - iconPx * 0.5f }, { left + iconPx, midY + iconPx * 0.5f } };
+                m_DrawnIcon = std::move(icon);
+                inner.Min.x = left + iconPx + gap;
+                inner.Max.x = std::max(inner.Min.x, std::min(inner.Max.x, inner.Min.x + textRoom + 0.5f));
+                m_Label->HAlign = UIAlignment::Start;
+            }
+        }
 
         // A button smaller than its text and padding, where the text would fit without the padding (a fixed 24 px "x"): the
         // padding gives way before the text is cut. A text too long even for that keeps the padding and is shortened.
-        const Ref<UIFont> btnFont = !FontName.empty() ? UIFont::GetFont(FontName) : m_Label->FontAsset;
-        const float textWidth = UILabel::MeasureText(m_Label->Text, btnFont, style.FontSize).x;
         const float widest = std::max(0.0f, bounds.Width() - 2.0f);
-        if (textWidth > inner.Width() && textWidth <= widest)
+        if (m_DrawnIcon.empty() && textWidth > inner.Width() && textWidth <= widest)
         {
             const float width = textWidth;
             const float left = std::clamp((inner.Min.x + inner.Max.x - width) * 0.5f, bounds.Min.x + 1.0f, std::max(bounds.Min.x + 1.0f, bounds.Max.x - 1.0f - width));
             inner.Min.x = left;
             inner.Max.x = left + width;
         }
+        // A symbol button whose icon is drawn hides its text (the text stays when there is no room for the icon).
+        m_Label->Visible = showText || m_DrawnIcon.empty();
         m_Label->Arrange(inner);
 
         // A shortened text is readable in full by resting the pointer on the button.
-        const bool cut = TextElide != UITextElide::None && inner.Width() > 1.0f && textWidth > inner.Width() + 0.5f;
+        const bool cut = showText && TextElide != UITextElide::None && inner.Width() > 1.0f && textWidth > inner.Width() + 0.5f;
         if (cut && (Tooltip.empty() || m_AutoTooltip))
         {
             Tooltip = m_Label->Text;
@@ -132,9 +227,17 @@ namespace NoxUI
         }
     }
 
+    void UIButton::OnPaint(UIDrawList& drawList, const UITheme& theme)
+    {
+        UIElement::OnPaint(drawList, theme);
+        if (!m_DrawnIcon.empty())
+            UISvgIcons::Get().Draw(drawList, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max, m_IconColor, IconStrokeWidth);
+    }
+
     void UIButton::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(TextElide, m_Label, m_AutoTooltip);
+        h(TextElide, m_Label, m_AutoTooltip, Icon, IconSize, IconStrokeWidth, AutoIcon, IconReplacesText, IconColor, AlignStart, m_ReserveRight, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max,
+          m_IconColor);
     }
 }

@@ -22,7 +22,8 @@ namespace NoxUI
             std::function<void()> onConfirm,
             std::function<void()> onCancel = {},
             std::string confirmLabel = "Confirm",
-            std::string cancelLabel = "Cancel");
+            std::string cancelLabel = "Cancel",
+            bool destructive = false); // an "Are you sure?" that deletes: the confirm button in the "danger" class (red)
 
         static void ShowPrompt(
             UIContext& context,
@@ -42,6 +43,8 @@ namespace NoxUI
             bool Primary = false;
             // Clickable only while this holds (checked every frame): a Replace that waits until something is picked.
             std::function<bool()> Enabled;
+            // Deletes or discards something: drawn in the "danger" class (red) -- the confirm button of an "Are you sure?".
+            bool Danger = false;
         };
         static void ShowCustom(UIContext& context, std::string title, const Ref<UIElement>& content, std::vector<Button> buttons,
                                float width = 460.0f);

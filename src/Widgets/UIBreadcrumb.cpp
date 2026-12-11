@@ -44,6 +44,7 @@ namespace NoxUI
                 if (OnNavigate)
                     OnNavigate(i);
             }));
+            btn->AutoIcon = false; // a folder name
             btn->StyleClass = "Button";
             if (isLast)
                 btn->StyleVariant = "primary";

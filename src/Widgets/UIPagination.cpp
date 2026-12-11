@@ -45,6 +45,7 @@ namespace NoxUI
         m_PageBtns.clear();
 
         m_PrevBtn = Ref<UIButton>(new UIButton("<", [this]() { SetCurrentPage(m_CurrentPage - 1, true); }));
+        m_PrevBtn->IconReplacesText = true;
         AddChild(m_PrevBtn);
 
         const int visibleCount = std::min(5, m_TotalPages);
@@ -52,11 +53,13 @@ namespace NoxUI
         for (int i = 0; i < visibleCount; ++i)
         {
             auto pageBtn = Ref<UIButton>(new UIButton("1"));
+            pageBtn->AutoIcon = false; // a page number
             m_PageBtns.push_back(pageBtn);
             AddChild(pageBtn);
         }
 
         m_NextBtn = Ref<UIButton>(new UIButton(">", [this]() { SetCurrentPage(m_CurrentPage + 1, true); }));
+        m_NextBtn->IconReplacesText = true;
         AddChild(m_NextBtn);
 
         SyncButtons();

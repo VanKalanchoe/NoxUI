@@ -69,6 +69,21 @@ namespace NoxUI
                 return UIButton::OnPointerUp(e);
             }
 
+        protected:
+            // A theme with the setting "tab_indicator: underline" marks the open tab with a line under its text in the Accent
+            // colour (underline tabs); without it the "Tab.active" style alone shows which tab is open.
+            void OnPaint(UIDrawList& drawList, const UITheme& theme) override
+            {
+                UIButton::OnPaint(drawList, theme);
+                if (StyleClass != "Tab.active" || theme.GetSetting("tab_indicator") != "underline")
+                    return;
+                const UIRect& b = GetBounds();
+                const float inset = std::min(10.0f, b.Width() * 0.2f);
+                const float thickness = 2.0f;
+                drawList.AddRoundedRect({ b.Min.x + inset, b.Max.y - thickness }, { b.Max.x - inset, b.Max.y },
+                                        theme.GetToken("Accent", { 1.0f, 1.0f, 1.0f, 1.0f }), glm::vec4(1.0f));
+            }
+
         private:
             bool m_Pressed = false;
             bool m_DraggedOut = false;
@@ -153,7 +168,7 @@ namespace NoxUI
                 const bool hovered = HasState(GetState(), UIState::Hovered) || m_Pressed;
                 const UIColor col = hovered
                     ? theme.GetToken("Accent", { 0.35f, 0.62f, 0.98f, 0.92f })
-                    : UIColor{ 0.48f, 0.54f, 0.64f, 0.55f };
+                    : theme.GetToken("TextFaint", { 0.48f, 0.54f, 0.64f, 0.55f });
 
                 // Solid upper-left right-triangle drawn cleanly in 1px horizontal strips.
                 constexpr int kSteps = 10;

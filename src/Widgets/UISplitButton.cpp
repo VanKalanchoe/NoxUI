@@ -16,6 +16,7 @@ namespace NoxUI
         mainBtn->StyleVariant = "primary";
 
         auto dropBtn = Ref<UIButton>(new UIButton("v"));
+        dropBtn->IconReplacesText = true; // (a down chevron where the program has icons)
         dropBtn->StyleVariant = "primary";
         UIButton* mainPtr = mainBtn.get();
         dropBtn->OnClick = [&context, mainPtr, items = std::move(secondaryItems)]()

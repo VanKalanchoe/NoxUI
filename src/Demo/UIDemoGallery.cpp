@@ -287,12 +287,12 @@ namespace NoxUI
 
             // Text & Color Inputs
             auto textCard = MakeUI<UIGroupBox>("Text, Search & Color");
-            auto textInput = MakeUI<UITextInput>("Scene_Main", "Enter asset name...");
+            auto textInput = MakeUI<UITextInput>("Scene_Main", "Enter asset name");
             textInput->WidthMode = UISizeMode::Fill;
             textInput->OnChanged = [reportStatus](const std::string& t) { reportStatus("Name: " + t); };
             textCard->AddContent(textInput);
 
-            auto search = MakeUI<UISearchBar>("Search assets...", [reportStatus](const std::string& q)
+            auto search = MakeUI<UISearchBar>("Search assets", [reportStatus](const std::string& q)
             {
                 reportStatus(q.empty() ? "Search cleared" : "Searching: " + q);
             });
@@ -308,7 +308,7 @@ namespace NoxUI
             });
             textCard->AddContent(colorEdit);
 
-            auto textArea = MakeUI<UITextArea>("// Notes\nAuto-scaling multiline editor.\nSupports selection and scrolling.", "Notes...");
+            auto textArea = MakeUI<UITextArea>("// Notes\nAuto-scaling multiline editor.\nSupports selection and scrolling.", "Notes");
             textArea->WidthMode = UISizeMode::Fill;
             textCard->AddContent(textArea);
             grid->AddChild(textCard);
@@ -487,7 +487,7 @@ namespace NoxUI
                     "Rename Item",
                     "Enter a new name:",
                     "Untitled",
-                    "Name...",
+                    "Name",
                     [reportStatus](const std::string& val) { reportStatus("Renamed to: " + val); }
                 );
             });

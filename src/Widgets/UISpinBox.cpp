@@ -23,6 +23,7 @@ namespace NoxUI
         {
             SetValue(GetValue() - Step, true);
         }));
+        decBtn->IconReplacesText = true;
 
         m_Scalar = Ref<UIDragScalar>(new UIDragScalar(std::clamp(initialValue, MinValue, MaxValue), step * 0.25f));
         m_Scalar->Min = MinValue;
@@ -38,6 +39,7 @@ namespace NoxUI
         {
             SetValue(GetValue() + Step, true);
         }));
+        incBtn->IconReplacesText = true;
 
         AddChild(decBtn);
         AddChild(m_Scalar);

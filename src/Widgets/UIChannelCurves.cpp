@@ -188,7 +188,7 @@ namespace NoxUI
         }
         char range[64];
         std::snprintf(range, sizeof(range), "%.3g .. %.3g", m_Low, m_High);
-        d.AddText(range, nullptr, { b.Min.x + 4.0f, b.Min.y + 2.0f }, 11.5f, dim);
+        d.AddText(range, nullptr, { b.Min.x + 4.0f, b.Min.y + 2.0f }, 13.0f, dim);
         d.PopClipRect();
     }
 

@@ -43,6 +43,7 @@
 
 #include "NoxUI/Widgets/UIAlertBanner.h"
 #include "NoxUI/Widgets/UIBadge.h"
+#include "NoxUI/Widgets/UICategorySidebar.h"
 #include "NoxUI/Widgets/UIBreadcrumb.h"
 #include "NoxUI/Widgets/UIButton.h"
 #include "NoxUI/Widgets/UIChannelCurves.h"
@@ -82,6 +83,7 @@
 #include "NoxUI/Widgets/UIScrollView.h"
 #include "NoxUI/Widgets/UISearchBar.h"
 #include "NoxUI/Widgets/UISearchPicker.h"
+#include "NoxUI/Widgets/UIKeyChip.h"
 #include "NoxUI/Widgets/UISegmentedControl.h"
 #include "NoxUI/Widgets/UISeparator.h"
 #include "NoxUI/Widgets/UISlider.h"

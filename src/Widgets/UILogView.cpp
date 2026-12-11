@@ -204,7 +204,7 @@ namespace NoxUI
         MinSize = { 240.0f, 180.0f };
 
         auto toolbar = Ref<UIStackBox>(new UIStackBox(UIOrientation::Horizontal, 6.0f));
-        auto filterInput = Ref<UITextInput>(new UITextInput("", "Filter logs..."));
+        auto filterInput = Ref<UITextInput>(new UITextInput("", "Filter logs"));
         filterInput->WidthMode = UISizeMode::Fill;
         filterInput->OnChanged = [this](const std::string& text)
         {

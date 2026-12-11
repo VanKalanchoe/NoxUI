@@ -18,7 +18,7 @@ namespace NoxUI
         m_ChipWrap = Ref<UIWrapBox>(new UIWrapBox(6.0f, 6.0f));
         AddChild(m_ChipWrap);
 
-        m_Input = Ref<UITextInput>(new UITextInput("", "Add tag and press Enter..."));
+        m_Input = Ref<UITextInput>(new UITextInput("", "Add tag and press Enter"));
         m_Input->OnSubmit = [this](const std::string& text)
         {
             if (text.empty())
@@ -60,6 +60,7 @@ namespace NoxUI
                         OnTagsChanged(m_Tags);
                 }
             }));
+            chip->AutoIcon = false; // a tag
             chip->StyleVariant = "primary";
             m_ChipWrap->AddChild(chip);
         }

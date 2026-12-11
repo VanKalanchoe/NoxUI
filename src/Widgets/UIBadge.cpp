@@ -43,7 +43,7 @@ namespace NoxUI
             if (InlineStyle.FontSize)
                 m_Label->FontSizeOverride = *InlineStyle.FontSize;
             else if (m_Label->FontSizeOverride <= 0.0f)
-                m_Label->FontSizeOverride = std::max(10.0f, style.FontSize * 0.85f);
+                m_Label->FontSizeOverride = std::max(13.0f, style.FontSize * 0.85f);
         }
         const UIVec2 labelSize = m_Label ? m_Label->Measure() : UIVec2{ style.FontSize * 1.4f, style.FontSize };
         return {

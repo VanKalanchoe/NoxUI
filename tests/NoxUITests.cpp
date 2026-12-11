@@ -1999,6 +1999,164 @@ static void TestSvgIconsAndStrokeCaps()
 }
 
 // Theme settings (non-colour switches: "settings:" in YAML, "@settings" in the CSS-like syntax) and the OnAccent token.
+static void TestButtonIcons()
+{
+    using namespace NoxUI;
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "noxui_buttonicons_test";
+    std::filesystem::create_directories(dir);
+    {
+        std::ofstream f(dir / "save.svg", std::ios::binary);
+        f << R"(<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>)";
+    }
+    int uploads = 0;
+    UIImage::SetTextureUploader([&](uint32_t, uint32_t, const void*, bool) { return static_cast<UITextureID>(500 + uploads++); });
+    CHECK(UISvgIcons::Get().AddIconSet("btnset", dir));
+    UIButton::SetDefaultIconResolver([](std::string_view text) { return text == "Save" ? std::string("btnset:save") : std::string(); });
+
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    Ref<UIButton> autoIcon, plain, noAuto, iconOnly, explicitIcon, row;
+    auto root = VStack(4.0f, {
+        Button("Save").RefOut(autoIcon),
+        Button("Other").RefOut(plain),
+        Button("Save").NoAutoIcon().RefOut(noAuto),
+        Button().Icon("btnset:save").RefOut(iconOnly),
+        Button("Other").Icon("btnset:save").RefOut(explicitIcon),
+        Button("Save").Style("MenuItem").RefOut(row) // only "Button" buttons ask the resolver
+    }).Padding(10.0f).Get();
+    ctx.SetRoot(root);
+    UIDrawList dl;
+    ctx.UpdateAndRender(dl, { 600.0f, 400.0f }, 1.0f / 60.0f);
+
+    CHECK(autoIcon->ResolvedIcon() == "btnset:save");
+    CHECK(plain->ResolvedIcon().empty());
+    CHECK(noAuto->ResolvedIcon().empty());
+    CHECK(iconOnly->ResolvedIcon() == "btnset:save");
+    CHECK(explicitIcon->ResolvedIcon() == "btnset:save");
+    CHECK(row->ResolvedIcon().empty());
+
+    // The icon (a little larger than the text) and its gap widen the button by the same amount as for any text.
+    const float fontSize = ctx.GetTheme()->Resolve("Button", {}, {}, UIState::Normal, nullptr).FontSize;
+    const float iconPx = std::round(std::max(12.0f, fontSize) * 1.0625f);
+    const float gap = std::round(std::max(12.0f, fontSize) * 0.5f);
+    CHECK(std::abs(autoIcon->GetDesiredSize().x - noAuto->GetDesiredSize().x - (iconPx + gap)) < 0.01f);
+    CHECK(std::abs(explicitIcon->GetDesiredSize().x - plain->GetDesiredSize().x - (iconPx + gap)) < 0.01f);
+    CHECK(iconOnly->GetDesiredSize().x >= iconPx);
+
+    // One icon quad per button with an icon (three of them), drawn from the uploaded icon texture.
+    int iconQuads = 0;
+    for (const UIPrimitive& p : dl.GetPrimitives())
+        if (p.textureIndex >= 500 && p.textureIndex < 500u + static_cast<uint32_t>(uploads))
+            ++iconQuads;
+    CHECK(iconQuads == 3);
+
+    // A symbol button: the icon replaces its text where the resolver knows the symbol, the text stays where it does not.
+    {
+        UIButton::SetDefaultIconResolver([](std::string_view text) { return text == "X" ? std::string("btnset:save") : std::string(); });
+        UIContext symCtx;
+        symCtx.SetTheme(UITheme::CreateDefault());
+        Ref<UIButton> known, unknown, normal;
+        auto symRoot = HStack(4.0f, {
+            Button("X").FixedSize(24.0f, 24.0f).Style("Ghost").RefOut(known),
+            Button("?").FixedSize(24.0f, 24.0f).RefOut(unknown),
+            Button("X").RefOut(normal) // not a symbol button: no icon for "X" (a resolver could give one)
+        }).Get();
+        known->IconReplacesText = true;
+        unknown->IconReplacesText = true;
+        symCtx.SetRoot(symRoot);
+        UIDrawList sdl;
+        symCtx.UpdateAndRender(sdl, { 300.0f, 100.0f }, 1.0f / 60.0f);
+        CHECK(known->ResolvedIcon() == "btnset:save" && unknown->ResolvedIcon().empty());
+        CHECK(known->GetChildren().size() == 1 && !known->GetChildren()[0]->Visible);    // the "X" text is hidden
+        CHECK(unknown->GetChildren().size() == 1 && unknown->GetChildren()[0]->Visible); // the "?" text stays
+        CHECK(normal->ResolvedIcon() == "btnset:save" && normal->GetChildren()[0]->Visible);
+        int quads = 0;
+        for (const UIPrimitive& p : sdl.GetPrimitives())
+            if (p.textureIndex >= 500 && p.textureIndex < 500u + static_cast<uint32_t>(uploads))
+            {
+                ++quads;
+                CHECK(p.bounds.z - p.bounds.x <= 24.01f); // shrunk into the 24 px button
+            }
+        CHECK(quads == 2);
+    }
+
+    UIButton::SetDefaultIconResolver({});
+    UIImage::SetTextureUploader({});
+    UISvgIcons::Get().ClearImages();
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+static void TestKeyChipAndCategorySidebar()
+{
+    using namespace NoxUI;
+    // Key chip: the remove mark takes room at the right end; a click on it removes, a click elsewhere picks.
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        int removed = 0, picked = 0;
+        Ref<UIKeyChip> chip(new UIKeyChip("Space", [&]() { ++removed; }));
+        chip->OnClick = [&]() { ++picked; };
+        Ref<UIKeyChip> plain(new UIKeyChip("Space"));
+        auto root = HStack(8.0f, { Ref<UIElement>(chip), Ref<UIElement>(plain) }).Padding(10.0f).Get();
+        ctx.SetRoot(root);
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 400.0f, 100.0f }, 1.0f / 60.0f);
+        CHECK(chip->StyleClass == "KeyChip" && chip->ResolvedIcon().empty());
+        CHECK(chip->GetDesiredSize().x > plain->GetDesiredSize().x + 10.0f);
+        const UIRect r = chip->GetRemoveRect();
+        CHECK(r.Width() > 0.0f && r.Max.x <= chip->GetBounds().Max.x && plain->GetRemoveRect().Width() == 0.0f);
+        const UIVec2 onRemove = r.Center();
+        ctx.OnPointerMove(onRemove);
+        ctx.OnPointerDown(onRemove, UIMouseButton::Left);
+        ctx.OnPointerUp(onRemove, UIMouseButton::Left);
+        CHECK(removed == 1 && picked == 0);
+        const UIVec2 onText{ chip->GetBounds().Min.x + 8.0f, chip->GetBounds().Center().y };
+        ctx.OnPointerMove(onText);
+        ctx.OnPointerDown(onText, UIMouseButton::Left);
+        ctx.OnPointerUp(onText, UIMouseButton::Left);
+        CHECK(removed == 1 && picked == 1);
+    }
+    // Category sidebar: picking, searching by name / keywords / the page's matches, group labels.
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        std::string selectedNow;
+        std::string searched = "-";
+        Ref<UICategorySidebar> bar(new UICategorySidebar({
+            { "general", "General", "", "Project", "name version icon" },
+            { "maps", "Maps & Modes", "", "Project", "startup scene" },
+            { "input", "Input", "", "Engine", "keys gamepad" },
+            { "physics", "Physics", "", "Engine", "gravity" },
+        }, {}, [&](const std::string& id) { selectedNow = id; }));
+        bar->OnSearchChanged = [&](const std::string& q) { searched = q; };
+        bar->MatchCount = [](const UICategorySidebar::Item& item, const std::string& q) { return item.Id == "physics" && q == "fps" ? 2 : 0; };
+        ctx.SetRoot(bar);
+        UIDrawList dl;
+        ctx.UpdateAndRender(dl, { 300.0f, 600.0f }, 1.0f / 60.0f);
+        CHECK(bar->GetSelected() == "general"); // the first one when none is given
+        CHECK(bar->GetVisibleIds().size() == 4);
+        bar->SetSelected("input", true);
+        CHECK(bar->GetSelected() == "input" && selectedNow == "input");
+        bar->SetQuery("GAMEPAD", true);
+        CHECK(bar->GetVisibleIds() == std::vector<std::string>{ "input" } && searched == "GAMEPAD");
+        bar->SetQuery("map");
+        CHECK(bar->GetVisibleIds() == std::vector<std::string>{ "maps" });
+        bar->SetQuery("fps");
+        CHECK(bar->GetVisibleIds() == std::vector<std::string>{ "physics" });
+        bar->SetQuery("nothing at all");
+        CHECK(bar->GetVisibleIds().empty());
+        bar->SetQuery("");
+        CHECK(bar->GetVisibleIds().size() == 4);
+        // A new item list keeps the pick when it is still there, else takes the first.
+        bar->SetItems({ { "physics", "Physics" }, { "audio", "Audio" } });
+        CHECK(bar->GetSelected() == "physics");
+        bar->SetItems({ { "audio", "Audio" } });
+        CHECK(bar->GetSelected() == "audio");
+        ctx.UpdateAndRender(dl, { 300.0f, 600.0f }, 1.0f / 60.0f);
+    }
+}
+
 static void TestThemeSettings()
 {
     using namespace NoxUI;
@@ -2069,6 +2227,8 @@ int main()
     TestThorVGAndLottie();
     TestSvgIconsAndStrokeCaps();
     TestThemeSettings();
+    TestButtonIcons();
+    TestKeyChipAndCategorySidebar();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS

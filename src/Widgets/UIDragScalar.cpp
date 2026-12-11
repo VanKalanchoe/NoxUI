@@ -78,7 +78,7 @@ namespace NoxUI
     {
         if (Prefix.empty())
             return 0.0f;
-        const float fontSize = std::max(12.0f, TextSize() - 1.0f);
+        const float fontSize = std::max(13.0f, TextSize() - 1.0f);
         const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, fontSize);
         return std::max(19.0f, pSize.x + 10.0f);
     }
@@ -459,7 +459,7 @@ namespace NoxUI
         if (!Prefix.empty())
         {
             const float tagW = PrefixWidth();
-            const float prefixFontSize = std::max(12.0f, TextSize() - 1.0f);
+            const float prefixFontSize = std::max(13.0f, TextSize() - 1.0f);
             const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, prefixFontSize);
             const UIColor pillColor = (m_HoverPrefix && IsEnabled())
                 ? glm::mix(PrefixColor, UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.22f)

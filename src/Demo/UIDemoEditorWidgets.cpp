@@ -384,7 +384,7 @@ namespace NoxUI
                 if (UIContext* ctx = UIContext::GetCurrent())
                 {
                     UISearchPickerSettings settings;
-                    settings.Placeholder = "Filter assets...";
+                    settings.Placeholder = "Filter assets";
                     settings.NoneLabel = "None";
                     UISearchPicker::Show(*ctx, pickRaw->GetBounds(), *options, *picked, [pickRaw, picked, options](uint64_t id)
                     {

@@ -17,7 +17,7 @@ namespace NoxUI
         Padding = UIThickness::All(12.0f);
         WidthMode = UISizeMode::Fill;
 
-        m_TitleLabel = Ref<UILabel>(new UILabel(std::move(title), 12.0f));
+        m_TitleLabel = Ref<UILabel>(new UILabel(std::move(title), 13.0f));
         m_TitleLabel->UseColorOverride = true;
         m_TitleLabel->ColorOverride = { 0.62f, 0.67f, 0.76f, 1.0f };
         AddChild(m_TitleLabel);

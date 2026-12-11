@@ -13,6 +13,7 @@ namespace NoxUI
         , m_KeyCode(initialKeyCode)
         , m_Mods(initialMods)
     {
+        AutoIcon = false; // shows the key, not an action
         OnClick = [this]()
         {
             m_Listening = true;
@@ -58,7 +59,7 @@ namespace NoxUI
     void UIKeybindButton::RefreshLabel()
     {
         if (m_Listening)
-            SetText("Press a key... (Esc cancels)");
+            SetText("Press a key (Esc cancels)");
         else
             SetText(FormatKeybind(m_KeyCode, m_Mods));
     }
