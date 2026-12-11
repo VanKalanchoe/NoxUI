@@ -63,6 +63,15 @@ namespace NoxUI
     public:
         using Cond = std::function<bool()>;
 
+        // How the rows look. Settings pages (UISettingsView) use switches and a slider with its value in a field beside it, panels
+        // like the Inspector the compact check boxes and fill-bar fields. Section and Group builders take their parent's style.
+        struct Style
+        {
+            bool Switches = false;        // Check: a UIToggleSwitch instead of a check box
+            bool SliderWithField = false; // Slider: a track to drag and a number field at its right
+            float GroupIndent = 14.0f;    // how far Group() rows sit in
+        };
+
         UIPropertyRows(Ref<UIStackBox> body, UIContext* context, Ref<UIElement> card = nullptr);
 
         // A collapsible card (its open state kept in `expanded` by title, so a rebuild keeps it); its rows go into the returned builder.
@@ -109,10 +118,13 @@ namespace NoxUI
         // The outer collapsible card for a Section() (use this with ShowWhen, not GetBody(), so the header and chevron stay in sync).
         Ref<UIElement> GetCard() const { return m_Card ? m_Card : Ref<UIElement>(m_Body); }
         UIContext* GetContext() const { return m_Context; }
+        void SetStyle(const Style& style) { m_Style = style; }
+        const Style& GetStyle() const { return m_Style; }
 
     private:
         Ref<UIStackBox> m_Body;
         Ref<UIElement> m_Card;
         UIContext* m_Context = nullptr;
+        Style m_Style;
     };
 }

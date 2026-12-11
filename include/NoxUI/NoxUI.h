@@ -44,6 +44,7 @@
 #include "NoxUI/Widgets/UIAlertBanner.h"
 #include "NoxUI/Widgets/UIBadge.h"
 #include "NoxUI/Widgets/UICategorySidebar.h"
+#include "NoxUI/Widgets/UISettingsView.h"
 #include "NoxUI/Widgets/UIBreadcrumb.h"
 #include "NoxUI/Widgets/UIButton.h"
 #include "NoxUI/Widgets/UIChannelCurves.h"

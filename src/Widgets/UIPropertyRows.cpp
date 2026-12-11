@@ -18,6 +18,8 @@
 #include "NoxUI/Widgets/UIIconButton.h"
 #include "NoxUI/Widgets/UILabel.h"
 #include "NoxUI/Widgets/UISeparator.h"
+#include "NoxUI/Widgets/UISlider.h"
+#include "NoxUI/Widgets/UIToggleSwitch.h"
 #include "NoxUI/Widgets/UITextInput.h"
 
 namespace NoxUI
@@ -298,20 +300,37 @@ namespace NoxUI
         if (!tooltip.empty())
             card.Card->Tooltip = tooltip;
         m_Body->AddChild(card.Card);
-        return UIPropertyRows(card.Body, m_Context, card.Card);
+        UIPropertyRows rows(card.Body, m_Context, card.Card);
+        rows.m_Style = m_Style;
+        return rows;
     }
 
     UIPropertyRows UIPropertyRows::Group()
     {
         Ref<UIStackBox> box(new UIStackBox(UIOrientation::Vertical, 2.0f));
         box->WidthMode = UISizeMode::Fill;
-        box->Padding = UIThickness{ 14.0f, 0.0f, 0.0f, 0.0f };
+        box->Padding = UIThickness{ m_Style.GroupIndent, 0.0f, 0.0f, 0.0f };
         m_Body->AddChild(box);
-        return UIPropertyRows(box, m_Context);
+        UIPropertyRows rows(box, m_Context);
+        rows.m_Style = m_Style;
+        return rows;
     }
 
     Ref<UIElement> UIPropertyRows::Check(const std::string& label, std::function<bool()> get, std::function<void(bool)> set, const std::string& tooltip)
     {
+        if (m_Style.Switches)
+        {
+            Ref<UIToggleSwitch> toggle(new UIToggleSwitch("", get ? get() : false, [set](bool value) { if (set) set(value); }));
+            toggle->SnapAnimation();
+            toggle->HAlign = UIAlignment::Start;
+            Ref<UIElement> row = Row(label, ValueBox(m_Context, toggle, false), tooltip);
+            AppendSync(*toggle, [toggle = toggle.get(), get]()
+            {
+                if (get && toggle->IsChecked() != get())
+                    toggle->SetChecked(get(), false);
+            });
+            return row;
+        }
         Ref<UICheckBox> check(new UICheckBox("", get ? get() : false, [set](bool value) { if (set) set(value); }));
         Ref<UIElement> row = Row(label, ValueBox(m_Context, check, false), tooltip);
         AppendSync(*check, [check = check.get(), get]()
@@ -325,6 +344,43 @@ namespace NoxUI
     Ref<UIElement> UIPropertyRows::Slider(const std::string& label, std::function<float()> get, std::function<void(float)> set, float min, float max,
                                           const char* format, const std::string& tooltip)
     {
+        if (m_Style.SliderWithField)
+        {
+            // A track to drag and the exact value in a field at its right (drag the field or click it to type); each follows the other.
+            const float start = get ? get() : min;
+            Ref<UISlider> slider(new UISlider(start, min, max));
+            slider->ShowValue = false;
+            slider->WidthMode = UISizeMode::Fill;
+            slider->FlexWeight = 1.0f;
+            slider->VAlign = UIAlignment::Center;
+            Ref<UIDragScalar> field(new UIDragScalar(start, (max - min) / 200.0f));
+            field->Min = min;
+            field->Max = max;
+            field->Format = format;
+            field->WidthMode = UISizeMode::Fixed;
+            field->FixedSize = { 84.0f, 0.0f };
+            field->Tooltip = tooltip.empty() ? std::string("Drag to change, click to type a value") : tooltip + "\n(drag, or click to type a value)";
+            UISlider* sliderPtr = slider.get();
+            UIDragScalar* fieldPtr = field.get();
+            slider->OnChanged = [set, fieldPtr](float value) { fieldPtr->Value = value; if (set) set(value); };
+            field->OnChanged = [set, sliderPtr](float value) { sliderPtr->Value = value; if (set) set(value); };
+            Ref<UIStackBox> pair(new UIStackBox(UIOrientation::Horizontal, 10.0f));
+            pair->VAlign = UIAlignment::Center;
+            pair->AddChild(slider);
+            pair->AddChild(field);
+            Ref<UIElement> row = Row(label, ValueBox(m_Context, pair, true), tooltip);
+            AppendSync(*field, [sliderPtr, fieldPtr, get]()
+            {
+                if (!get)
+                    return;
+                const float value = get();
+                if (!sliderPtr->IsInteracting())
+                    sliderPtr->Value = value;
+                if (!fieldPtr->IsInteracting())
+                    fieldPtr->Value = value;
+            });
+            return row;
+        }
         Ref<UIDragScalar> field = SliderField(get ? get() : min, min, max, [set](float value) { if (set) set(value); });
         field->Format = format;
         if (!tooltip.empty())
@@ -517,7 +573,8 @@ namespace NoxUI
 
     void UIPropertyRows::EnableWhen(const Ref<UIElement>& element, Cond when, std::function<std::string()> reason)
     {
-        UILabel* reasonLabel = ReasonLabelOf(element.get());
+        // (Only with a reason: a container's first row has its own reason label, which this must not hide every frame.)
+        UILabel* reasonLabel = reason ? ReasonLabelOf(element.get()) : nullptr;
         element->VeilWhenDisabled = true;
         AppendSync(*element, [element = element.get(), when, reason, reasonLabel]()
         {

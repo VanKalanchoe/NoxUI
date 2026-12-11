@@ -31,6 +31,8 @@ namespace NoxUI
         UIVec2 ThumbSize{ 0.0f, 0.0f }; // <= 0: default round thumb; e.g. (6, 18) for sharp tactical blade thumb
         float ThumbRadius = -1.0f;   // < 0: round; >= 0: custom thumb corner radius
         std::function<void(float)> OnChanged;
+        // While it is dragged or a value is typed into it (a value read elsewhere should not overwrite it then).
+        bool IsInteracting() const { return m_Dragging || m_Editing; }
 
         bool OnPointerDown(const UIPointerEvent& e) override;
         bool OnPointerMove(const UIPointerEvent& e) override;

@@ -2157,6 +2157,92 @@ static void TestKeyChipAndCategorySidebar()
     }
 }
 
+template <typename T>
+static T* FindFirst(NoxUI::UIElement* element)
+{
+    if (!element)
+        return nullptr;
+    if (auto* found = dynamic_cast<T*>(element))
+        return found;
+    for (const auto& child : element->GetChildren())
+        if (T* found = FindFirst<T>(child.get()))
+            return found;
+    return nullptr;
+}
+
+// Settings view: pages per category, search hides rows (Visibility) without fighting ShowWhen (Visible); row styles.
+static void TestSettingsView()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    Ref<UISettingsView> view(new UISettingsView());
+    view->RowStyle.Switches = true;
+    view->RowStyle.SliderWithField = true;
+    bool on = false;
+    float value = 0.25f;
+    std::string picked;
+    view->OnSelect = [&](const std::string& id) { picked = id; };
+    UIPropertyRows view1 = view->AddPage({ "view", "View" }, "View", "What the viewport shows.", "Longer help", &ctx);
+    Ref<UIElement> bloomRow = view1.Check("Bloom", [&]() { return on; }, [&](bool v) { on = v; });
+    UIPropertyRows details = view1.Group();
+    Ref<UIElement> radius = details.Slider("Bloom Radius", [&]() { return value; }, [&](float v) { value = v; }, 0.0f, 1.0f);
+    view1.ShowWhen(details.GetBody(), [&]() { return on; });
+    UIPropertyRows shadows = view->AddPage({ "shadows", "Shadows" }, "Shadows", "");
+    shadows.Check("Contact Shadows", []() { return true; }, [](bool) {});
+    shadows.Note("Cascades are under Shadow Maps.");
+    view->Finish();
+    ctx.SetRoot(view);
+    UIDrawList dl;
+    ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(view->GetSelected() == "view");
+    CHECK(details.GetStyle().Switches && details.GetStyle().SliderWithField); // groups take the page's style
+    CHECK(!details.GetBody()->Visible);                                       // ShowWhen: Bloom off
+    CHECK(dynamic_cast<UIToggleSwitch*>(FindFirst<UIToggleSwitch>(bloomRow.get())) != nullptr);
+    CHECK(FindFirst<UISlider>(radius.get()) != nullptr && FindFirst<UIDragScalar>(radius.get()) != nullptr);
+
+    // A value changed elsewhere shows in both the track and the field.
+    value = 0.75f;
+    on = true;
+    ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(details.GetBody()->Visible);
+    CHECK(std::abs(FindFirst<UISlider>(radius.get())->Value - 0.75f) < 1e-5f);
+    CHECK(std::abs(FindFirst<UIDragScalar>(radius.get())->Value - 0.75f) < 1e-5f);
+    CHECK(FindFirst<UIToggleSwitch>(bloomRow.get())->IsChecked());
+
+    // Search: "contact" leaves only the Shadows page; the picked page moves there; rows are collapsed, not made invisible.
+    CHECK(view->CountMatches("shadows", "CONTACT") == 1 && view->CountMatches("view", "contact") == 0);
+    CHECK(view->CountMatches("view", "radius") == 1);                     // a group row's labels count for the group
+    view->GetSidebar()->SetQuery("contact", true);
+    ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(view->GetSelected() == "shadows" && picked == "shadows");
+    CHECK(bloomRow->Visibility == UIVisibility::Collapsed && bloomRow->Visible);
+    CHECK(details.GetBody()->Visibility == UIVisibility::Collapsed && details.GetBody()->Visible); // ShowWhen still says shown
+    view->GetSidebar()->SetQuery("", true);
+    CHECK(bloomRow->Visibility == UIVisibility::Visible);
+
+    // A page that does not apply now: its rows greyed out, the reason under its title; the rows' own reasons are left alone.
+    bool pathTracing = true;
+    view->EnablePageWhen("view", [&]() { return !pathTracing; }, "Not used while the path tracer runs.");
+    view->SetSelected("view");
+    ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(!view1.GetBody()->IsEnabled());
+    pathTracing = false;
+    ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(view1.GetBody()->IsEnabled());
+
+    // Built again: the pick and the search stay.
+    view->GetSidebar()->SetQuery("shadow", true);
+    view->Clear();
+    view->AddPage({ "view", "View" }, "View", "");
+    UIPropertyRows again = view->AddPage({ "shadows", "Shadows" }, "Shadows", "");
+    again.Check("Shadows", []() { return true; }, [](bool) {});
+    view->Finish();
+    CHECK(view->GetSelected() == "shadows" && view->GetQuery() == "shadow");
+    CHECK(view->GetSidebar()->GetVisibleIds() == std::vector<std::string>{ "shadows" });
+    ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+}
+
 static void TestThemeSettings()
 {
     using namespace NoxUI;
@@ -2229,6 +2315,7 @@ int main()
     TestThemeSettings();
     TestButtonIcons();
     TestKeyChipAndCategorySidebar();
+    TestSettingsView();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS
