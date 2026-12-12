@@ -127,6 +127,13 @@ namespace NoxUI
         return rows;
     }
 
+    void UISettingsView::SetPageMaxWidth(const std::string& id, float width)
+    {
+        for (Page& page : m_Pages)
+            if (page.Id == id && page.Root)
+                page.Root->MaxSize.x = width;
+    }
+
     void UISettingsView::Finish()
     {
         m_Sidebar->SetItems(m_Items);

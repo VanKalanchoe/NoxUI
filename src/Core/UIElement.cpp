@@ -2,6 +2,7 @@
 #include "NoxUI/Core/UIContext.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <cstring>
 
@@ -256,7 +257,7 @@ namespace NoxUI
 
     void UIElement::HashState(UIStateHasher& h) const
     {
-        h(Name, StyleClass, StyleVariant, StyleClasses, InlineStyle, FontName, Command, CommandParameter, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
+        h(Name, StyleClass, StyleVariant, EffectiveStyleVariant(), ChildStyleVariant, StyleClasses, InlineStyle, FontName, Command, CommandParameter, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
           Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, BlendMode, BlurRadius, VignetteStrength, VignetteSize, VignetteColor,
           NoiseAmount, NoiseMonochromatic, NoiseSeed, GradientAngle, UseRadialGradient, FillImage, TextGlowColor, TextGlowBlur, Locked, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
@@ -524,7 +525,7 @@ namespace NoxUI
 
         // Settled on the theme's style for the same class, variant, extra classes, inline overrides, state and theme version: nothing to resolve or blend.
         const bool sameTarget = m_HasResolvedStyle && m_StyleSettled && m_ResolvedTheme == &theme && m_ResolvedThemeVersion == theme.GetVersion() &&
-                                m_ResolvedState == m_State && m_ResolvedClass == StyleClass && m_ResolvedVariant == StyleVariant &&
+                                m_ResolvedState == m_State && m_ResolvedClass == StyleClass && m_ResolvedVariant == EffectiveStyleVariant() &&
                                 m_ResolvedExtrasHash == extrasHash;
         if (sameTarget)
         {
@@ -590,6 +591,21 @@ namespace NoxUI
         }
     }
 
+    const std::string& UIElement::EffectiveStyleVariant() const
+    {
+        if (!StyleVariant.empty())
+            return StyleVariant;
+        // (an ancestor's own ChildStyleVariant, else its style's child_variant; the parents' styles resolve before their children's)
+        for (const UIElement* p = m_Parent; p; p = p->m_Parent)
+        {
+            if (!p->ChildStyleVariant.empty())
+                return p->ChildStyleVariant;
+            if (!p->m_CurrentStyle.ChildVariant.empty())
+                return p->m_CurrentStyle.ChildVariant;
+        }
+        return StyleVariant;
+    }
+
     UIStyleBox UIElement::ResolveTarget(const UITheme& theme)
     {
         m_ResolvedTheme = &theme;
@@ -597,8 +613,9 @@ namespace NoxUI
         m_ResolvedState = m_State;
         if (m_ResolvedClass != StyleClass)
             m_ResolvedClass = StyleClass;
-        if (m_ResolvedVariant != StyleVariant)
-            m_ResolvedVariant = StyleVariant;
+        const std::string& variant = EffectiveStyleVariant();
+        if (m_ResolvedVariant != variant)
+            m_ResolvedVariant = variant;
         if (!StyleClasses.empty() || !InlineStyle.Empty() || HoverFillColor || HoverBorderColor || PressFillColor)
         {
             UIStateHasher eh;
@@ -609,7 +626,7 @@ namespace NoxUI
         {
             m_ResolvedExtrasHash = 0;
         }
-        UIStyleBox resolved = theme.Resolve(StyleClass, StyleVariant, StyleClasses, m_State, InlineStyle.Empty() ? nullptr : &InlineStyle);
+        UIStyleBox resolved = theme.Resolve(StyleClass, variant, StyleClasses, m_State, InlineStyle.Empty() ? nullptr : &InlineStyle);
         const bool pressed = HasState(m_State, UIState::Pressed);
         const bool hovered = HasState(m_State, UIState::Hovered);
         if (pressed)
@@ -645,6 +662,25 @@ namespace NoxUI
                 resolved.BorderColor = *HoverBorderColor;
         }
         return resolved;
+    }
+
+    float UIElement::PaintOpacity(const UITheme& theme) const
+    {
+        // A disabled container (a settings row, a group) that asks for it is drawn faded as a whole (theme setting
+        // disabled_opacity, default 0.45): its children do not know they are disabled through it (they take no input either way:
+        // HitTest stops at a disabled element). Fading, not a veil drawn over it: a see-through box over the row's empty width
+        // showed as a lighter rectangle.
+        if (!VeilWhenDisabled || m_Children.empty() || IsEnabled())
+            return Opacity;
+        float fade = 0.45f;
+        if (const std::string value = theme.GetSetting("disabled_opacity"); !value.empty())
+        {
+            char* end = nullptr;
+            const float parsed = std::strtof(value.c_str(), &end);
+            if (end != value.c_str())
+                fade = std::clamp(parsed, 0.0f, 1.0f);
+        }
+        return Opacity * fade;
     }
 
     void UIElement::PaintRecursive(UIDrawList& drawList, const UITheme& theme)
@@ -690,10 +726,10 @@ namespace NoxUI
         if (pushBlend)
             drawList.PopBlendMode();
 
-        if (Opacity < 0.9999f || hasXform)
+        if (const float opacity = PaintOpacity(theme); opacity < 0.9999f || hasXform)
         {
             const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
-            drawList.TransformRange(firstPrim, firstClip, pivotPos, xf.Translate, xf.Scale, Opacity, xf.Rotation, xf.Skew);
+            drawList.TransformRange(firstPrim, firstClip, pivotPos, xf.Translate, xf.Scale, opacity, xf.Rotation, xf.Skew);
         }
     }
 
@@ -809,7 +845,8 @@ namespace NoxUI
                                 std::abs(xf.Rotation) > 1e-4f ||
                                 std::abs(xf.Skew.x) > 1e-4f || std::abs(xf.Skew.y) > 1e-4f);
         const bool pushBlend = (BlendMode != UIBlendMode::Normal);
-        const bool hasTransformOrOpacity = (Opacity < 0.9999f || hasXform || pushBlend);
+        const float opacity = PaintOpacity(*pass.Theme);
+        const bool hasTransformOrOpacity = (opacity < 0.9999f || hasXform || pushBlend);
         if (pushBlend)
             out.PushBlendMode(BlendMode);
         if (hasXform)
@@ -855,10 +892,10 @@ namespace NoxUI
         if (out.GetClipStackDepth() != depth)
             valid = false;
 
-        if (Opacity < 0.9999f || hasXform)
+        if (opacity < 0.9999f || hasXform)
         {
             const glm::vec2 pivotPos = m_Bounds.Min + m_Bounds.Size() * xf.Pivot;
-            out.TransformRange(prim, clip, pivotPos, xf.Translate, xf.Scale, Opacity, xf.Rotation, xf.Skew);
+            out.TransformRange(prim, clip, pivotPos, xf.Translate, xf.Scale, opacity, xf.Rotation, xf.Skew);
         }
 
         record.Key = m_PaintTreeKey;
@@ -905,15 +942,6 @@ namespace NoxUI
                 m_CurrentStyle.CornerRadius.ToVec4(),
                 m_CurrentStyle.BorderThickness, m_CurrentStyle.BorderColor
             );
-        }
-
-        // A disabled container (a settings row, a group) that asks for it is veiled as a whole: its children do not know they
-        // are disabled through it (they take no input either way: HitTest stops at a disabled element).
-        if (!IsEnabled() && VeilWhenDisabled && !m_Children.empty())
-        {
-            const UIColor veil = theme.GetToken("DisabledVeil", { 0.09f, 0.10f, 0.12f, 0.55f });
-            drawList.AddRoundedRect({ m_Bounds.Min.x, m_Bounds.Min.y }, { m_Bounds.Max.x, m_Bounds.Max.y }, { veil.r, veil.g, veil.b, veil.a },
-                                    m_CurrentStyle.CornerRadius.ToVec4());
         }
 
         OnPaintOverlay(drawList, theme);

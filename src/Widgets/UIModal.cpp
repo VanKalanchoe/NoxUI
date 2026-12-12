@@ -80,7 +80,7 @@ namespace NoxUI
         Ref<UIStackBox> CreateModalCard(float minWidth, float minHeight)
         {
             Ref<UIStackBox> card(new UIStackBox(UIOrientation::Vertical, 12.0f));
-            card->StyleClass = "MenuPopup";
+            card->StyleClass = "Dialog";
             card->DrawBackground = true;
             card->HitTestMode = UIHitTestMode::Self;
             card->WidthMode = UISizeMode::Auto;

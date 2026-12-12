@@ -152,6 +152,8 @@ namespace NoxUI
                 style.FontSize = node["font_size"].as<float>(style.FontSize);
             if (node["font"])
                 style.Font = node["font"].as<std::string>(style.Font);
+            if (node["child_variant"])
+                style.ChildVariant = node["child_variant"].as<std::string>(style.ChildVariant);
             if (node["transition_ms"])
                 style.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
         }
@@ -195,6 +197,8 @@ namespace NoxUI
                 patch.FontSize = node["font_size"].as<float>(18.0f);
             if (node["font"])
                 patch.Font = node["font"].as<std::string>(std::string());
+            if (node["child_variant"])
+                patch.ChildVariant = node["child_variant"].as<std::string>(std::string());
             if (node["transition_ms"])
                 patch.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
             return patch;
@@ -261,6 +265,8 @@ namespace NoxUI
             box.FontSize = *FontSize;
         if (Font)
             box.Font = *Font;
+        if (ChildVariant)
+            box.ChildVariant = *ChildVariant;
         if (TransitionSeconds)
             box.TransitionSeconds = *TransitionSeconds;
     }
@@ -567,6 +573,15 @@ namespace NoxUI
         menuPopup.FontSize = 18.0f;
         theme->SetStyle("MenuPopup", menuPopup);
 
+        // A dialog (UIModal): the window's darkest colour, so the buttons and fields in it read as they do on a page.
+        UIStyleBox dialog = menuPopup;
+        dialog.FillColor = theme->GetToken("Background");
+        dialog.FillColorBottom = dialog.FillColor;
+        dialog.CornerRadius = UICornerRadius::All(12.0f);
+        dialog.Padding = UIThickness::All(18.0f);
+        dialog.FontSize = 16.0f;
+        theme->SetStyle("Dialog", dialog);
+
         UIStyleBox menuItem{};
         menuItem.FillColor = { 0.0f, 0.0f, 0.0f, 0.0f };
         menuItem.FillColorBottom = menuItem.FillColor;
@@ -799,6 +814,7 @@ namespace NoxUI
         rebind("Slider",          surf2, border, muted);
         rebind("DragScalar",      surf1, border, text);
         rebind("MenuPopup",       surf1, border, text);
+        rebind("Dialog",          bg, border, text);
         rebind("Tooltip",         surf1, border, text);
 
         return theme;
@@ -999,6 +1015,10 @@ namespace NoxUI
                         name = name.substr(1, name.size() - 2);
                     patch.Font = std::string(name);
                 }
+                else if (prop == "child-variant" || prop == "child_variant")
+                {
+                    patch.ChildVariant = std::string(val);
+                }
                 else if (prop == "transition-ms" || prop == "transition_ms")
                 {
                     auto fs = parseFloats(val);
@@ -1181,6 +1201,55 @@ namespace NoxUI
         UIState state,
         const UIStylePatch* inlineOverride) const
     {
+        // A class the theme leaves out that has a natural stand-in: a drop-down (UIDropdown) is drawn as a button.
+        // It resolves as a Button, then any Dropdown.<variant> / Dropdown:<state> rules the theme does have go on top,
+        // so a theme can restyle drop-downs in one place (for example Dropdown.inset) without a full Dropdown style.
+        if (className == "Dropdown" && m_Styles.find(className) == m_Styles.end() && m_Rules.find(className) == m_Rules.end())
+        {
+            UIStyleBox result = Resolve("Button", variant, extraClasses, state, nullptr);
+            auto patch = [&](const std::string& key)
+            {
+                if (auto rit = m_Rules.find(key); rit != m_Rules.end())
+                    rit->second.ApplyTo(result, this);
+                else if (auto it = m_Styles.find(key); it != m_Styles.end())
+                    result = it->second;
+            };
+            const std::string variantKey = variant.empty() ? std::string() : "Dropdown." + std::string(variant);
+            if (!variantKey.empty())
+                patch(variantKey);
+            const UIThickness basePadding = result.Padding;
+            const float baseFontSize = result.FontSize;
+            const std::string baseFont = result.Font;
+            const std::string baseChildVariant = result.ChildVariant;
+            auto patchState = [&](const char* suffix)
+            {
+                patch(std::string("Dropdown") + suffix);
+                if (!variantKey.empty())
+                    patch(variantKey + suffix);
+            };
+            if (HasState(state, UIState::Disabled))
+                patchState(":disabled");
+            else
+            {
+                if (HasState(state, UIState::Focused))
+                    patchState(":focus");
+                if (HasState(state, UIState::Hovered))
+                    patchState(":hover");
+                if (HasState(state, UIState::Pressed))
+                {
+                    patchState(":active");
+                    patchState(":pressed");
+                }
+            }
+            result.Padding = basePadding;
+            result.FontSize = baseFontSize;
+            result.Font = baseFont;
+            result.ChildVariant = baseChildVariant;
+            if (inlineOverride && !inlineOverride->Empty())
+                inlineOverride->ApplyTo(result, this);
+            return result;
+        }
+
         UIStyleBox result{};
 
         auto applyFullIfFound = [&](std::string_view key) -> bool
@@ -1243,6 +1312,7 @@ namespace NoxUI
         const UIThickness basePadding = result.Padding;
         const float baseFontSize = result.FontSize;
         const std::string baseFont = result.Font;
+        const std::string baseChildVariant = result.ChildVariant;
 
         auto applyStateSuffix = [&](std::string_view suffix)
         {
@@ -1315,6 +1385,7 @@ namespace NoxUI
         result.Padding = basePadding;
         result.FontSize = baseFontSize;
         result.Font = baseFont;
+        result.ChildVariant = baseChildVariant;
 
         // Per-element inline style overrides always take final precedence.
         if (inlineOverride && !inlineOverride->Empty())

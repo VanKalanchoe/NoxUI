@@ -69,6 +69,8 @@ namespace NoxUI
         // Style & Paint
         void UpdateStylesRecursive(const UITheme& theme, float dt);
         void PaintRecursive(UIDrawList& drawList, const UITheme& theme);
+        // The opacity this element is drawn with: Opacity, times the theme's disabled_opacity when VeilWhenDisabled fades it.
+        float PaintOpacity(const UITheme& theme) const;
 
         // Fingerprint (UIStateHash.h): HashState adds everything this element's own layout and paint read -- its fields, its
         // interaction state (hover, drag, caret, scroll), its animation state, values read through callbacks -- and not its children
@@ -110,6 +112,11 @@ namespace NoxUI
         std::string Name;
         std::string StyleClass = "Panel";
         std::string StyleVariant;
+        // The variant the controls inside take when they have none of their own (a card's fields and buttons: "inset", concept F's
+        // controls in a filled block -- fields a step darker, buttons and chips a step lighter; the theme says what each class does).
+        std::string ChildStyleVariant;
+        // StyleVariant, else the nearest ChildStyleVariant (or style `child_variant`) above this element, else empty.
+        const std::string& EffectiveStyleVariant() const;
         std::vector<std::string> StyleClasses; // extra CSS/utility classes applied in order (.cls, StyleClass.cls)
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
@@ -162,8 +169,8 @@ namespace NoxUI
         UIVec2 MinSize{ 0.0f, 0.0f };
         UIVec2 MaxSize{ 1e6f, 1e6f };
         float FlexWeight = 1.0f;
-        // Disabled with children: drawn under a veil (theme token DisabledVeil), for containers whose children draw themselves
-        // as enabled (a settings row and its checkbox).
+        // Disabled with children: drawn faded as a whole (theme setting disabled_opacity, default 0.45), for containers whose
+        // children draw themselves as enabled (a settings row and its checkbox). (The name is older: it once drew a veil over them.)
         bool VeilWhenDisabled = false;
 
         UIAlignment HAlign = UIAlignment::Stretch;

@@ -102,8 +102,7 @@ namespace NoxUI
         , m_Context(context)
         , m_Items(std::move(items))
     {
-        StyleClass = "Button";
-        StyleVariant = "dropdown"; // ("Button.dropdown": a theme can draw a picked value unlike a button; without it, a button)
+        StyleClass = "Dropdown"; // (a theme without a "Dropdown" style draws it as a "Button"; inside a card it takes the "inset" look)
         DrawBackground = true;
         HitTestMode = UIHitTestMode::Self;
         Focusable = true;

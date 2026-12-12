@@ -2260,6 +2260,8 @@ static void TestStyleFontAndMaxWidth()
     const UIStyleBox hovered = theme->Resolve("Button", "", UIState::Hovered);
     CHECK(hovered.Font == "SemiBold" && std::abs(hovered.FillColor.a - 0x24 / 255.0f) < 0.01f);
     CHECK(theme->Resolve("Button", "dropdown", UIState::Normal).Font == "Regular");
+    // A theme without a Dropdown style draws drop-downs as buttons.
+    CHECK(theme->Resolve("Dropdown", "", UIState::Normal).Font == "SemiBold");
     CHECK(theme->Resolve("Label", "", UIState::Normal).Font.empty());
     Ref<UITheme> css = UITheme::CreateDefault();
     CHECK(css->LoadFromCssString("Tab.big { font: \"Medium\"; }"));
@@ -2307,6 +2309,171 @@ static void TestStyleFontAndMaxWidth()
     ctx.SetRoot(view);
     ctx.UpdateAndRender(dl, { 2000.0f, 600.0f }, 1.0f / 60.0f);
     CHECK(row->GetBounds().Width() <= 600.0f + 0.5f && row->GetBounds().Width() > 300.0f);
+}
+
+// U8: a bar that stacks in a narrow window, Fill children that stop at their MaxSize (the rest goes to the other Fill children),
+// property rows whose editors stop at the style's widths and whose label goes above the editor when narrow, a page wider than the rest.
+static void TestResponsiveLayout()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    auto box = [](float w, float h, UISizeMode mode)
+    {
+        Ref<UIStackBox> b(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        b->WidthMode = mode;
+        b->HeightMode = UISizeMode::Fixed;
+        b->FixedSize = { w, h };
+        return b;
+    };
+    Ref<UIStackBox> root(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    root->WidthMode = UISizeMode::Fill;
+    root->HeightMode = UISizeMode::Fill;
+    Ref<UIStackBox> bar(new UIStackBox(UIOrientation::Horizontal, 10.0f));
+    bar->WidthMode = UISizeMode::Fill;
+    bar->StackBelowWidth = 600.0f;
+    bar->StackedSpacing = 4.0f;
+    Ref<UIStackBox> field = box(0.0f, 30.0f, UISizeMode::Fill);
+    Ref<UIStackBox> button = box(120.0f, 30.0f, UISizeMode::Fixed);
+    bar->AddChild(field);
+    bar->AddChild(button);
+    // Two Fill children, the first capped at 100: it gets 100, the second the rest.
+    Ref<UIStackBox> share(new UIStackBox(UIOrientation::Horizontal, 0.0f));
+    share->WidthMode = UISizeMode::Fill;
+    Ref<UIStackBox> cappedFill = box(0.0f, 10.0f, UISizeMode::Fill);
+    cappedFill->MaxSize.x = 100.0f;
+    Ref<UIStackBox> freeFill = box(0.0f, 10.0f, UISizeMode::Fill);
+    share->AddChild(cappedFill);
+    share->AddChild(freeFill);
+    root->AddChild(bar);
+    root->AddChild(share);
+    ctx.SetRoot(root);
+
+    ctx.UpdateAndRender(dl, { 800.0f, 400.0f }, 1.0f / 60.0f);
+    CHECK(bar->IsHorizontalAt(800.0f));
+    CHECK(std::abs(field->GetBounds().Width() - 670.0f) < 0.5f && std::abs(button->GetBounds().Min.x - 680.0f) < 0.5f);
+    CHECK(std::abs(bar->GetBounds().Height() - 30.0f) < 0.5f);
+    CHECK(std::abs(cappedFill->GetBounds().Width() - 100.0f) < 0.5f && std::abs(freeFill->GetBounds().Width() - 700.0f) < 0.5f);
+
+    ctx.UpdateAndRender(dl, { 500.0f, 400.0f }, 1.0f / 60.0f);
+    CHECK(!bar->IsHorizontalAt(500.0f));
+    CHECK(std::abs(field->GetBounds().Width() - 500.0f) < 0.5f); // the field keeps the whole width instead of being squeezed away
+    CHECK(std::abs(button->GetBounds().Min.y - 34.0f) < 0.5f && std::abs(button->GetBounds().Width() - 120.0f) < 0.5f);
+    CHECK(std::abs(bar->GetBounds().Height() - 64.0f) < 0.5f);
+
+    // Property rows: a drop-down stops at ChoiceWidth, a number at NumberWidth; below StackBelowWidth the label is above the editor.
+    Ref<UIStackBox> body(new UIStackBox(UIOrientation::Vertical, 6.0f));
+    body->WidthMode = UISizeMode::Fill;
+    body->HeightMode = UISizeMode::Fill;
+    UIPropertyRows rows(body, &ctx);
+    UIPropertyRows::Style style;
+    style.StackBelowWidth = 400.0f;
+    rows.SetStyle(style);
+    Ref<UIElement> choiceRow = rows.Choice("Quality", { "Low", "High" }, []() { return 1; }, [](int) {});
+    Ref<UIElement> dragRow = rows.Drag("Speed", []() { return 1.0f; }, [](float) {}, 0.1f);
+    UIPropertyRows inner = rows.Group();
+    Ref<UIElement> innerRow = inner.Choice("Filter", { "Hard", "Soft" }, []() { return 0; }, [](int) {});
+    Ref<UIElement> innerInnerRow = inner.Group().Choice("Taps", { "8", "16" }, []() { return 0; }, [](int) {});
+    ctx.SetRoot(body);
+    ctx.UpdateAndRender(dl, { 1400.0f, 400.0f }, 1.0f / 60.0f);
+    auto widest = [](UIElement* row, auto&& self) -> float
+    {
+        float w = 0.0f;
+        for (const auto& c : row->GetChildren())
+        {
+            if (dynamic_cast<UIDropdown*>(c.get()) || dynamic_cast<UIDragScalar*>(c.get()))
+                w = std::max(w, c->GetBounds().Width());
+            w = std::max(w, self(c.get(), self));
+        }
+        return w;
+    };
+    CHECK(std::abs(widest(choiceRow.get(), widest) - style.ChoiceWidth) < 0.5f);
+    CHECK(std::abs(widest(dragRow.get(), widest) - style.NumberWidth) < 0.5f);
+    // Rows in a Group (and a group in a group) sit in, but their editors start at the same x as their parent's.
+    const float valueX = choiceRow->GetChildren()[1]->GetBounds().Min.x;
+    CHECK(innerRow->GetChildren()[0]->GetBounds().Min.x > choiceRow->GetChildren()[0]->GetBounds().Min.x + 10.0f);
+    CHECK(std::abs(innerRow->GetChildren()[1]->GetBounds().Min.x - valueX) < 0.5f);
+    CHECK(std::abs(innerInnerRow->GetChildren()[1]->GetBounds().Min.x - valueX) < 0.5f);
+    CHECK(std::abs(widest(innerInnerRow.get(), widest) - style.ChoiceWidth) < 0.5f);
+    auto* line = dynamic_cast<UIPropertyRow*>(choiceRow.get());
+    CHECK(line && !line->IsStacked(1400.0f) && line->IsStacked(300.0f));
+    const float wideHeight = choiceRow->GetBounds().Height();
+    ctx.UpdateAndRender(dl, { 300.0f, 400.0f }, 1.0f / 60.0f);
+    CHECK(choiceRow->GetBounds().Height() > wideHeight + 10.0f);
+
+    // A disabled group that fades (VeilWhenDisabled) draws its children at disabled_opacity and nothing over them: no see-through
+    // box across the row's empty width.
+    {
+        UIContext fctx;
+        fctx.SetTheme(UITheme::CreateDefault());
+        Ref<UIStackBox> group(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        group->WidthMode = UISizeMode::Fill;
+        group->VeilWhenDisabled = true;
+        Ref<UIStackBox> chip = box(80.0f, 20.0f, UISizeMode::Fixed);
+        chip->FixedSize = { 80.0f, 20.0f };
+        chip->DrawBackground = true;
+        chip->InlineStyle.FillColor = UIColor{ 1.0f, 1.0f, 1.0f, 1.0f };
+        group->AddChild(chip);
+        fctx.SetRoot(group);
+        UIDrawList fdl;
+        fctx.UpdateAndRender(fdl, { 600.0f, 100.0f }, 1.0f / 60.0f);
+        const size_t enabledCount = fdl.GetPrimitives().size();
+        const float enabledAlpha = enabledCount > 0 ? fdl.GetPrimitives().back().color0.a : 0.0f;
+        group->SetEnabled(false);
+        fctx.UpdateAndRender(fdl, { 600.0f, 100.0f }, 1.0f / 60.0f);
+        CHECK(enabledCount > 0 && fdl.GetPrimitives().size() == enabledCount);
+        CHECK(std::abs(fdl.GetPrimitives().back().color0.a - enabledAlpha * 0.45f) < 0.01f);
+    }
+
+    // A card's style gives the controls inside its variant (child_variant); a control's own variant wins; ChildStyleVariant on an
+    // element does the same without a theme style.
+    {
+        Ref<UITheme> theme = UITheme::CreateDefault();
+        CHECK(theme->LoadFromCssString("InsetBox { child_variant: inset; } TextInput.inset { font: \"Bold\"; } Dropdown.inset { font: \"Medium\"; }"));
+        UIContext cardCtx;
+        cardCtx.SetTheme(theme);
+        Ref<UIStackBox> card(new UIStackBox(UIOrientation::Vertical, 4.0f));
+        card->StyleClass = "InsetBox"; // (a CSS rule for a class CreateDefault already has, such as Card, is ignored: a class of its own)
+        card->WidthMode = UISizeMode::Fill;
+        card->HeightMode = UISizeMode::Fill;
+        Ref<UITextInput> inside(new UITextInput("", ""));
+        Ref<UITextInput> own(new UITextInput("", ""));
+        own->StyleVariant = "other";
+        Ref<UIDropdown> pick(new UIDropdown(&cardCtx, { "A", "B" }, 0, [](int) {}));
+        card->AddChild(inside);
+        card->AddChild(own);
+        card->AddChild(pick);
+        Ref<UIStackBox> plain(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        Ref<UITextInput> outside(new UITextInput("", ""));
+        plain->AddChild(outside);
+        plain->ChildStyleVariant = "inset";
+        Ref<UIStackBox> both(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        both->WidthMode = UISizeMode::Fill;
+        both->HeightMode = UISizeMode::Fill;
+        both->AddChild(card);
+        both->AddChild(plain);
+        cardCtx.SetRoot(both);
+        cardCtx.UpdateAndRender(dl, { 600.0f, 400.0f }, 1.0f / 60.0f);
+        CHECK(inside->EffectiveStyleVariant() == "inset" && inside->GetFontName() == "Bold");
+        CHECK(own->EffectiveStyleVariant() == "other");
+        CHECK(pick->GetFontName() == "Medium");
+        CHECK(outside->EffectiveStyleVariant() == "inset");
+    }
+
+    // A settings page wider than MaxPageWidth.
+    Ref<UISettingsView> view(new UISettingsView());
+    view->MaxPageWidth = 600.0f;
+    UIPropertyRows a = view->AddPage({ "a", "A" }, "A", "");
+    Ref<UIElement> aRow = a.Check("On", []() { return true; }, [](bool) {});
+    UIPropertyRows b = view->AddPage({ "b", "B" }, "B", "");
+    Ref<UIElement> bRow = b.Check("On", []() { return true; }, [](bool) {});
+    view->SetPageMaxWidth("b", 1000.0f);
+    view->SetSelected("b");
+    view->Finish();
+    ctx.SetRoot(view);
+    ctx.UpdateAndRender(dl, { 2000.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(bRow->GetBounds().Width() > 600.0f + 0.5f && bRow->GetBounds().Width() <= 1000.0f + 0.5f);
 }
 
 static void TestThemeSettings()
@@ -2383,6 +2550,7 @@ int main()
     TestKeyChipAndCategorySidebar();
     TestSettingsView();
     TestStyleFontAndMaxWidth();
+    TestResponsiveLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS

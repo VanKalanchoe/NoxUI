@@ -137,7 +137,7 @@ namespace NoxUI
         const UIVec2 tMin{ b.Min.x + Padding.Left, b.Min.y + (b.Height() - trackH) * 0.5f };
         const UIVec2 tMax{ tMin.x + trackW, tMin.y + trackH };
 
-        const UIColor offBg = UseCustomOffColor ? OffColor : theme.GetToken("Surface2", { 0.184f, 0.194f, 0.227f, 1.0f });
+        const UIColor offBg = UseCustomOffColor ? OffColor : theme.GetToken("Track", theme.GetToken("Surface2", { 0.184f, 0.194f, 0.227f, 1.0f }));
         const UIColor onBg = UseCustomOnColor ? OnColor : theme.GetToken("Accent", OnColor);
         const UIColor trackBg{
             offBg.r + (onBg.r - offBg.r) * m_AnimT,

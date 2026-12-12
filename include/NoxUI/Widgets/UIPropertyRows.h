@@ -16,8 +16,9 @@ namespace NoxUI
     class UIDragScalar;
     class UIStackBox;
 
-    // A label and its editor side by side: the label column a third of the width (76 to 150 px), the editor the rest, both centred
-    // on the row's height (an editor taller than one line -- a vector, a wrapped text -- makes the row taller).
+    // A label and its editor side by side: the label column a third of the width (76 to 170 px, concept F's 170), the editor the rest,
+    // both centred on the row's height (an editor taller than one line -- a vector, a wrapped text -- makes the row taller). Narrower
+    // than StackBelowWidth, the label goes on its own line above the editor.
     class UIPropertyRow : public UIElement
     {
     public:
@@ -25,9 +26,15 @@ namespace NoxUI
         UIPropertyRow(const Ref<UIElement>& label, const Ref<UIElement>& value);
 
         static constexpr float kGap = 8.0f;
+        static constexpr float kStackGap = 4.0f;
         float LabelRatio = 0.34f;
-        float MinLabelWidth = 76.0f, MaxLabelWidth = 150.0f;
+        float MinLabelWidth = 76.0f, MaxLabelWidth = 170.0f;
+        float StackBelowWidth = 0.0f; // 0: always side by side
+        // How far this row sits in from the rows above it (UIPropertyRows::Group): the label column gets that much narrower, so the
+        // editors of indented rows start at the same x as their parent's (like Unreal's Details panel).
+        float LabelIndent = 0.0f;
         float LabelWidth(float width) const;
+        bool IsStacked(float width) const;
         float ComputeHeightForWidth(float width) override;
 
     protected:
@@ -70,6 +77,17 @@ namespace NoxUI
             bool Switches = false;        // Check: a UIToggleSwitch instead of a check box
             bool SliderWithField = false; // Slider: a track to drag and a number field at its right
             float GroupIndent = 14.0f;    // how far Group() rows sit in
+            // The widest an editor gets (concept F gives each control its own width; a wide panel leaves the rest of the row empty):
+            float NumberWidth = 200.0f;   // Drag (a number)
+            float SliderWidth = 320.0f;   // Slider (a track and its field, or a fill-bar field), Int
+            float ChoiceWidth = 320.0f;   // Choice (a drop-down), Color3 / Color4 (as wide as a slider: one right edge)
+            float TextWidth = 480.0f;     // String
+            float EditorWidth = 480.0f;   // any other editor that fills its row (Row(label, editor))
+            float StackBelowWidth = 0.0f; // rows narrower than this put the label above the editor (0: never)
+            // The label column: a third of the row, between these (UIPropertyRow::MinLabelWidth / MaxLabelWidth). Indented rows give
+            // their indent back from it, so a settings page with deep groups wants the wider column.
+            float MinLabelWidth = 76.0f;
+            float MaxLabelWidth = 170.0f;
         };
 
         UIPropertyRows(Ref<UIStackBox> body, UIContext* context, Ref<UIElement> card = nullptr);
@@ -126,5 +144,6 @@ namespace NoxUI
         Ref<UIElement> m_Card;
         UIContext* m_Context = nullptr;
         Style m_Style;
+        float m_Indent = 0.0f; // the Group() indents these rows sit in (their labels give it back so the editors line up)
     };
 }

@@ -6,6 +6,60 @@
 
 namespace NoxUI
 {
+    namespace
+    {
+        // The main-axis sizes of a stack's Fill children: `space` shared by FlexWeight, but none past its MaxSize on that axis
+        // (plus its margin) -- what a capped child cannot take goes to the other Fill children, what none can take stays empty.
+        std::vector<float> ShareFill(const std::vector<Ref<UIElement>>& children, float space, bool horiz)
+        {
+            std::vector<float> sizes(children.size(), 0.0f);
+            std::vector<bool> open(children.size(), false);
+            float openWeight = 0.0f;
+            for (size_t i = 0; i < children.size(); ++i)
+            {
+                const auto& child = children[i];
+                if (child->IsCollapsed() || (horiz ? child->WidthMode : child->HeightMode) != UISizeMode::Fill || child->FlexWeight <= 0.0f)
+                    continue;
+                open[i] = true;
+                openWeight += child->FlexWeight;
+            }
+            float remaining = std::max(0.0f, space);
+            for (bool capped = true; capped && openWeight > 0.0f;)
+            {
+                capped = false;
+                for (size_t i = 0; i < children.size(); ++i)
+                {
+                    if (!open[i])
+                        continue;
+                    const auto& child = children[i];
+                    const float cap = horiz ? child->MaxSize.x + child->Margin.Horizontal() : child->MaxSize.y + child->Margin.Vertical();
+                    if (remaining * (child->FlexWeight / openWeight) > cap)
+                    {
+                        sizes[i] = cap;
+                        remaining -= cap;
+                        openWeight -= child->FlexWeight;
+                        open[i] = false;
+                        capped = true;
+                    }
+                }
+            }
+            for (size_t i = 0; i < children.size(); ++i)
+                if (open[i] && openWeight > 0.0f)
+                    sizes[i] = remaining * (children[i]->FlexWeight / openWeight);
+            return sizes;
+        }
+    }
+
+    bool UIStackBox::IsHorizontalAt(float contentWidth) const
+    {
+        return Orientation == UIOrientation::Horizontal && !(StackBelowWidth > 0.0f && contentWidth < StackBelowWidth);
+    }
+
+    float UIStackBox::StackedGap() const
+    {
+        return Orientation == UIOrientation::Horizontal && StackedSpacing >= 0.0f ? StackedSpacing : Spacing;
+    }
+
     UIStackBox::UIStackBox(UIOrientation orientation, float spacing)
         : Orientation(orientation), Spacing(spacing)
     {
@@ -17,7 +71,7 @@ namespace NoxUI
             return FixedSize.y;
 
         const float innerW = std::max(0.0f, width - Padding.Horizontal());
-        if (Orientation == UIOrientation::Horizontal)
+        if (IsHorizontalAt(innerW))
         {
             float fixedW = 0.0f;
             float totalFlex = 0.0f;
@@ -38,14 +92,16 @@ namespace NoxUI
                 ? std::max(0.0f, innerW - totalSpacing) / fixedW
                 : 1.0f;
 
+            const std::vector<float> fill = ShareFill(GetChildren(), flexSpace, true);
             float maxH = 0.0f;
-            for (const auto& child : GetChildren())
+            for (size_t i = 0; i < GetChildren().size(); ++i)
             {
+                const auto& child = GetChildren()[i];
                 if (child->IsCollapsed())
                     continue;
                 float slotW = child->GetDesiredSize().x * shrinkScale;
                 if (child->WidthMode == UISizeMode::Fill && totalFlex > 0.0f)
-                    slotW = flexSpace * (std::max(0.0f, child->FlexWeight) / totalFlex);
+                    slotW = fill[i];
                 const float cw = std::max(0.0f, slotW - child->Margin.Horizontal());
                 maxH = std::max(maxH, child->HeightForWidth(cw) + child->Margin.Vertical());
             }
@@ -63,7 +119,7 @@ namespace NoxUI
             ++visibleCount;
         }
         if (visibleCount > 1)
-            totalH += Spacing * static_cast<float>(visibleCount - 1);
+            totalH += StackedGap() * static_cast<float>(visibleCount - 1);
         return totalH + Padding.Vertical();
     }
 
@@ -93,7 +149,8 @@ namespace NoxUI
 
     void UIStackBox::ArrangeChildren(const UIRect& contentRect)
     {
-        const bool horiz = (Orientation == UIOrientation::Horizontal);
+        const bool horiz = IsHorizontalAt(contentRect.Width());
+        const float spacing = horiz ? Spacing : StackedGap();
         const auto& children = GetChildren();
 
         float fixedMain = 0.0f;
@@ -124,16 +181,18 @@ namespace NoxUI
             ++visibleCount;
         }
 
-        const float totalSpacing = visibleCount > 1 ? Spacing * static_cast<float>(visibleCount - 1) : 0.0f;
+        const float totalSpacing = visibleCount > 1 ? spacing * static_cast<float>(visibleCount - 1) : 0.0f;
         const float availableMain = horiz ? contentRect.Width() : contentRect.Height();
         const float flexSpace = std::max(0.0f, availableMain - fixedMain - totalSpacing);
         const float shrinkScale = (fixedMain > 0.0f && availableMain < fixedMain + totalSpacing)
             ? std::max(0.0f, availableMain - totalSpacing) / fixedMain
             : 1.0f;
 
+        const std::vector<float> fill = ShareFill(children, flexSpace, horiz);
         float cursor = horiz ? contentRect.Min.x : contentRect.Min.y;
-        for (const auto& child : children)
+        for (size_t index = 0; index < children.size(); ++index)
         {
+            const auto& child = children[index];
             if (child->IsCollapsed())
                 continue;
 
@@ -141,7 +200,7 @@ namespace NoxUI
             const UIVec2 desired = child->GetDesiredSize();
             float childMain = computeFixedMain(child) * shrinkScale;
             if (mainMode == UISizeMode::Fill && totalFlex > 0.0f)
-                childMain = flexSpace * (std::max(0.0f, child->FlexWeight) / totalFlex);
+                childMain = fill[index];
 
             UIRect slot = contentRect;
             if (horiz)
@@ -199,7 +258,7 @@ namespace NoxUI
             }
 
             child->Arrange(slot);
-            cursor += childMain + Spacing;
+            cursor += childMain + spacing;
         }
     }
 
@@ -403,7 +462,7 @@ namespace NoxUI
     void UIStackBox::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Orientation, Spacing);
+        h(Orientation, Spacing, StackBelowWidth, StackedSpacing);
     }
 
     void UIAnchorBox::HashState(UIStateHasher& h) const

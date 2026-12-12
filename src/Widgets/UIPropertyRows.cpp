@@ -53,7 +53,8 @@ namespace NoxUI
         }
 
         // The value side of a row: the editor, then (hidden until EnableWhen needs it) why it is greyed out.
-        Ref<UIStackBox> ValueBox(UIContext* context, const Ref<UIElement>& editor, bool fillEditor)
+        // maxWidth: the widest the editor gets (a wide panel does not stretch a number field or a drop-down across it).
+        Ref<UIStackBox> ValueBox(UIContext* context, const Ref<UIElement>& editor, bool fillEditor, float maxWidth = 0.0f)
         {
             Ref<UIStackBox> box(new UIStackBox(UIOrientation::Horizontal, 6.0f));
             box->WidthMode = UISizeMode::Fill;
@@ -64,6 +65,8 @@ namespace NoxUI
                 {
                     editor->WidthMode = UISizeMode::Fill;
                     editor->FlexWeight = 1.0f;
+                    if (maxWidth > 0.0f)
+                        editor->MaxSize.x = std::min(editor->MaxSize.x, maxWidth);
                 }
                 box->AddChild(editor);
             }
@@ -163,11 +166,19 @@ namespace NoxUI
 
     float UIPropertyRow::LabelWidth(float width) const
     {
-        return std::clamp(width * LabelRatio, MinLabelWidth, MaxLabelWidth);
+        const float full = std::clamp((width + LabelIndent) * LabelRatio, MinLabelWidth, MaxLabelWidth);
+        return std::max(std::min(MinLabelWidth, full), full - LabelIndent);
+    }
+
+    bool UIPropertyRow::IsStacked(float width) const
+    {
+        return StackBelowWidth > 0.0f && width < StackBelowWidth;
     }
 
     float UIPropertyRow::ComputeHeightForWidth(float width)
     {
+        if (IsStacked(width))
+            return m_Label->HeightForWidth(width) + kStackGap + m_Value->HeightForWidth(width);
         const float labelW = LabelWidth(width);
         const float valueW = std::max(0.0f, width - labelW - kGap);
         return std::max(m_Label->HeightForWidth(labelW), m_Value->HeightForWidth(valueW));
@@ -177,11 +188,20 @@ namespace NoxUI
     {
         const UIVec2 l = m_Label->Measure();
         const UIVec2 v = m_Value->Measure();
-        return { std::min(l.x, MaxLabelWidth) + kGap + v.x, std::max(l.y, v.y) };
+        return { std::min(l.x, std::max(0.0f, MaxLabelWidth - LabelIndent)) + kGap + v.x, std::max(l.y, v.y) };
     }
 
     void UIPropertyRow::ArrangeChildren(const UIRect& rect)
     {
+        if (IsStacked(rect.Width()))
+        {
+            // Narrow: the label on its own line, the editor under it at the row's full width.
+            const float labelH = m_Label->HeightForWidth(rect.Width());
+            const float valueY = rect.Min.y + labelH + kStackGap;
+            m_Label->Arrange({ rect.Min, { rect.Max.x, rect.Min.y + labelH } });
+            m_Value->Arrange({ { rect.Min.x, valueY }, { rect.Max.x, std::max(valueY, std::min(rect.Max.y, valueY + m_Value->HeightForWidth(rect.Width()))) } });
+            return;
+        }
         const float labelW = LabelWidth(rect.Width());
         const float valueX = rect.Min.x + labelW + kGap;
         const float valueH = std::min(rect.Height(), m_Value->HeightForWidth(std::max(0.0f, rect.Max.x - valueX)));
@@ -276,13 +296,22 @@ namespace NoxUI
         value->WidthMode = UISizeMode::Fill;
         value->VAlign = UIAlignment::Center;
         if (editor)
+        {
+            // Any editor that fills the row stops at EditorWidth (a vector's fields, an asset picker): wide panels leave the rest empty.
+            if (editor->WidthMode == UISizeMode::Fill && m_Style.EditorWidth > 0.0f)
+                editor->MaxSize.x = std::min(editor->MaxSize.x, m_Style.EditorWidth);
             value->AddChild(editor);
+        }
 
-        Ref<UIElement> row(new UIPropertyRow(label, value));
+        Ref<UIPropertyRow> row(new UIPropertyRow(label, value));
+        row->StackBelowWidth = m_Style.StackBelowWidth;
+        row->LabelIndent = m_Indent;
+        row->MinLabelWidth = m_Style.MinLabelWidth;
+        row->MaxLabelWidth = m_Style.MaxLabelWidth;
         if (!tooltip.empty())
             row->Tooltip = tooltip;
         m_Body->AddChild(row);
-        return row;
+        return Ref<UIElement>(row);
     }
 
     UIPropertyRows UIPropertyRows::Section(const std::string& title, bool openByDefault, std::unordered_map<std::string, bool>* expanded,
@@ -313,6 +342,7 @@ namespace NoxUI
         m_Body->AddChild(box);
         UIPropertyRows rows(box, m_Context);
         rows.m_Style = m_Style;
+        rows.m_Indent = m_Indent + m_Style.GroupIndent;
         return rows;
     }
 
@@ -368,7 +398,7 @@ namespace NoxUI
             pair->VAlign = UIAlignment::Center;
             pair->AddChild(slider);
             pair->AddChild(field);
-            Ref<UIElement> row = Row(label, ValueBox(m_Context, pair, true), tooltip);
+            Ref<UIElement> row = Row(label, ValueBox(m_Context, pair, true, m_Style.SliderWidth), tooltip);
             AppendSync(*field, [sliderPtr, fieldPtr, get]()
             {
                 if (!get)
@@ -385,7 +415,7 @@ namespace NoxUI
         field->Format = format;
         if (!tooltip.empty())
             field->Tooltip = tooltip + "\n(drag across it, or click to type a value)";
-        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true), tooltip);
+        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true, m_Style.SliderWidth), tooltip);
         AppendSync(*field, [field = field.get(), get]()
         {
             if (get && !field->IsInteracting())
@@ -401,7 +431,7 @@ namespace NoxUI
         field->Min = min;
         field->Max = max;
         field->Format = format;
-        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true), tooltip);
+        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true, m_Style.NumberWidth), tooltip);
         AppendSync(*field, [field = field.get(), get]()
         {
             if (get && !field->IsInteracting())
@@ -424,7 +454,7 @@ namespace NoxUI
             field->OnCommitted = apply; // (costly to apply: once, when the drag is let go or the value typed)
         field->Format = "{:.0f}";
         field->Step = 1.0f;
-        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true), tooltip);
+        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true, m_Style.SliderWidth), tooltip);
         AppendSync(*field, [field = field.get(), get]()
         {
             if (get && !field->IsInteracting())
@@ -437,7 +467,7 @@ namespace NoxUI
                                           const std::string& tooltip)
     {
         Ref<UIDropdown> dropdown(new UIDropdown(m_Context, std::move(items), get ? get() : 0, [set](int index) { if (set) set(index); }));
-        Ref<UIElement> row = Row(label, ValueBox(m_Context, dropdown, true), tooltip);
+        Ref<UIElement> row = Row(label, ValueBox(m_Context, dropdown, true, m_Style.ChoiceWidth), tooltip);
         AppendSync(*dropdown, [dropdown = dropdown.get(), get]()
         {
             if (get && dropdown->GetSelectedIndex() != get())
@@ -458,6 +488,7 @@ namespace NoxUI
         }));
         color->ShowAlpha = false;
         color->WidthMode = UISizeMode::Fill;
+        color->MaxSize.x = std::min(color->MaxSize.x, m_Style.ChoiceWidth);
         Ref<UIElement> row = Row(label, color, tooltip);
         AppendSync(*color, [color = color.get(), target]()
         {
@@ -477,6 +508,7 @@ namespace NoxUI
                 onChange();
         }));
         color->WidthMode = UISizeMode::Fill;
+        color->MaxSize.x = std::min(color->MaxSize.x, m_Style.ChoiceWidth);
         Ref<UIElement> row = Row(label, color, tooltip);
         AppendSync(*color, [color = color.get(), target]()
         {
@@ -491,6 +523,7 @@ namespace NoxUI
     {
         Ref<UITextInput> input(new UITextInput(*target, placeholder));
         input->WidthMode = UISizeMode::Fill;
+        input->MaxSize.x = std::min(input->MaxSize.x, m_Style.TextWidth);
         input->OnChanged = [target, onChange](const std::string& v)
         {
             *target = v;
@@ -594,6 +627,6 @@ namespace NoxUI
     void UIPropertyRow::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(LabelRatio, MinLabelWidth, MaxLabelWidth, m_Label, m_Value);
+        h(LabelRatio, MinLabelWidth, MaxLabelWidth, StackBelowWidth, LabelIndent, m_Label, m_Value);
     }
 }

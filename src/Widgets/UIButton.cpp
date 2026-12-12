@@ -17,7 +17,7 @@ namespace NoxUI
             if (const UIContext* ctx = UIContext::GetCurrent(); ctx && ctx->GetTheme())
                 return ctx->GetTheme()->Resolve(
                     button.StyleClass,
-                    button.StyleVariant,
+                    button.EffectiveStyleVariant(),
                     button.StyleClasses,
                     button.GetState(),
                     button.InlineStyle.Empty() ? nullptr : &button.InlineStyle);

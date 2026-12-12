@@ -40,6 +40,8 @@ namespace NoxUI
         // A page that does not apply while `when` is false (another setting replaces it): its rows are greyed out and take no
         // input, and `reason` shows in the warning colour under the page's title. Call after AddPage.
         void EnablePageWhen(const std::string& id, std::function<bool()> when, std::string reason);
+        // A page wider than MaxPageWidth (a table such as Project Settings > Input). Call after AddPage.
+        void SetPageMaxWidth(const std::string& id, float width);
         // How many of a page's rows match `query` (what the list counts).
         int CountMatches(const std::string& id, const std::string& query) const;
 

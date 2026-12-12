@@ -19,6 +19,14 @@ namespace NoxUI
 
         UIOrientation Orientation = UIOrientation::Vertical;
         float Spacing = 6.0f;
+        // A horizontal stack narrower than this (its content width) lays its children out one under the other instead (a bar of
+        // controls that wraps in a narrow window instead of squeezing them). 0: never.
+        float StackBelowWidth = 0.0f;
+        // The gap between children laid out one under the other that way (below 0: Spacing).
+        float StackedSpacing = -1.0f;
+        // Whether the children go side by side at this content width (Orientation and StackBelowWidth).
+        bool IsHorizontalAt(float contentWidth) const;
+        float StackedGap() const;
 
         float ComputeHeightForWidth(float width) override;
 
