@@ -18,15 +18,19 @@ namespace NoxUI
 
     // A label and its editor side by side: the label column a third of the width (76 to 170 px, concept F's 170), the editor the rest,
     // both centred on the row's height (an editor taller than one line -- a vector, a wrapped text -- makes the row taller). Narrower
-    // than StackBelowWidth, the label goes on its own line above the editor.
+    // than StackBelowWidth, the label goes on its own line above the editor. A label too long for its column wraps.
+    //
+    // Theme class PropertyRow (variant: UIPropertyRows::Style::Variant), its metrics replace the fields below when set:
+    // label_ratio, label_min, label_max (the label column), stack_below, stack_gap; `gap` the space between label and editor;
+    // min_height the row's least height.
     class UIPropertyRow : public UIElement
     {
     public:
         NOXUI_STATE_HASH(UIPropertyRow)
         UIPropertyRow(const Ref<UIElement>& label, const Ref<UIElement>& value);
 
-        static constexpr float kGap = 8.0f;
-        static constexpr float kStackGap = 4.0f;
+        float Gap = 8.0f;      // between the label column and the editor
+        float StackGap = 4.0f; // between the label and the editor when stacked
         float LabelRatio = 0.34f;
         float MinLabelWidth = 76.0f, MaxLabelWidth = 170.0f;
         float StackBelowWidth = 0.0f; // 0: always side by side
@@ -40,6 +44,7 @@ namespace NoxUI
     protected:
         UIVec2 ComputeDesiredSize() override;
         void ArrangeChildren(const UIRect& rect) override;
+        void ApplyStyleLayout(const UIStyleBox& style) override;
 
     private:
         Ref<UIElement> m_Label;
@@ -74,15 +79,18 @@ namespace NoxUI
         // like the Inspector the compact check boxes and fill-bar fields. Section and Group builders take their parent's style.
         struct Style
         {
+            // The rows' theme variant (PropertyRow.<Variant>: their label column, gaps and height; "page" on settings pages).
+            std::string Variant;
             bool Switches = false;        // Check: a UIToggleSwitch instead of a check box
             bool SliderWithField = false; // Slider: a track to drag and a number field at its right
             float GroupIndent = 14.0f;    // how far Group() rows sit in
-            // The widest an editor gets (concept F gives each control its own width; a wide panel leaves the rest of the row empty):
-            float NumberWidth = 200.0f;   // Drag (a number)
-            float SliderWidth = 320.0f;   // Slider (a track and its field, or a fill-bar field), Int
-            float ChoiceWidth = 320.0f;   // Choice (a drop-down), Color3 / Color4 (as wide as a slider: one right edge)
-            float TextWidth = 480.0f;     // String
-            float EditorWidth = 480.0f;   // any other editor that fills its row (Row(label, editor))
+            // The widest an editor gets; 0 (the default): every editor fills the value column, so all of a card's fields end on one
+            // line (the style guide's grid). An application that wants narrower controls in a wide panel sets them.
+            float NumberWidth = 0.0f;     // Drag (a number)
+            float SliderWidth = 0.0f;     // Slider (a track and its field, or a fill-bar field), Int
+            float ChoiceWidth = 0.0f;     // Choice (a drop-down), Color3 / Color4
+            float TextWidth = 0.0f;       // String
+            float EditorWidth = 0.0f;     // any other editor that fills its row (Row(label, editor))
             float StackBelowWidth = 0.0f; // rows narrower than this put the label above the editor (0: never)
             // The label column: a third of the row, between these (UIPropertyRow::MinLabelWidth / MaxLabelWidth). Indented rows give
             // their indent back from it, so a settings page with deep groups wants the wider column.

@@ -69,6 +69,35 @@ const NoxUI_NoxRHIDrawData drawData = NoxUI_ImplNoxRHI_PrepareDrawData(drawList,
 
 ---
 
+## Layout in Styles (sizes, columns, gaps)
+
+A style can size and space what it styles, like CSS, so a theme -- not panel code -- decides heights, column widths and gaps.
+The keys stay the same in every state (hover and press never move anything). All values are in UI units.
+
+| YAML key | CSS property | What it does |
+| --- | --- | --- |
+| `height`, `min_height` | `height`, `min-height` | One height for an element (a button 40, a compact one 34), centred in a taller slot. |
+| `width`, `min_width`, `max_width` | `width`, `min-width`, `max-width` | Caps or fixes the width; a capped element sits where `align_self` puts it. |
+| `align_self` | `align-self` | `start` (default), `center` or `end`: where a width-capped element sits in the space its parent gives it (a centred page column). |
+| `gap` | `gap` | Space between a stack's or grid's children. |
+| `divider` | `divider` | A 1-unit line in the middle of each gap of a vertical stack (rows in a card). |
+| `metrics:` map | `--name: value` | Named numbers a widget reads: stacks `stack_below` / `stacked_gap` (horizontal rows stack below a width), grids `min_column_width` / `row_gap`, `PropertyRow` `label_ratio` / `label_min` / `label_max` / `stack_below` / `stack_gap`. |
+
+```yaml
+styles:
+  Button:            { height: 40 }
+  "Button.compact":  { height: 34 }
+  PageColumn:        { max_width: 960, align_self: center, gap: 16 }  # a stack given StyleClass = "PageColumn"
+  "PropertyRow.page": { gap: 20, min_height: 56, metrics: { label_min: 200, label_max: 200 } }  # rows with Style::Variant "page"
+```
+
+**Display scale.** `NoxUI_ImplSDL3_NewFrame` gives the main context the window's display scale (`SDL_GetWindowDisplayScale`:
+Windows' 150 %, a Retina screen's 2) and each tear-off window its own. The layout stays in UI units; the effective scale is the
+display scale x `SetUIScale` (the user's setting). A context with a reference resolution scales by its physical pixels alone,
+which already carry the density. Code that hands UI sizes to a renderer multiplies them by `GetEffectiveUIScale()`.
+
+---
+
 ## Performance Notes
 
 - **Text measurement** reads glyph advances from a per-byte table built at font load (`UIMSDFData::ByteGlyphs`), not msdf-atlas-gen's

@@ -91,7 +91,8 @@ namespace NoxUI
         void Add(const UIStyleBox& s)
         {
             (*this)(s.FillColor, s.FillColorBottom, s.UseGradient, s.BorderColor, s.BorderThickness, s.ShadowColor, s.ShadowOffset, s.ShadowBlur,
-                    s.CornerRadius, s.Padding, s.TextColor, s.FontSize, s.TransitionSeconds);
+                    s.CornerRadius, s.Padding, s.TextColor, s.FontSize, s.TransitionSeconds, s.Font, s.ChildVariant, s.Height, s.MinHeight, s.Width,
+                    s.MinWidth, s.MaxWidth, s.AlignSelf, s.Gap, s.DividerColor, s.Metrics);
         }
         template <typename T>
         void Add(const std::optional<T>& opt)
@@ -109,7 +110,8 @@ namespace NoxUI
             }
             Add(true);
             (*this)(p.FillColor, p.FillColorBottom, p.UseGradient, p.BorderColor, p.BorderThickness, p.ShadowColor, p.ShadowOffset, p.ShadowBlur,
-                    p.CornerRadius, p.Padding, p.TextColor, p.FontSize, p.TransitionSeconds, p.FillToken, p.BorderToken, p.TextToken);
+                    p.CornerRadius, p.Padding, p.TextColor, p.FontSize, p.TransitionSeconds, p.FillToken, p.BorderToken, p.TextToken, p.Font,
+                    p.ChildVariant, p.Height, p.MinHeight, p.Width, p.MinWidth, p.MaxWidth, p.Gap, p.AlignSelf, p.DividerColor, p.Metrics);
         }
         void Add(const UIGridLength& gl) { (*this)(gl.Type, gl.Value); }
         void Add(const UIRenderTransform& rt) { (*this)(rt.Translate, rt.Scale, rt.Pivot, rt.Rotation, rt.Skew); }

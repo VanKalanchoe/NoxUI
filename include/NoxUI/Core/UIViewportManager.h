@@ -115,6 +115,8 @@ namespace NoxUI
         size_t GetViewportCount() const { return m_Viewports.size(); }
 
         static UIViewportManager* GetActive() { return s_Active; }
+        // UI units to OS window coordinates (the main context's UI scale over its pixel density).
+        float UIToWindowScale() const;
 
     private:
         UIContext& m_MainContext;

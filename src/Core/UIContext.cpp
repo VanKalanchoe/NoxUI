@@ -749,6 +749,8 @@ namespace NoxUI
 
     float UIContext::ComputeEffectiveUIScale(const UIVec2& physicalViewport) const
     {
+        // A reference resolution scales by the physical pixels, which already carry the display's density: the display scale
+        // is not applied on top of it (a 4K screen at 200 % would otherwise scale a 1080p layout four times).
         float s = m_UIScale;
         if (m_ReferenceResolution.x > 1.0f && m_ReferenceResolution.y > 1.0f &&
             physicalViewport.x > 1.0f && physicalViewport.y > 1.0f)
@@ -757,7 +759,9 @@ namespace NoxUI
                                          physicalViewport.y / m_ReferenceResolution.y);
             s *= std::clamp(autoS, 0.5f, 4.0f);
         }
-        return std::clamp(s, 0.25f, 4.0f);
+        else
+            s *= m_DisplayScale;
+        return std::clamp(s, 0.25f, 8.0f);
     }
 
     bool UIContext::OnPointerMove(const UIVec2& pos)
@@ -1069,9 +1073,12 @@ namespace NoxUI
                 {
                     const UIStyleBox tipStyle = m_Theme ? m_Theme->Resolve("Tooltip", "", UIState::Normal) : UIStyleBox{};
                     const float fontSize = tipStyle.FontSize > 0.0f ? tipStyle.FontSize : 18.0f;
-                    const UIVec2 textSize = UILabel::MeasureText(tip, nullptr, fontSize);
                     const UIVec2 pad{ tipStyle.Padding.Left > 0.0f ? tipStyle.Padding.Left : fontSize * 0.75f,
                                       tipStyle.Padding.Top > 0.0f ? tipStyle.Padding.Top : fontSize * 0.45f };
+                    // A long tooltip wraps: no wider than the style's max_width (default 320), nor the window.
+                    const float maxBox = std::min(tipStyle.MaxWidth > 0.0f ? tipStyle.MaxWidth : 320.0f, viewportSize.x - 12.0f);
+                    tip = UILabel::WrapText(tip, nullptr, fontSize, std::max(40.0f, maxBox - pad.x * 2.0f));
+                    const UIVec2 textSize = UILabel::MeasureText(tip, nullptr, fontSize);
                     const UIVec2 boxSize{ textSize.x + pad.x * 2.0f, textSize.y + pad.y * 2.0f };
                     UIVec2 pos{ m_LastMousePos.x + fontSize * 1.1f, m_LastMousePos.y + fontSize * 1.4f };
                     if (pos.x + boxSize.x > viewportSize.x - 6.0f)

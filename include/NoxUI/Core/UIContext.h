@@ -80,6 +80,21 @@ namespace NoxUI
         }
         float GetDpiScale() const { return m_DpiScale; }
 
+        // The monitor's scale (Windows display scaling 100 / 125 / 150 %: 1, 1.25, 1.5; macOS Retina 2): sizes in the UI are design
+        // pixels at 100 %, and the whole UI is drawn this much larger, on top of SetUIScale -- the same window looks the same on a
+        // 1080p, 1440p and 4K monitor. The SDL3 backend sets it every frame from the window's display (SDL_GetWindowDisplayScale),
+        // so moving a window to another monitor or changing the scaling follows at once.
+        void SetDisplayScale(float scale)
+        {
+            const float clamped = std::clamp(scale, 0.5f, 4.0f);
+            if (clamped != m_DisplayScale)
+            {
+                m_DisplayScale = clamped;
+                m_ChangedSinceFrame = true;
+            }
+        }
+        float GetDisplayScale() const { return m_DisplayScale; }
+
         // Unified Game-Engine UI Scale multiplier (like Minecraft GUI Scale: 1.0 = 100%, 1.5 = 150%, 2.0 = 200%).
         // Scales the entire UI (layout, fonts via vector MSDF, widgets, icons, spacing, and input) uniformly.
         void SetUIScale(float scale)
@@ -287,6 +302,7 @@ namespace NoxUI
         UIVec2 m_LastMousePos{ 0.0f, 0.0f };
         UIVec2 m_ViewportSize{ 0.0f, 0.0f };
         float m_UIScale = 1.0f;
+        float m_DisplayScale = 1.0f;
         UIVec2 m_ReferenceResolution{ 0.0f, 0.0f };
         float m_EffectiveUIScale = 1.0f;
         float ComputeEffectiveUIScale(const UIVec2& physicalViewport) const;

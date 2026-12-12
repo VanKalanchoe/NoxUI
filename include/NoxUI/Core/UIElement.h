@@ -65,6 +65,11 @@ namespace NoxUI
 
         const UIRect& GetBounds() const { return m_Bounds; }
         const UIVec2& GetDesiredSize() const { return m_DesiredSize; }
+        // The size limits this element lays out with: MinSize / MaxSize narrowed by its style's min_width, max_width, width, height.
+        UIVec2 LayoutMinSize() const;
+        UIVec2 LayoutMaxSize() const;
+        // This frame's resolved style (the theme's class, variant and state, blended while a transition runs).
+        const UIStyleBox& GetStyle() const { return m_CurrentStyle; }
 
         // Style & Paint
         void UpdateStylesRecursive(const UITheme& theme, float dt);
@@ -235,6 +240,10 @@ namespace NoxUI
         virtual void OnUpdate(float dt) {}
         virtual UIVec2 ComputeDesiredSize();
         virtual void ArrangeChildren(const UIRect& contentRect);
+        // The style was resolved for this frame (before layout): a class takes what its style sets that it keeps in fields of its own
+        // (a stack's gap, a property row's label column). Only what the style sets: what code set stays otherwise.
+        virtual void ApplyStyleLayout(const UIStyleBox& /*style*/) {}
+
         virtual void OnPaint(UIDrawList& drawList, const UITheme& theme);
         // Painted after the children and outside their clip rect: what must stay on top of the content (a scroll bar).
         virtual void OnPaintOverlay(UIDrawList& /*drawList*/, const UITheme& /*theme*/) {}

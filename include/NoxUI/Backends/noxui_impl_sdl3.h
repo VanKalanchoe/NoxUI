@@ -444,6 +444,12 @@ inline void NoxUI_ImplSDL3_NewFrame(NoxUI::UIContext& mainContext, NoxUI::UIView
 {
     const auto& st = NoxUI::Detail::GetSDL3State();
     mainContext.SetDpiScale(NoxUI::Detail::QueryWindowPixelScale(st.MainWindow));
+    // The monitor's scale (Windows display scaling, Retina): the UI is designed at 100 % and drawn this much larger.
+    if (st.MainWindow)
+    {
+        const float displayScale = SDL_GetWindowDisplayScale(st.MainWindow);
+        mainContext.SetDisplayScale(displayScale > 0.0f ? displayScale : 1.0f);
+    }
     mainContext.SetModifiers(NoxUI::Detail::TranslateSDLMods(SDL_GetModState()));
     if (viewportManager)
         viewportManager->UpdateActiveDrag();

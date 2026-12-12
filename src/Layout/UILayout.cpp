@@ -1,6 +1,8 @@
 #include "NoxUI/Layout/UILayout.h"
+#include "NoxUI/Rendering/UIDrawList.h"
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <vector>
 
@@ -32,7 +34,8 @@ namespace NoxUI
                     if (!open[i])
                         continue;
                     const auto& child = children[i];
-                    const float cap = horiz ? child->MaxSize.x + child->Margin.Horizontal() : child->MaxSize.y + child->Margin.Vertical();
+                    const UIVec2 hi = child->LayoutMaxSize();
+                    const float cap = horiz ? hi.x + child->Margin.Horizontal() : hi.y + child->Margin.Vertical();
                     if (remaining * (child->FlexWeight / openWeight) > cap)
                     {
                         sizes[i] = cap;
@@ -47,6 +50,36 @@ namespace NoxUI
                 if (open[i] && openWeight > 0.0f)
                     sizes[i] = remaining * (children[i]->FlexWeight / openWeight);
             return sizes;
+        }
+    }
+
+    void UIStackBox::ApplyStyleLayout(const UIStyleBox& style)
+    {
+        if (style.Gap >= 0.0f)
+            Spacing = style.Gap;
+        StackBelowWidth = style.Metric("stack_below", StackBelowWidth);
+        StackedSpacing = style.Metric("stacked_gap", StackedSpacing);
+    }
+
+    void UIStackBox::OnPaint(UIDrawList& drawList, const UITheme& theme)
+    {
+        UIElement::OnPaint(drawList, theme);
+        const UIColor& line = GetStyle().DividerColor;
+        if (line.a <= 0.0f || Orientation != UIOrientation::Vertical)
+            return;
+        // A 1 px line in the middle of each gap between visible children (rows of a settings card).
+        const UIElement* previous = nullptr;
+        for (const auto& child : GetChildren())
+        {
+            if (child->IsCollapsed())
+                continue;
+            if (previous)
+            {
+                const float y = std::floor((previous->GetBounds().Max.y + previous->Margin.Bottom + child->GetBounds().Min.y - child->Margin.Top) * 0.5f);
+                const UIRect& b = GetBounds();
+                drawList.AddRoundedRect({ b.Min.x + Padding.Left, y }, { b.Max.x - Padding.Right, y + 1.0f }, line, glm::vec4(0.0f));
+            }
+            previous = child.get();
         }
     }
 
@@ -300,6 +333,14 @@ namespace NoxUI
         }
     }
 
+    void UIGridBox::ApplyStyleLayout(const UIStyleBox& style)
+    {
+        if (style.Gap >= 0.0f)
+            ColumnSpacing = RowSpacing = style.Gap;
+        RowSpacing = style.Metric("row_gap", RowSpacing);
+        MinColumnWidth = style.Metric("min_column_width", MinColumnWidth);
+    }
+
     UIGridBox::UIGridBox(uint32_t columns, float colSpacing, float rowSpacing)
         : Columns(std::max(1u, columns)), ColumnSpacing(colSpacing), RowSpacing(rowSpacing)
     {
@@ -531,6 +572,13 @@ namespace NoxUI
                 }
             }
         }
+    }
+
+    void UIGrid::ApplyStyleLayout(const UIStyleBox& style)
+    {
+        if (style.Gap >= 0.0f)
+            ColumnSpacing = RowSpacing = style.Gap;
+        RowSpacing = style.Metric("row_gap", RowSpacing);
     }
 
     UIGrid::UIGrid(std::vector<UIGridLength> columns, std::vector<UIGridLength> rows, float colSpacing, float rowSpacing)

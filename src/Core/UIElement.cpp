@@ -128,10 +128,14 @@ namespace NoxUI
         m_InMeasure = false;
         if (WidthMode == UISizeMode::Fixed)
             desired.x = FixedSize.x;
+        else if (m_CurrentStyle.Width > 0.0f)
+            desired.x = m_CurrentStyle.Width;
         if (HeightMode == UISizeMode::Fixed)
             desired.y = FixedSize.y;
+        else if (m_CurrentStyle.Height > 0.0f)
+            desired.y = m_CurrentStyle.Height;
 
-        desired = glm::clamp(SanitizeSize(desired), MinSize, MaxSize);
+        desired = glm::clamp(SanitizeSize(desired), LayoutMinSize(), LayoutMaxSize());
         m_DesiredSize = {
             desired.x + Margin.Horizontal(),
             desired.y + Margin.Vertical()
@@ -142,6 +146,26 @@ namespace NoxUI
         if (m_Parent && !m_Parent->m_InMeasure)
             m_Parent->ForgetLayoutUpward(); // (measured outside its parent's measure: what the ones above found may not hold)
         return m_DesiredSize;
+    }
+
+    UIVec2 UIElement::LayoutMinSize() const
+    {
+        return { std::max(MinSize.x, m_CurrentStyle.MinWidth), std::max(MinSize.y, m_CurrentStyle.MinHeight) };
+    }
+
+    UIVec2 UIElement::LayoutMaxSize() const
+    {
+        UIVec2 hi = MaxSize;
+        if (WidthMode != UISizeMode::Fixed)
+        {
+            if (m_CurrentStyle.MaxWidth > 0.0f)
+                hi.x = std::min(hi.x, m_CurrentStyle.MaxWidth);
+            if (m_CurrentStyle.Width > 0.0f && WidthMode != UISizeMode::Fill)
+                hi.x = std::min(hi.x, m_CurrentStyle.Width);
+        }
+        if (HeightMode != UISizeMode::Fixed && HeightMode != UISizeMode::Fill && m_CurrentStyle.Height > 0.0f)
+            hi.y = std::min(hi.y, m_CurrentStyle.Height);
+        return glm::max(hi, LayoutMinSize());
     }
 
     void UIElement::ForgetLayoutUpward()
@@ -331,8 +355,12 @@ namespace NoxUI
 
     float UIElement::HeightForWidth(float width)
     {
+        // (the style's sizes: a fixed height answers for every width; a capped width is the width the content gets)
+        if (HeightMode != UISizeMode::Fixed && HeightMode != UISizeMode::Fill && m_CurrentStyle.Height > 0.0f)
+            return std::max(m_CurrentStyle.Height, m_CurrentStyle.MinHeight);
+        width = std::min(width, LayoutMaxSize().x);
         if (s_LayoutPass == 0) // (outside a layout pass: nothing to remember it for)
-            return ComputeHeightForWidth(width);
+            return std::max(ComputeHeightForWidth(width), m_CurrentStyle.MinHeight);
         if (m_HeightForWidthPass != s_LayoutPass)
         {
             m_HeightForWidthPass = s_LayoutPass;
@@ -351,7 +379,7 @@ namespace NoxUI
             if (m_HeightForWidthKey[i] == width && m_HeightForWidthDesired[i] == m_DesiredSize)
                 return m_HeightForWidthValue[i];
         }
-        const float height = ComputeHeightForWidth(width);
+        const float height = std::max(ComputeHeightForWidth(width), m_CurrentStyle.MinHeight);
         const uint8_t slot = m_HeightForWidthNext;
         m_HeightForWidthKey[slot] = width;
         m_HeightForWidthValue[slot] = height;
@@ -381,6 +409,25 @@ namespace NoxUI
 
         ++s_ArrangedCount;
         m_Bounds = allottedRect.Inset(Margin);
+        {
+            // The style caps what the parent gives: no wider than max_width / width (placed by align_self), no higher than height
+            // (centred) -- a page column centred in a wide window, a control one height whatever row it sits in.
+            const UIVec2 hi = LayoutMaxSize();
+            if (m_Bounds.Width() > hi.x + 0.01f && (m_CurrentStyle.MaxWidth > 0.0f || m_CurrentStyle.Width > 0.0f))
+            {
+                const float extra = m_Bounds.Width() - hi.x;
+                const float lead = m_CurrentStyle.AlignSelf == UIAlignment::Center ? extra * 0.5f
+                                 : m_CurrentStyle.AlignSelf == UIAlignment::End    ? extra : 0.0f;
+                m_Bounds.Min.x = std::floor(m_Bounds.Min.x + lead);
+                m_Bounds.Max.x = m_Bounds.Min.x + hi.x;
+            }
+            if (m_Bounds.Height() > hi.y + 0.01f && m_CurrentStyle.Height > 0.0f)
+            {
+                const float lead = std::floor((m_Bounds.Height() - hi.y) * 0.5f);
+                m_Bounds.Min.y += lead;
+                m_Bounds.Max.y = m_Bounds.Min.y + hi.y;
+            }
+        }
         const UIRect contentRect = m_Bounds.Inset(Padding);
         m_InArrange = true;
         ArrangeChildren(contentRect);
@@ -548,6 +595,7 @@ namespace NoxUI
                 m_CurrentStyle = target;
             m_StyleSettled = UIStyleBox::Equal(m_CurrentStyle, target);
         }
+        ApplyStyleLayout(m_CurrentStyle);
 
         for (const auto& child : m_Children)
             child->UpdateStylesRecursive(theme, dt);

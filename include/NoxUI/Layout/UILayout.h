@@ -33,6 +33,10 @@ namespace NoxUI
     protected:
         UIVec2 ComputeDesiredSize() override;
         void ArrangeChildren(const UIRect& contentRect) override;
+        // Style: gap -> Spacing, metrics stack_below -> StackBelowWidth, stacked_gap -> StackedSpacing; divider: a line between
+        // children (vertical stacks).
+        void ApplyStyleLayout(const UIStyleBox& style) override;
+        void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
     };
 
     // Godot-style 0..1 anchor layout for overlays and responsive game HUDs.
@@ -65,6 +69,9 @@ namespace NoxUI
         UIVec2 ComputeDesiredSize() override;
         void ArrangeChildren(const UIRect& contentRect) override;
 
+        // Style: gap -> both spacings, metrics row_gap, min_column_width.
+        void ApplyStyleLayout(const UIStyleBox& style) override;
+
     private:
         uint32_t ResolveColumnCount(float availWidth) const;
     };
@@ -90,6 +97,8 @@ namespace NoxUI
     protected:
         UIVec2 ComputeDesiredSize() override;
         void ArrangeChildren(const UIRect& contentRect) override;
+        // Style: gap -> both spacings, metric row_gap.
+        void ApplyStyleLayout(const UIStyleBox& style) override;
     };
 
     // WPF / NoesisGUI DockPanel: docks children to Left, Top, Right, Bottom, with optional LastChildFill.

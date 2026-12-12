@@ -2243,6 +2243,122 @@ static void TestSettingsView()
     ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
 }
 
+// CSS-like layout keys in the style (height, min/max width, align_self, gap, divider, metrics, YAML and CSS) and the display scale.
+static void TestStyleLayoutKeys()
+{
+    using namespace NoxUI;
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_layout_test.nstyle";
+    {
+        std::ofstream f(file);
+        f << "styles:\n"
+             "  Button:\n    padding: [18, 4]\n    height: 40\n"
+             "  \"Button.compact\":\n    height: 34\n"
+             "  Column:\n    max_width: 960\n    align_self: center\n    gap: 16\n    divider: \"#FF000080\"\n"
+             "    metrics:\n      label_width: 200\n      stack_below: 300\n"
+             "  Narrow:\n    min_width: 250\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromFile(file));
+    const UIStyleBox column = theme->Resolve("Column", "", UIState::Normal);
+    CHECK(column.MaxWidth == 960.0f && column.AlignSelf == UIAlignment::Center && column.Gap == 16.0f);
+    CHECK(column.Metric("label_width", 0.0f) == 200.0f && column.Metric("missing", 7.0f) == 7.0f && column.DividerColor.r > 0.99f);
+    // the layout keys stay in every state, and a variant overrides only what it sets
+    CHECK(theme->Resolve("Button", "", UIState::Hovered).Height == 40.0f);
+    CHECK(theme->Resolve("Button", "compact", UIState::Normal).Height == 34.0f);
+    Ref<UITheme> css = UITheme::CreateDefault();
+    CHECK(css->LoadFromCssString("Page { max-width: 880; align-self: end; gap: 8; --label-width: 190; --stack-below: 420; }"));
+    const UIStyleBox page = css->Resolve("Page", "", UIState::Normal);
+    CHECK(page.MaxWidth == 880.0f && page.AlignSelf == UIAlignment::End && page.Gap == 8.0f);
+    CHECK(page.Metric("label_width", 0.0f) == 190.0f && page.Metric("stack_below", 0.0f) == 420.0f);
+
+    UIContext ctx;
+    ctx.SetTheme(theme);
+    UIDrawList dl;
+    Ref<UIStackBox> root(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    root->WidthMode = UISizeMode::Fill;
+    root->HeightMode = UISizeMode::Fill;
+    Ref<UIStackBox> col(new UIStackBox(UIOrientation::Vertical, 2.0f));
+    col->StyleClass = "Column";
+    col->WidthMode = UISizeMode::Fill;
+    Ref<UIButton> a(new UIButton("Save"));
+    Ref<UIButton> b(new UIButton("Small"));
+    b->StyleVariant = "compact";
+    Ref<UIStackBox> row(new UIStackBox(UIOrientation::Horizontal, 8.0f));
+    row->HeightMode = UISizeMode::Fixed;
+    row->FixedSize = { 0.0f, 60.0f };
+    Ref<UIButton> c(new UIButton("In a tall row"));
+    row->AddChild(c);
+    col->AddChild(a);
+    col->AddChild(b);
+    col->AddChild(row);
+    root->AddChild(col);
+    ctx.SetRoot(root);
+    ctx.UpdateAndRender(dl, { 1400.0f, 600.0f }, 1.0f / 60.0f);
+    // the column: 960 wide, centred in 1400; its gap from the style (16, not the 2 the code gave)
+    CHECK(std::abs(col->GetBounds().Width() - 960.0f) < 0.5f && std::abs(col->GetBounds().Min.x - 220.0f) < 0.5f);
+    CHECK(col->Spacing == 16.0f && col->StackBelowWidth == 300.0f);
+    // buttons one height whatever their padding gives: 40, the compact variant 34, and 40 centred in a 60 px row
+    CHECK(std::abs(a->GetBounds().Height() - 40.0f) < 0.5f && std::abs(b->GetBounds().Height() - 34.0f) < 0.5f);
+    CHECK(std::abs(b->GetBounds().Min.y - (a->GetBounds().Max.y + 16.0f)) < 0.5f);
+    CHECK(std::abs(c->GetBounds().Height() - 40.0f) < 0.5f && std::abs(c->GetBounds().Min.y - (row->GetBounds().Min.y + 10.0f)) < 0.5f);
+    // a narrower window: the column fills it (max_width is a cap, not a size)
+    ctx.UpdateAndRender(dl, { 700.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(std::abs(col->GetBounds().Width() - 700.0f) < 0.5f && std::abs(col->GetBounds().Min.x) < 0.5f);
+
+    // Property rows on a settings page: the theme gives the label column (200) and the gap; the editor fills the rest of the
+    // row; a label too long for its column wraps onto a second line (the row grows) instead of ending in "...".
+    {
+        const std::filesystem::path rowsFile = std::filesystem::temp_directory_path() / "noxui_rows_test.nstyle";
+        {
+            std::ofstream f(rowsFile);
+            f << "styles:\n  \"PropertyRow.page\":\n    gap: 20\n    min_height: 56\n    metrics:\n      label_min: 200\n      label_max: 200\n";
+        }
+        Ref<UITheme> rowsTheme = UITheme::CreateDefault();
+        CHECK(rowsTheme->LoadFromFile(rowsFile));
+        UIContext rc;
+        rc.SetTheme(rowsTheme);
+        Ref<UIStackBox> body(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        body->WidthMode = UISizeMode::Fill;
+        body->HeightMode = UISizeMode::Fill;
+        UIPropertyRows rows(body, &rc);
+        UIPropertyRows::Style st;
+        st.Variant = "page";
+        rows.SetStyle(st);
+        Ref<UIElement> quality = rows.Choice("Quality", { "Low", "High" }, []() { return 1; }, [](int) {});
+        Ref<UIElement> longRow = rows.Drag("Screen space reflections maximum distance", []() { return 1.0f; }, [](float) {}, 0.1f);
+        rc.SetRoot(body);
+        rc.UpdateAndRender(dl, { 900.0f, 400.0f }, 1.0f / 60.0f);
+        rc.UpdateAndRender(dl, { 900.0f, 400.0f }, 1.0f / 60.0f);
+        const UIRect value = quality->GetChildren()[1]->GetBounds();
+        CHECK(std::abs(value.Min.x - 220.0f) < 0.5f && std::abs(value.Max.x - 900.0f) < 0.5f);
+        CHECK(std::abs(quality->GetBounds().Height() - 56.0f) < 0.5f);
+        const UIRect label = longRow->GetChildren()[0]->GetBounds();
+        CHECK(label.Width() <= 200.5f && label.Height() > 30.0f);
+        std::error_code rec;
+        std::filesystem::remove(rowsFile, rec);
+    }
+
+    // The display scale (Windows 150 %): the same layout in UI units, drawn 1.5 times larger.
+    ctx.SetDisplayScale(1.5f);
+    ctx.UpdateAndRender(dl, { 2100.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(std::abs(ctx.GetEffectiveUIScale() - 1.5f) < 1e-4f);
+    CHECK(std::abs(col->GetBounds().Width() - 960.0f) < 0.5f && std::abs(col->GetBounds().Min.x - 220.0f) < 0.5f);
+    ctx.SetUIScale(1.2f);
+    ctx.UpdateAndRender(dl, { 2100.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(std::abs(ctx.GetEffectiveUIScale() - 1.8f) < 1e-4f);
+    // A reference resolution scales by the physical pixels alone (they already carry the density): 1920x1080 on a 3840x2160
+    // screen at 200 % is 2 x the UI scale, not 4 x.
+    ctx.SetUIScale(1.0f);
+    ctx.SetDisplayScale(2.0f);
+    ctx.SetReferenceResolution({ 1920.0f, 1080.0f });
+    ctx.UpdateAndRender(dl, { 3840.0f, 2160.0f }, 1.0f / 60.0f);
+    CHECK(std::abs(ctx.GetEffectiveUIScale() - 2.0f) < 1e-4f);
+    ctx.SetReferenceResolution({ 0.0f, 0.0f });
+
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+}
+
 // A style's `font` (YAML and CSS): kept in every state like font_size, given to a button's text, overridden by the element's own
 // FontName; a stack keeps a Fill child within its MaxSize; a settings page stops at MaxPageWidth.
 static void TestStyleFontAndMaxWidth()
@@ -2369,6 +2485,8 @@ static void TestResponsiveLayout()
     UIPropertyRows rows(body, &ctx);
     UIPropertyRows::Style style;
     style.StackBelowWidth = 400.0f;
+    style.ChoiceWidth = 320.0f; // (caps an application may set; the default is none: editors fill the value column)
+    style.NumberWidth = 200.0f;
     rows.SetStyle(style);
     Ref<UIElement> choiceRow = rows.Choice("Quality", { "Low", "High" }, []() { return 1; }, [](int) {});
     Ref<UIElement> dragRow = rows.Drag("Speed", []() { return 1.0f; }, [](float) {}, 0.1f);
@@ -2551,6 +2669,7 @@ int main()
     TestSettingsView();
     TestStyleFontAndMaxWidth();
     TestResponsiveLayout();
+    TestStyleLayoutKeys();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS

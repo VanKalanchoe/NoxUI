@@ -55,7 +55,26 @@ namespace NoxUI
 
         Ref<UIFont> font = fontAsset ? fontAsset : UIFont::GetDefault();
         if (!font || !font->IsValid() || !font->GetMSDFData())
-            return { static_cast<float>(text.size()) * fontSize * 0.55f, fontSize };
+        {
+            // (no font, e.g. headless: characters * size * 0.55 per line, one size per line -- wrapped text is still taller)
+            size_t longest = 0, current = 0;
+            int lines = 1;
+            for (const char c : text)
+            {
+                if (c == '\r')
+                    continue;
+                if (c == '\n')
+                {
+                    longest = std::max(longest, current);
+                    current = 0;
+                    ++lines;
+                    continue;
+                }
+                ++current;
+            }
+            longest = std::max(longest, current);
+            return { static_cast<float>(longest) * fontSize * 0.55f, static_cast<float>(lines) * fontSize };
+        }
 
         const UIMSDFData& msdf = *font->GetMSDFData();
         const auto& metrics = msdf.FontGeometry.getMetrics();

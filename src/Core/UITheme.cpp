@@ -115,6 +115,69 @@ namespace NoxUI
             return fallback;
         }
 
+        UIAlignment ReadAlign(std::string_view v, UIAlignment fallback)
+        {
+            if (v == "start" || v == "left" || v == "top") return UIAlignment::Start;
+            if (v == "center" || v == "centre" || v == "middle") return UIAlignment::Center;
+            if (v == "end" || v == "right" || v == "bottom") return UIAlignment::End;
+            return fallback;
+        }
+
+        // A metric's name as written in either syntax: `label_width` (YAML) and `--label-width` (CSS) are the same one.
+        std::string MetricName(std::string_view name)
+        {
+            while (!name.empty() && name.front() == '-')
+                name.remove_prefix(1);
+            std::string out(name);
+            for (char& c : out)
+                if (c == '-')
+                    c = '_';
+            return out;
+        }
+
+        // The layout keys stay the same in every state (a hover never moves anything): copied back after the state rules.
+        void CopyLayoutKeys(const UIStyleBox& from, UIStyleBox& to)
+        {
+            to.Height = from.Height;
+            to.MinHeight = from.MinHeight;
+            to.Width = from.Width;
+            to.MinWidth = from.MinWidth;
+            to.MaxWidth = from.MaxWidth;
+            to.AlignSelf = from.AlignSelf;
+            to.Gap = from.Gap;
+            to.DividerColor = from.DividerColor;
+            to.Metrics = from.Metrics;
+        }
+
+        void SetMetric(std::vector<std::pair<std::string, float>>& metrics, std::string name, float value)
+        {
+            for (auto& m : metrics)
+            {
+                if (m.first == name)
+                {
+                    m.second = value;
+                    return;
+                }
+            }
+            metrics.emplace_back(std::move(name), value);
+        }
+
+        // The layout keys (height, min_height, width, min_width, max_width, gap, align_self, divider, metrics) of a YAML style node.
+        template <typename SetF, typename SetA, typename SetC, typename SetM>
+        void ReadLayoutKeys(const YAML::Node& node, const UITheme& theme, SetF setFloat, SetA setAlign, SetC setDivider, SetM setMetric)
+        {
+            for (const char* key : { "height", "min_height", "width", "min_width", "max_width", "gap" })
+                if (node[key])
+                    setFloat(std::string_view(key), node[key].as<float>(0.0f));
+            if (node["align_self"])
+                setAlign(ReadAlign(node["align_self"].as<std::string>(std::string()), UIAlignment::Start));
+            if (node["divider"])
+                setDivider(ReadColorNode(node["divider"], theme, UIColor(0.0f)));
+            if (node["metrics"] && node["metrics"].IsMap())
+                for (const auto& kv : node["metrics"])
+                    setMetric(MetricName(kv.first.as<std::string>(std::string())), kv.second.as<float>(0.0f));
+        }
+
         void ApplyStyleNode(const YAML::Node& node, const UITheme& theme, UIStyleBox& style)
         {
             if (!node || !node.IsMap())
@@ -156,6 +219,18 @@ namespace NoxUI
                 style.ChildVariant = node["child_variant"].as<std::string>(style.ChildVariant);
             if (node["transition_ms"])
                 style.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
+            ReadLayoutKeys(node, theme,
+                [&style](std::string_view key, float v)
+                {
+                    if (key == "height") style.Height = v;
+                    else if (key == "min_height") style.MinHeight = v;
+                    else if (key == "width") style.Width = v;
+                    else if (key == "min_width") style.MinWidth = v;
+                    else if (key == "max_width") style.MaxWidth = v;
+                    else if (key == "gap") style.Gap = v;
+                },
+                [&style](UIAlignment a) { style.AlignSelf = a; }, [&style](const UIColor& c) { style.DividerColor = c; },
+                [&style](std::string name, float v) { SetMetric(style.Metrics, std::move(name), v); });
         }
 
         UIStylePatch ReadStylePatch(const YAML::Node& node, const UITheme& theme)
@@ -201,6 +276,18 @@ namespace NoxUI
                 patch.ChildVariant = node["child_variant"].as<std::string>(std::string());
             if (node["transition_ms"])
                 patch.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
+            ReadLayoutKeys(node, theme,
+                [&patch](std::string_view key, float v)
+                {
+                    if (key == "height") patch.Height = v;
+                    else if (key == "min_height") patch.MinHeight = v;
+                    else if (key == "width") patch.Width = v;
+                    else if (key == "min_width") patch.MinWidth = v;
+                    else if (key == "max_width") patch.MaxWidth = v;
+                    else if (key == "gap") patch.Gap = v;
+                },
+                [&patch](UIAlignment a) { patch.AlignSelf = a; }, [&patch](const UIColor& c) { patch.DividerColor = c; },
+                [&patch](std::string name, float v) { SetMetric(patch.Metrics, std::move(name), v); });
             return patch;
         }
     }
@@ -269,6 +356,16 @@ namespace NoxUI
             box.ChildVariant = *ChildVariant;
         if (TransitionSeconds)
             box.TransitionSeconds = *TransitionSeconds;
+        if (Height) box.Height = *Height;
+        if (MinHeight) box.MinHeight = *MinHeight;
+        if (Width) box.Width = *Width;
+        if (MinWidth) box.MinWidth = *MinWidth;
+        if (MaxWidth) box.MaxWidth = *MaxWidth;
+        if (Gap) box.Gap = *Gap;
+        if (AlignSelf) box.AlignSelf = *AlignSelf;
+        if (DividerColor) box.DividerColor = *DividerColor;
+        for (const auto& m : Metrics)
+            SetMetric(box.Metrics, m.first, m.second);
     }
 
     UIStyleBox UIStyleBox::Lerp(const UIStyleBox& a, const UIStyleBox& b, float t)
@@ -1024,6 +1121,33 @@ namespace NoxUI
                     auto fs = parseFloats(val);
                     if (!fs.empty()) patch.TransitionSeconds = std::max(0.0f, fs[0] / 1000.0f);
                 }
+                else if (prop == "height" || prop == "min-height" || prop == "min_height" || prop == "width" || prop == "min-width" ||
+                         prop == "min_width" || prop == "max-width" || prop == "max_width" || prop == "gap")
+                {
+                    auto fs = parseFloats(val);
+                    if (fs.empty()) continue;
+                    const std::string key = MetricName(prop);
+                    if (key == "height") patch.Height = fs[0];
+                    else if (key == "min_height") patch.MinHeight = fs[0];
+                    else if (key == "width") patch.Width = fs[0];
+                    else if (key == "min_width") patch.MinWidth = fs[0];
+                    else if (key == "max_width") patch.MaxWidth = fs[0];
+                    else patch.Gap = fs[0];
+                }
+                else if (prop == "align-self" || prop == "align_self")
+                {
+                    patch.AlignSelf = ReadAlign(val, UIAlignment::Start);
+                }
+                else if (prop == "divider")
+                {
+                    UIColor c{};
+                    if (parseColorVal(val, c)) patch.DividerColor = c;
+                }
+                else if (prop.size() > 2 && prop[0] == '-' && prop[1] == '-')
+                {
+                    auto fs = parseFloats(val);
+                    if (!fs.empty()) SetMetric(patch.Metrics, MetricName(prop), fs[0]);
+                }
             }
 
             if (!isTokens && !isSettings)
@@ -1221,6 +1345,7 @@ namespace NoxUI
             const float baseFontSize = result.FontSize;
             const std::string baseFont = result.Font;
             const std::string baseChildVariant = result.ChildVariant;
+            const UIStyleBox baseLayout = result;
             auto patchState = [&](const char* suffix)
             {
                 patch(std::string("Dropdown") + suffix);
@@ -1245,6 +1370,7 @@ namespace NoxUI
             result.FontSize = baseFontSize;
             result.Font = baseFont;
             result.ChildVariant = baseChildVariant;
+            CopyLayoutKeys(baseLayout, result);
             if (inlineOverride && !inlineOverride->Empty())
                 inlineOverride->ApplyTo(result, this);
             return result;
@@ -1313,6 +1439,7 @@ namespace NoxUI
         const float baseFontSize = result.FontSize;
         const std::string baseFont = result.Font;
         const std::string baseChildVariant = result.ChildVariant;
+        const UIStyleBox baseLayout = result;
 
         auto applyStateSuffix = [&](std::string_view suffix)
         {
@@ -1386,6 +1513,7 @@ namespace NoxUI
         result.FontSize = baseFontSize;
         result.Font = baseFont;
         result.ChildVariant = baseChildVariant;
+        CopyLayoutKeys(baseLayout, result);
 
         // Per-element inline style overrides always take final precedence.
         if (inlineOverride && !inlineOverride->Empty())

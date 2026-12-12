@@ -40,6 +40,35 @@ namespace NoxUI
 
         float TransitionSeconds = 0.10f;
 
+        // ---- Layout, CSS-like (.nstyle keys in brackets). 0 = not set: the element's own sizes from code apply. The same in every
+        // state (a hover never moves anything). Sizes are design pixels: the context scales the whole UI (UIContext::SetDisplayScale).
+        float Height = 0.0f;    // [height] the element is this high (a parent that gives it more centres it in the extra room)
+        float MinHeight = 0.0f; // [min_height]
+        float Width = 0.0f;     // [width] the element is this wide
+        float MinWidth = 0.0f;  // [min_width] never narrower (a docked panel, a page column)
+        float MaxWidth = 0.0f;  // [max_width] never wider: given more room it sits where `align_self` says (a centred page column)
+        // [align_self: start | center | end] where an element capped by max_width / height sits in the room its parent gives it.
+        UIAlignment AlignSelf = UIAlignment::Start;
+        // [gap] the space between a container's children (UIStackBox Spacing, UIGridBox / UIGrid column and row spacing); below 0: not set.
+        float Gap = -1.0f;
+        // [divider] a 1 px line a vertical stack draws between its visible children (rows of a settings card); alpha 0: none.
+        UIColor DividerColor{ 0.0f, 0.0f, 0.0f, 0.0f };
+        // Named numbers a widget reads (.nstyle `metrics: { label_width: 200 }`, CSS `--label-width: 200`): what is particular to
+        // one widget (a property row's label column, the width below which it stacks) without a field of its own here.
+        std::vector<std::pair<std::string, float>> Metrics;
+        float Metric(std::string_view name, float fallback) const
+        {
+            for (const auto& m : Metrics)
+                if (m.first == name)
+                    return m.second;
+            return fallback;
+        }
+        bool LayoutEqual(const UIStyleBox& o) const
+        {
+            return Height == o.Height && MinHeight == o.MinHeight && Width == o.Width && MinWidth == o.MinWidth && MaxWidth == o.MaxWidth &&
+                   AlignSelf == o.AlignSelf && Gap == o.Gap && DividerColor == o.DividerColor && Metrics == o.Metrics;
+        }
+
         static UIStyleBox Lerp(const UIStyleBox& a, const UIStyleBox& b, float t);
         // Every float within `epsilon` of the other's, the rest the same: a transition this close has arrived (UIElement snaps it).
         static bool Near(const UIStyleBox& a, const UIStyleBox& b, float epsilon)
@@ -53,7 +82,7 @@ namespace NoxUI
                    close(a.CornerRadius.BottomRight, b.CornerRadius.BottomRight) && close(a.CornerRadius.BottomLeft, b.CornerRadius.BottomLeft) &&
                    close(a.Padding.Left, b.Padding.Left) && close(a.Padding.Top, b.Padding.Top) && close(a.Padding.Right, b.Padding.Right) &&
                    close(a.Padding.Bottom, b.Padding.Bottom) && close4(a.TextColor, b.TextColor) && close(a.FontSize, b.FontSize) &&
-                   a.Font == b.Font && a.ChildVariant == b.ChildVariant && a.TransitionSeconds == b.TransitionSeconds;
+                   a.Font == b.Font && a.ChildVariant == b.ChildVariant && a.TransitionSeconds == b.TransitionSeconds && a.LayoutEqual(b);
         }
         // Every field the same value (floats compared as values).
         static bool Equal(const UIStyleBox& a, const UIStyleBox& b)
@@ -64,7 +93,8 @@ namespace NoxUI
                    a.CornerRadius.TopRight == b.CornerRadius.TopRight && a.CornerRadius.BottomRight == b.CornerRadius.BottomRight &&
                    a.CornerRadius.BottomLeft == b.CornerRadius.BottomLeft && a.Padding.Left == b.Padding.Left && a.Padding.Top == b.Padding.Top &&
                    a.Padding.Right == b.Padding.Right && a.Padding.Bottom == b.Padding.Bottom && a.TextColor == b.TextColor &&
-                   a.FontSize == b.FontSize && a.Font == b.Font && a.ChildVariant == b.ChildVariant && a.TransitionSeconds == b.TransitionSeconds;
+                   a.FontSize == b.FontSize && a.Font == b.Font && a.ChildVariant == b.ChildVariant && a.TransitionSeconds == b.TransitionSeconds &&
+                   a.LayoutEqual(b);
         }
     };
 
@@ -93,6 +123,10 @@ namespace NoxUI
         std::optional<std::string> Font;
         std::optional<std::string> ChildVariant;
         std::optional<float> TransitionSeconds;
+        std::optional<float> Height, MinHeight, Width, MinWidth, MaxWidth, Gap;
+        std::optional<UIAlignment> AlignSelf;
+        std::optional<UIColor> DividerColor;
+        std::vector<std::pair<std::string, float>> Metrics; // (added to the box's, replacing the same names)
 
         // Optional theme token names (e.g. "Accent", "Danger") resolved dynamically at Resolve() time.
         std::string FillToken;
@@ -103,7 +137,8 @@ namespace NoxUI
         {
             return !FillColor && !FillColorBottom && !UseGradient && !BorderColor && !BorderThickness &&
                    !ShadowColor && !ShadowOffset && !ShadowBlur && !CornerRadius && !Padding &&
-                   !TextColor && !FontSize && !Font && !ChildVariant && !TransitionSeconds &&
+                   !TextColor && !FontSize && !Font && !ChildVariant && !TransitionSeconds && !Height && !MinHeight && !Width &&
+                   !MinWidth && !MaxWidth && !Gap && !AlignSelf && !DividerColor && Metrics.empty() &&
                    FillToken.empty() && BorderToken.empty() && TextToken.empty();
         }
 

@@ -292,10 +292,12 @@ namespace NoxUI
         if (m_Platform.GetGlobalMouseState)
             m_Platform.GetGlobalMouseState(gx, gy, leftDown);
 
-        const uint32_t winW = static_cast<uint32_t>(std::max(220.0f, size.x));
-        const uint32_t winH = static_cast<uint32_t>(std::max(140.0f, size.y));
-        const int posX = static_cast<int>(gx - grabOffset.x);
-        const int posY = static_cast<int>(gy - grabOffset.y);
+        // (size and grabOffset are UI units; the OS window is made in window coordinates)
+        const float k = UIToWindowScale();
+        const uint32_t winW = static_cast<uint32_t>(std::max(220.0f, size.x) * k);
+        const uint32_t winH = static_cast<uint32_t>(std::max(140.0f, size.y) * k);
+        const int posX = static_cast<int>(gx - grabOffset.x * k);
+        const int posY = static_cast<int>(gy - grabOffset.y * k);
 
         const UIViewportOSWindow osWin = m_Platform.CreateWindow(
             title.empty() ? "Floating Panel" : title, posX, posY, winW, winH);
@@ -335,6 +337,13 @@ namespace NoxUI
         return raw;
     }
 
+    float UIViewportManager::UIToWindowScale() const
+    {
+        // UI units -> pixels (the effective UI scale) -> window coordinates (pixels over the window's pixel density).
+        const float density = std::max(0.25f, m_MainContext.GetDpiScale());
+        return m_MainContext.GetEffectiveUIScale() / density;
+    }
+
     void UIViewportManager::BeginDragViewport(UIViewport* viewport, UIVec2 grabOffset)
     {
         m_ActiveDragViewport = viewport;
@@ -361,8 +370,8 @@ namespace NoxUI
         {
             m_Platform.SetWindowPosition(
                 m_ActiveDragViewport->WindowHandle,
-                static_cast<int>(gx - m_DragGrabOffset.x),
-                static_cast<int>(gy - m_DragGrabOffset.y));
+                static_cast<int>(gx - m_DragGrabOffset.x * UIToWindowScale()),
+                static_cast<int>(gy - m_DragGrabOffset.y * UIToWindowScale()));
         }
 
         if (m_DockSpace && m_Platform.MainWindowHandle && m_Platform.GetWindowPosition && m_Platform.GetWindowSize)
@@ -385,9 +394,10 @@ namespace NoxUI
                     if (mainW > 0 && pixW > 0) scaleX = static_cast<float>(pixW) / static_cast<float>(mainW);
                     if (mainH > 0 && pixH > 0) scaleY = static_cast<float>(pixH) / static_cast<float>(mainH);
                 }
+                const float ui = std::max(0.25f, m_MainContext.GetEffectiveUIScale()); // (pixels -> UI units)
                 const UIVec2 localPos{
-                    (gx - static_cast<float>(mainX)) * scaleX,
-                    (gy - static_cast<float>(mainY)) * scaleY
+                    (gx - static_cast<float>(mainX)) * scaleX / ui,
+                    (gy - static_cast<float>(mainY)) * scaleY / ui
                 };
                 m_DockSpace->UpdateDockPreview(localPos);
             }
@@ -415,9 +425,10 @@ namespace NoxUI
 
                 bool overMain = false;
                 UIVec2 mainLocalWinPos{ 80.0f, 80.0f };
+                const float ui = std::max(0.25f, m_MainContext.GetEffectiveUIScale()); // (pixels -> UI units)
                 UIVec2 mainLocalWinSize{
-                    static_cast<float>(std::max<uint32_t>(220u, m_ActiveDragViewport->PixelWidth)),
-                    static_cast<float>(std::max<uint32_t>(140u, m_ActiveDragViewport->PixelHeight))
+                    std::max(220.0f, static_cast<float>(m_ActiveDragViewport->PixelWidth) / ui),
+                    std::max(140.0f, static_cast<float>(m_ActiveDragViewport->PixelHeight) / ui)
                 };
                 if (m_DockSpace && m_Platform.MainWindowHandle && m_Platform.GetWindowPosition && m_Platform.GetWindowSize)
                 {
@@ -442,11 +453,11 @@ namespace NoxUI
                         m_Platform.GetWindowSize(m_ActiveDragViewport->WindowHandle, vpW, vpH);
                         const UIRect& dockBounds = m_DockSpace->GetBounds();
                         mainLocalWinSize = {
-                            std::max(220.0f, static_cast<float>(vpW) * scaleX),
-                            std::max(140.0f, static_cast<float>(vpH) * scaleY)
+                            std::max(220.0f, static_cast<float>(vpW) * scaleX / ui),
+                            std::max(140.0f, static_cast<float>(vpH) * scaleY / ui)
                         };
-                        const float rawX = (static_cast<float>(vpX) - static_cast<float>(mainX)) * scaleX - dockBounds.Min.x;
-                        const float rawY = (static_cast<float>(vpY) - static_cast<float>(mainY)) * scaleY - dockBounds.Min.y;
+                        const float rawX = (static_cast<float>(vpX) - static_cast<float>(mainX)) * scaleX / ui - dockBounds.Min.x;
+                        const float rawY = (static_cast<float>(vpY) - static_cast<float>(mainY)) * scaleY / ui - dockBounds.Min.y;
                         mainLocalWinPos = {
                             std::clamp(rawX, 0.0f, std::max(0.0f, dockBounds.Width() - 80.0f)),
                             std::clamp(rawY, 0.0f, std::max(0.0f, dockBounds.Height() - 40.0f))
@@ -568,6 +579,10 @@ namespace NoxUI
 
             if (m_MainContext.GetTheme() && vp->Context.GetTheme() != m_MainContext.GetTheme())
                 vp->Context.SetTheme(m_MainContext.GetTheme());
+            // The window's own monitor scale (it may sit on another monitor than the main window) and the user's scale.
+            vp->Context.SetDisplayScale(m_Platform.GetWindowContentScale ? m_Platform.GetWindowContentScale(vp->WindowHandle)
+                                                                        : m_MainContext.GetDisplayScale());
+            vp->Context.SetUIScale(m_MainContext.GetUIScale());
 
             vp->Context.UpdateAndRender(
                 vp->DrawList,

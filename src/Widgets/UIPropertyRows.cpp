@@ -159,9 +159,21 @@ namespace NoxUI
     UIPropertyRow::UIPropertyRow(const Ref<UIElement>& label, const Ref<UIElement>& value)
         : m_Label(label), m_Value(value)
     {
+        StyleClass = "PropertyRow";
         WidthMode = UISizeMode::Fill;
         AddChild(label);
         AddChild(value);
+    }
+
+    void UIPropertyRow::ApplyStyleLayout(const UIStyleBox& style)
+    {
+        LabelRatio = style.Metric("label_ratio", LabelRatio);
+        MinLabelWidth = style.Metric("label_min", MinLabelWidth);
+        MaxLabelWidth = style.Metric("label_max", MaxLabelWidth);
+        StackBelowWidth = style.Metric("stack_below", StackBelowWidth);
+        StackGap = style.Metric("stack_gap", StackGap);
+        if (style.Gap >= 0.0f)
+            Gap = style.Gap;
     }
 
     float UIPropertyRow::LabelWidth(float width) const
@@ -178,9 +190,9 @@ namespace NoxUI
     float UIPropertyRow::ComputeHeightForWidth(float width)
     {
         if (IsStacked(width))
-            return m_Label->HeightForWidth(width) + kStackGap + m_Value->HeightForWidth(width);
+            return m_Label->HeightForWidth(width) + StackGap + m_Value->HeightForWidth(width);
         const float labelW = LabelWidth(width);
-        const float valueW = std::max(0.0f, width - labelW - kGap);
+        const float valueW = std::max(0.0f, width - labelW - Gap);
         return std::max(m_Label->HeightForWidth(labelW), m_Value->HeightForWidth(valueW));
     }
 
@@ -188,7 +200,7 @@ namespace NoxUI
     {
         const UIVec2 l = m_Label->Measure();
         const UIVec2 v = m_Value->Measure();
-        return { std::min(l.x, std::max(0.0f, MaxLabelWidth - LabelIndent)) + kGap + v.x, std::max(l.y, v.y) };
+        return { std::min(l.x, std::max(0.0f, MaxLabelWidth - LabelIndent)) + Gap + v.x, std::max(l.y, v.y) };
     }
 
     void UIPropertyRow::ArrangeChildren(const UIRect& rect)
@@ -197,16 +209,16 @@ namespace NoxUI
         {
             // Narrow: the label on its own line, the editor under it at the row's full width.
             const float labelH = m_Label->HeightForWidth(rect.Width());
-            const float valueY = rect.Min.y + labelH + kStackGap;
+            const float valueY = rect.Min.y + labelH + StackGap;
             m_Label->Arrange({ rect.Min, { rect.Max.x, rect.Min.y + labelH } });
             m_Value->Arrange({ { rect.Min.x, valueY }, { rect.Max.x, std::max(valueY, std::min(rect.Max.y, valueY + m_Value->HeightForWidth(rect.Width()))) } });
             return;
         }
         const float labelW = LabelWidth(rect.Width());
-        const float valueX = rect.Min.x + labelW + kGap;
+        const float valueX = rect.Min.x + labelW + Gap;
         const float valueH = std::min(rect.Height(), m_Value->HeightForWidth(std::max(0.0f, rect.Max.x - valueX)));
         const float valueY = rect.Min.y + (rect.Height() - valueH) * 0.5f;
-        const float labelH = std::min(rect.Height(), m_Label->GetDesiredSize().y);
+        const float labelH = std::min(rect.Height(), m_Label->HeightForWidth(labelW)); // (a long label wraps)
         const float labelY = rect.Min.y + (rect.Height() - labelH) * 0.5f;
         m_Label->Arrange({ { rect.Min.x, labelY }, { rect.Min.x + labelW, labelY + labelH } });
         m_Value->Arrange({ { valueX, valueY }, { rect.Max.x, valueY + valueH } });
@@ -289,8 +301,10 @@ namespace NoxUI
     {
         Ref<UILabel> label = ColoredLabel(labelText, 16.0f, Token(m_Context, "PropertyLabel", Token(m_Context, "Text", { 0.93f, 0.93f, 0.95f, 1.0f })));
         label->VAlign = UIAlignment::Center;
-        // A name too long for its column ends in "..."; the whole name is in the tooltip.
-        label->Tooltip = tooltip.empty() ? labelText : labelText + "\n" + tooltip;
+        // A name too long for its column wraps onto a second line (never "..."); the tooltip says what the setting does.
+        label->WordWrap = true;
+        if (!tooltip.empty())
+            label->Tooltip = tooltip;
 
         Ref<UIStackBox> value(new UIStackBox(UIOrientation::Horizontal, 4.0f));
         value->WidthMode = UISizeMode::Fill;
@@ -304,6 +318,7 @@ namespace NoxUI
         }
 
         Ref<UIPropertyRow> row(new UIPropertyRow(label, value));
+        row->StyleVariant = m_Style.Variant;
         row->StackBelowWidth = m_Style.StackBelowWidth;
         row->LabelIndent = m_Indent;
         row->MinLabelWidth = m_Style.MinLabelWidth;
@@ -627,6 +642,6 @@ namespace NoxUI
     void UIPropertyRow::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(LabelRatio, MinLabelWidth, MaxLabelWidth, StackBelowWidth, LabelIndent, m_Label, m_Value);
+        h(LabelRatio, MinLabelWidth, MaxLabelWidth, StackBelowWidth, LabelIndent, Gap, StackGap, m_Label, m_Value);
     }
 }
