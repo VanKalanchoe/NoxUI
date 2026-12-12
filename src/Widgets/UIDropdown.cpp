@@ -103,6 +103,7 @@ namespace NoxUI
         , m_Items(std::move(items))
     {
         StyleClass = "Button";
+        StyleVariant = "dropdown"; // ("Button.dropdown": a theme can draw a picked value unlike a button; without it, a button)
         DrawBackground = true;
         HitTestMode = UIHitTestMode::Self;
         Focusable = true;

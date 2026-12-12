@@ -109,7 +109,7 @@ namespace NoxUI
     {
         if (!m_Label)
             return;
-        m_Label->FontName = FontName;
+        m_Label->FontName = GetFontName();
         if (InlineStyle.TextColor)
         {
             m_Label->UseColorOverride = true;
@@ -165,7 +165,7 @@ namespace NoxUI
         {
             const float stFs = std::max(10.0f, trackH * 0.50f);
             const char* stTxt = m_Checked ? "ON" : "OFF";
-            const Ref<UIFont> font = !FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{};
+            const Ref<UIFont> font = !GetFontName().empty() ? UIFont::GetFont(GetFontName()) : Ref<UIFont>{};
             const UIVec2 ts = UILabel::MeasureText(stTxt, font, stFs);
             const float openLeft = tMin.x + 2.0f;
             const float openRight = tMax.x - 2.0f;

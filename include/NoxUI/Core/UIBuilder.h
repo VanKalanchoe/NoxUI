@@ -174,6 +174,8 @@ namespace NoxUI
             return *this;
         }
         UIWidget& FontSize(float size) { m_Element->InlineStyle.FontSize = size; return *this; }
+        // A registered font ("Medium", "SemiBold", "Bold", ...) for this element's text.
+        UIWidget& Font(std::string_view name) { m_Element->FontName = std::string(name); return *this; }
         UIWidget& Shadow(float blur, const UIColor& color = { 0.0f, 0.0f, 0.0f, 0.35f }, UIVec2 offset = { 0.0f, 4.0f })
         {
             m_Element->DrawBackground = true;

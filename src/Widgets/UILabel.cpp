@@ -241,7 +241,7 @@ namespace NoxUI
         // Layout asks a wrapped label for its height several times a frame (each parent measures, then arranges) and paint wraps it
         // again: the editor-widgets demo wrapped ~550 times a frame. The last result is kept while text, width, size and font stay.
         WrapCache& cache = m_WrapCache;
-        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : UIFont::GetDefault());
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!GetFontName().empty() ? UIFont::GetFont(GetFontName()) : UIFont::GetDefault());
         const UIFont* font = resolvedFont.get(); // (the font it is measured with)
         if (!cache.Valid || cache.Width != width || cache.FontSize != fontSize || cache.Font != font || cache.Source != Text)
         {
@@ -261,7 +261,7 @@ namespace NoxUI
         if (HeightMode == UISizeMode::Fixed)
             return FixedSize.y;
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : GetResolvedStyle().FontSize;
-        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!GetFontName().empty() ? UIFont::GetFont(GetFontName()) : Ref<UIFont>{});
         const float innerW = std::max(0.0f, width - Padding.Horizontal());
         if (WordWrap && innerW > 1.0f && !Text.empty())
             return GetWrapped(innerW, fontSize).Height + Padding.Vertical();
@@ -271,7 +271,7 @@ namespace NoxUI
     UIVec2 UILabel::ComputeDesiredSize()
     {
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : GetResolvedStyle().FontSize;
-        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!GetFontName().empty() ? UIFont::GetFont(GetFontName()) : Ref<UIFont>{});
         if (WordWrap && WidthMode == UISizeMode::Fill)
             return { 0.0f, MeasureText(Text.empty() ? " " : Text, resolvedFont, fontSize).y + Padding.Vertical() };
         const UIVec2 sz = MeasureText(Text, resolvedFont, fontSize);
@@ -287,7 +287,7 @@ namespace NoxUI
         const UIStyleBox& style = GetResolvedStyle();
         const float fontSize = FontSizeOverride > 0.0f ? FontSizeOverride : style.FontSize;
         const UIColor color = UseColorOverride ? ColorOverride : style.TextColor;
-        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{});
+        const Ref<UIFont> resolvedFont = FontAsset ? FontAsset : (!GetFontName().empty() ? UIFont::GetFont(GetFontName()) : Ref<UIFont>{});
 
         const UIRect b = GetBounds().Inset(Padding);
         std::string_view painted = (WordWrap && b.Width() > 1.0f) ? std::string_view(GetWrapped(b.Width(), fontSize).Text) : std::string_view(Text);

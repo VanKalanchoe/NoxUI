@@ -28,7 +28,7 @@ namespace NoxUI
         float valueW = 0.0f;
         if (ShowValue)
         {
-            const Ref<UIFont> font = !FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{};
+            const Ref<UIFont> font = !GetFontName().empty() ? UIFont::GetFont(GetFontName()) : Ref<UIFont>{};
             const std::string text = std::vformat(Format, std::make_format_args(Value));
             valueW = UILabel::MeasureText(text, font, style.FontSize).x + thumbR + 8.0f;
         }
@@ -253,7 +253,7 @@ namespace NoxUI
         const float thumbHalfH = ThumbSize.y > 0.0f ? (ThumbSize.y * 0.5f) : thumbHalfW;
         const float thumbR = thumbHalfW;
         const UIColor accent = UseCustomAccent ? AccentColor : theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
-        const Ref<UIFont> font = !FontName.empty() ? UIFont::GetFont(FontName) : Ref<UIFont>{};
+        const Ref<UIFont> font = !GetFontName().empty() ? UIFont::GetFont(GetFontName()) : Ref<UIFont>{};
         const UIRect& b = GetBounds();
         const float cy = b.Min.y + b.Height() * 0.5f;
 

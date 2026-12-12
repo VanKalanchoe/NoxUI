@@ -62,7 +62,7 @@ namespace NoxUI
     {
         if (m_Label)
         {
-            m_Label->FontName = FontName;
+            m_Label->FontName = GetFontName();
             if (InlineStyle.TextColor)
             {
                 m_Label->UseColorOverride = true;

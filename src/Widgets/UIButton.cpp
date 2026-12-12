@@ -128,7 +128,7 @@ namespace NoxUI
     {
         const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());
         const UIThickness padding = ButtonPadding(*this, style);
-        m_Label->FontName = FontName;
+        m_Label->FontName = !FontName.empty() ? FontName : style.Font;
         m_Label->FontSizeOverride = style.FontSize;
         const std::string icon = ResolvedIcon();
         const UIVec2 labelSize = m_Label->Measure();
@@ -149,7 +149,7 @@ namespace NoxUI
     void UIButton::ArrangeChildren(const UIRect&)
     {
         const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());
-        m_Label->FontName = FontName;
+        m_Label->FontName = !FontName.empty() ? FontName : style.Font;
         m_Label->UseColorOverride = true;
         m_Label->ColorOverride = style.TextColor;
         m_Label->FontSizeOverride = style.FontSize;
@@ -164,7 +164,7 @@ namespace NoxUI
 
         std::string icon = ResolvedIcon();
         const bool showText = ShowsText(icon);
-        const Ref<UIFont> btnFont = !FontName.empty() ? UIFont::GetFont(FontName) : m_Label->FontAsset;
+        const Ref<UIFont> btnFont = !m_Label->FontName.empty() ? UIFont::GetFont(m_Label->FontName) : m_Label->FontAsset;
         const float textWidth = showText ? UILabel::MeasureText(m_Label->Text, btnFont, style.FontSize).x : 0.0f;
 
         // The icon left of the text: the pair is centred as one (or starts at the left edge for rows). A button too narrow for

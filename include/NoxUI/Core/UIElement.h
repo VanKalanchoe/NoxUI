@@ -113,6 +113,8 @@ namespace NoxUI
         std::vector<std::string> StyleClasses; // extra CSS/utility classes applied in order (.cls, StyleClass.cls)
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
+        // The font this element's text uses: its own FontName, else its style's `font` (.nstyle), else empty (the default font).
+        const std::string& GetFontName() const { return !FontName.empty() ? FontName : m_CurrentStyle.Font; }
         std::vector<std::pair<std::string, std::string>> PropertyBindings; // XML {Binding Key} pairs: (PropertyName, DataKey)
         std::vector<UIVisualStateGroup> VisualStateGroups;                 // Noesis Studio Visual States (Normal/MouseOver/Pressed/Selected/custom)
         std::vector<UITrigger> Triggers;                                   // Declarative Event & Data Triggers

@@ -31,6 +31,9 @@ namespace NoxUI
 
         UIColor TextColor{ 0.92f, 0.94f, 0.98f, 1.0f };
         float FontSize = 18.0f;
+        // A registered font name (UIFont::RegisterFontPath, e.g. "Medium", "SemiBold") or a font file; empty is the default font.
+        // An element's own FontName wins over it. Like FontSize it stays the same in every state (hover, pressed, ...).
+        std::string Font;
 
         float TransitionSeconds = 0.10f;
 
@@ -47,7 +50,7 @@ namespace NoxUI
                    close(a.CornerRadius.BottomRight, b.CornerRadius.BottomRight) && close(a.CornerRadius.BottomLeft, b.CornerRadius.BottomLeft) &&
                    close(a.Padding.Left, b.Padding.Left) && close(a.Padding.Top, b.Padding.Top) && close(a.Padding.Right, b.Padding.Right) &&
                    close(a.Padding.Bottom, b.Padding.Bottom) && close4(a.TextColor, b.TextColor) && close(a.FontSize, b.FontSize) &&
-                   a.TransitionSeconds == b.TransitionSeconds;
+                   a.Font == b.Font && a.TransitionSeconds == b.TransitionSeconds;
         }
         // Every field the same value (floats compared as values).
         static bool Equal(const UIStyleBox& a, const UIStyleBox& b)
@@ -58,7 +61,7 @@ namespace NoxUI
                    a.CornerRadius.TopRight == b.CornerRadius.TopRight && a.CornerRadius.BottomRight == b.CornerRadius.BottomRight &&
                    a.CornerRadius.BottomLeft == b.CornerRadius.BottomLeft && a.Padding.Left == b.Padding.Left && a.Padding.Top == b.Padding.Top &&
                    a.Padding.Right == b.Padding.Right && a.Padding.Bottom == b.Padding.Bottom && a.TextColor == b.TextColor &&
-                   a.FontSize == b.FontSize && a.TransitionSeconds == b.TransitionSeconds;
+                   a.FontSize == b.FontSize && a.Font == b.Font && a.TransitionSeconds == b.TransitionSeconds;
         }
     };
 
@@ -84,6 +87,7 @@ namespace NoxUI
 
         std::optional<UIColor> TextColor;
         std::optional<float> FontSize;
+        std::optional<std::string> Font;
         std::optional<float> TransitionSeconds;
 
         // Optional theme token names (e.g. "Accent", "Danger") resolved dynamically at Resolve() time.
@@ -95,7 +99,7 @@ namespace NoxUI
         {
             return !FillColor && !FillColorBottom && !UseGradient && !BorderColor && !BorderThickness &&
                    !ShadowColor && !ShadowOffset && !ShadowBlur && !CornerRadius && !Padding &&
-                   !TextColor && !FontSize && !TransitionSeconds &&
+                   !TextColor && !FontSize && !Font && !TransitionSeconds &&
                    FillToken.empty() && BorderToken.empty() && TextToken.empty();
         }
 

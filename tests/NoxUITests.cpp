@@ -2243,6 +2243,72 @@ static void TestSettingsView()
     ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
 }
 
+// A style's `font` (YAML and CSS): kept in every state like font_size, given to a button's text, overridden by the element's own
+// FontName; a stack keeps a Fill child within its MaxSize; a settings page stops at MaxPageWidth.
+static void TestStyleFontAndMaxWidth()
+{
+    using namespace NoxUI;
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_font_test.nstyle";
+    {
+        std::ofstream f(file);
+        f << "styles:\n  Button:\n    fill: \"#E6EAF217\"\n    font: SemiBold\n  \"Button:hover\":\n    fill: \"#E6EAF224\"\n"
+             "  \"Button.dropdown\":\n    font: Regular\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromFile(file));
+    CHECK(theme->Resolve("Button", "", UIState::Normal).Font == "SemiBold");
+    const UIStyleBox hovered = theme->Resolve("Button", "", UIState::Hovered);
+    CHECK(hovered.Font == "SemiBold" && std::abs(hovered.FillColor.a - 0x24 / 255.0f) < 0.01f);
+    CHECK(theme->Resolve("Button", "dropdown", UIState::Normal).Font == "Regular");
+    CHECK(theme->Resolve("Label", "", UIState::Normal).Font.empty());
+    Ref<UITheme> css = UITheme::CreateDefault();
+    CHECK(css->LoadFromCssString("Tab.big { font: \"Medium\"; }"));
+    CHECK(css->Resolve("Tab", "big", UIState::Normal).Font == "Medium");
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+
+    UIContext ctx;
+    ctx.SetTheme(theme);
+    Ref<UIStackBox> column(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    column->WidthMode = UISizeMode::Fill;
+    column->HeightMode = UISizeMode::Fill;
+    Ref<UIButton> button(new UIButton("Save", {}));
+    Ref<UIButton> own(new UIButton("Own", {}));
+    own->FontName = "Bold";
+    Ref<UIStackBox> capped(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    capped->WidthMode = UISizeMode::Fill;
+    capped->FixedSize.y = 20.0f;
+    capped->HeightMode = UISizeMode::Fixed;
+    capped->MaxSize.x = 300.0f;
+    Ref<UIStackBox> centred(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    centred->WidthMode = UISizeMode::Fill;
+    centred->HeightMode = UISizeMode::Fixed;
+    centred->FixedSize.y = 20.0f;
+    centred->MaxSize.x = 200.0f;
+    centred->HAlign = UIAlignment::Center;
+    column->AddChild(button);
+    column->AddChild(own);
+    column->AddChild(capped);
+    column->AddChild(centred);
+    ctx.SetRoot(column);
+    UIDrawList dl;
+    ctx.UpdateAndRender(dl, { 1000.0f, 400.0f }, 1.0f / 60.0f);
+    CHECK(button->GetFontName() == "SemiBold");
+    CHECK(own->GetFontName() == "Bold");
+    CHECK(std::abs(capped->GetBounds().Width() - 300.0f) < 0.5f && std::abs(capped->GetBounds().Min.x) < 0.5f);
+    CHECK(std::abs(centred->GetBounds().Width() - 200.0f) < 0.5f && std::abs(centred->GetBounds().Min.x - 400.0f) < 0.5f);
+
+    // A settings page in a wide window: its rows stop at MaxPageWidth.
+    Ref<UISettingsView> view(new UISettingsView());
+    view->MaxPageWidth = 600.0f;
+    UIPropertyRows rows = view->AddPage({ "a", "A" }, "A", "");
+    Ref<UIElement> row = rows.Check("On", []() { return true; }, [](bool) {});
+    view->Finish();
+    ctx.SetRoot(view);
+    ctx.UpdateAndRender(dl, { 2000.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(row->GetBounds().Width() <= 600.0f + 0.5f && row->GetBounds().Width() > 300.0f);
+}
+
 static void TestThemeSettings()
 {
     using namespace NoxUI;
@@ -2316,6 +2382,7 @@ int main()
     TestButtonIcons();
     TestKeyChipAndCategorySidebar();
     TestSettingsView();
+    TestStyleFontAndMaxWidth();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS

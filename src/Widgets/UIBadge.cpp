@@ -39,7 +39,7 @@ namespace NoxUI
         const UIStyleBox& style = GetResolvedStyle();
         if (m_Label)
         {
-            m_Label->FontName = FontName;
+            m_Label->FontName = GetFontName();
             if (InlineStyle.FontSize)
                 m_Label->FontSizeOverride = *InlineStyle.FontSize;
             else if (m_Label->FontSizeOverride <= 0.0f)
@@ -56,7 +56,7 @@ namespace NoxUI
     {
         if (m_Label)
         {
-            m_Label->FontName = FontName;
+            m_Label->FontName = GetFontName();
             if (InlineStyle.TextColor)
             {
                 m_Label->UseColorOverride = true;

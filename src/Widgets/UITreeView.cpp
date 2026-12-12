@@ -519,7 +519,7 @@ namespace NoxUI
         }
 
         const float y0 = contentRect.Min.y + TopPadding + static_cast<float>(idx) * RowHeight - m_ScrollY;
-        const float iconPad = m_FlatRows[idx].Node->IsFolder ? 33.0f : (ShowTagDots ? 28.0f : 16.0f);
+        const float iconPad = (m_FlatRows[idx].Node->IsFolder || m_FlatRows[idx].Node->OnPaintIcon) ? 33.0f : (ShowTagDots ? 28.0f : 16.0f);
         const float x0 = contentRect.Min.x + 8.0f + static_cast<float>(m_FlatRows[idx].Depth) * IndentWidth + iconPad;
         const float x1 = std::max(x0 + 40.0f, contentRect.Max.x - 36.0f);
         m_RenameInput->Measure();
@@ -594,13 +594,17 @@ namespace NoxUI
             }
             else if (selected)
             {
+                // "RowSelected" (fill) and "RowSelectedEdge" (an edge, none when its alpha is 0); a theme without them gets a
+                // see-through accent with an accent edge.
+                const UIColor selFill = theme.GetToken("RowSelected", { accent.r, accent.g, accent.b, 0.28f });
+                const UIColor selEdge = theme.GetToken("RowSelectedEdge", { accent.r, accent.g, accent.b, 0.70f });
                 drawList.AddRoundedRect(
                     { b.Min.x + 3.0f, y0 + 1.0f },
                     { rightContentEnd, y1 - 1.0f },
-                    { accent.r, accent.g, accent.b, 0.28f },
-                    glm::vec4(4.0f),
-                    1.0f,
-                    { accent.r, accent.g, accent.b, 0.70f }
+                    selFill,
+                    glm::vec4(6.0f),
+                    selEdge.a > 0.0f ? 1.0f : 0.0f,
+                    selEdge
                 );
             }
             else if (i == m_HoveredRow)

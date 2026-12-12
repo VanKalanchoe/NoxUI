@@ -47,6 +47,9 @@ namespace NoxUI
         UIPropertyRows::Style RowStyle;
         // Added to every page's tooltip line, after the page's own (e.g. "Saved in the project file at each change.").
         std::string TooltipFooter;
+        // The widest a page gets (title, rows and their fields), at the left of the window: a wide window does not stretch the
+        // rows' drop-downs and fields across it. Pages added from now on.
+        float MaxPageWidth = 880.0f;
         // A category was picked (by a click or because the search dropped the one picked).
         std::function<void(const std::string&)> OnSelect;
 

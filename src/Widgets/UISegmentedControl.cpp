@@ -43,7 +43,7 @@ namespace NoxUI
 
         const auto& children = GetChildren();
         for (int i = 0; i < static_cast<int>(children.size()); ++i)
-            children[i]->StyleVariant = (i == m_SelectedIndex) ? "on" : ""; // ("Button.on": the theme's look for a button that is on)
+            children[i]->StyleVariant = (i == m_SelectedIndex) ? "on" : "segment"; // (see Rebuild)
 
         if (notify && OnSelectionChanged)
             OnSelectionChanged(m_SelectedIndex);
@@ -60,7 +60,8 @@ namespace NoxUI
             }));
             btn->AutoIcon = false; // a choice
             btn->StyleClass = "Button";
-            btn->StyleVariant = (i == m_SelectedIndex) ? "on" : "";
+            // The picked segment is "Button.on"; the others "Button.segment" (a theme without that style draws them as buttons).
+            btn->StyleVariant = (i == m_SelectedIndex) ? "on" : "segment";
             btn->WidthMode = UISizeMode::Fill;
             AddChild(btn);
         }

@@ -493,9 +493,12 @@ namespace NoxUI
             {
                 const bool lit = m_Scrubbing || HasState(GetState(), UIState::Hovered);
                 const bool full = t > 0.995f;
+                // "SliderFill" / "SliderFillHover": the filled part (a see-through accent without them).
+                const UIColor fill = lit ? theme.GetToken("SliderFillHover", { accent.r, accent.g, accent.b, 0.50f })
+                                         : theme.GetToken("SliderFill", { accent.r, accent.g, accent.b, 0.36f });
                 drawList.AddRoundedRect(
                     { left, b.Min.y + 1.0f }, { right, b.Max.y - 1.0f },
-                    { accent.r, accent.g, accent.b, lit ? 0.50f : 0.36f },
+                    fill,
                     { Prefix.empty() ? radii.x : 0.0f, full ? radii.y : 0.0f, full ? radii.z : 0.0f, Prefix.empty() ? radii.w : 0.0f });
                 // The value's edge, so the end of the fill reads as a handle.
                 if (!full)

@@ -160,6 +160,16 @@ namespace NoxUI
                         slot.Min.y = contentRect.Max.y - h;
                     slot.Max.y = slot.Min.y + h;
                 }
+                // A child as high as the row never grows past its MaxSize (placed by its VAlign).
+                const float maxH = child->MaxSize.y + child->Margin.Vertical();
+                if (slot.Height() > maxH)
+                {
+                    if (child->VAlign == UIAlignment::Center)
+                        slot.Min.y += (slot.Height() - maxH) * 0.5f;
+                    else if (child->VAlign == UIAlignment::End)
+                        slot.Min.y = slot.Max.y - maxH;
+                    slot.Max.y = slot.Min.y + maxH;
+                }
             }
             else
             {
@@ -174,6 +184,17 @@ namespace NoxUI
                     else if (child->HAlign == UIAlignment::End)
                         slot.Min.x = contentRect.Max.x - w;
                     slot.Max.x = slot.Min.x + w;
+                }
+                // A child as wide as the column never grows past its MaxSize (placed by its HAlign): a settings page's rows stay
+                // readable in a wide window instead of stretching their fields across it.
+                const float maxW = child->MaxSize.x + child->Margin.Horizontal();
+                if (slot.Width() > maxW)
+                {
+                    if (child->HAlign == UIAlignment::Center)
+                        slot.Min.x += (slot.Width() - maxW) * 0.5f;
+                    else if (child->HAlign == UIAlignment::End)
+                        slot.Min.x = slot.Max.x - maxW;
+                    slot.Max.x = slot.Min.x + maxW;
                 }
             }
 

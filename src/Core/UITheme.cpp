@@ -150,6 +150,8 @@ namespace NoxUI
                 style.TextColor = ReadColorNode(node["text_color"], theme, style.TextColor);
             if (node["font_size"])
                 style.FontSize = node["font_size"].as<float>(style.FontSize);
+            if (node["font"])
+                style.Font = node["font"].as<std::string>(style.Font);
             if (node["transition_ms"])
                 style.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
         }
@@ -191,6 +193,8 @@ namespace NoxUI
                 patch.TextColor = ReadColorNode(node["text_color"], theme, UIColor(1.0f));
             if (node["font_size"])
                 patch.FontSize = node["font_size"].as<float>(18.0f);
+            if (node["font"])
+                patch.Font = node["font"].as<std::string>(std::string());
             if (node["transition_ms"])
                 patch.TransitionSeconds = std::max(0.0f, node["transition_ms"].as<float>(100.0f) / 1000.0f);
             return patch;
@@ -255,6 +259,8 @@ namespace NoxUI
         }
         if (FontSize)
             box.FontSize = *FontSize;
+        if (Font)
+            box.Font = *Font;
         if (TransitionSeconds)
             box.TransitionSeconds = *TransitionSeconds;
     }
@@ -986,6 +992,13 @@ namespace NoxUI
                     auto fs = parseFloats(val);
                     if (!fs.empty()) patch.FontSize = fs[0];
                 }
+                else if (prop == "font")
+                {
+                    std::string_view name = val;
+                    if (name.size() >= 2 && (name.front() == '"' || name.front() == '\'') && name.back() == name.front())
+                        name = name.substr(1, name.size() - 2);
+                    patch.Font = std::string(name);
+                }
                 else if (prop == "transition-ms" || prop == "transition_ms")
                 {
                     auto fs = parseFloats(val);
@@ -1229,6 +1242,7 @@ namespace NoxUI
 
         const UIThickness basePadding = result.Padding;
         const float baseFontSize = result.FontSize;
+        const std::string baseFont = result.Font;
 
         auto applyStateSuffix = [&](std::string_view suffix)
         {
@@ -1300,6 +1314,7 @@ namespace NoxUI
         // Keep layout metrics stable across hover/focus/pressed/disabled states.
         result.Padding = basePadding;
         result.FontSize = baseFontSize;
+        result.Font = baseFont;
 
         // Per-element inline style overrides always take final precedence.
         if (inlineOverride && !inlineOverride->Empty())

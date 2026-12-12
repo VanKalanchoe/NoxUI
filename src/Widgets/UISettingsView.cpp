@@ -95,7 +95,8 @@ namespace NoxUI
         page.Id = category.Id;
         Ref<UIStackBox> root(new UIStackBox(UIOrientation::Vertical, 4.0f));
         root->WidthMode = UISizeMode::Fill;
-        root->AddChild(Label(title, 28.0f).Get());
+        root->MaxSize.x = MaxPageWidth;
+        root->AddChild(Label(title, 28.0f).Font("SemiBold").Get());
         if (!subtitle.empty())
         {
             Ref<UILabel> line = Label(subtitle, 16.0f).TextColor("TextMuted").Get();
