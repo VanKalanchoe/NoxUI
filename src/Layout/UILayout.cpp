@@ -66,9 +66,12 @@ namespace NoxUI
     {
         UIElement::OnPaint(drawList, theme);
         const UIColor& line = GetStyle().DividerColor;
-        if (line.a <= 0.0f || Orientation != UIOrientation::Vertical)
+        if (line.a <= 0.0f)
             return;
-        // A 1 px line in the middle of each gap between visible children (rows of a settings card).
+        // A 1 px line in the middle of each gap between visible children: across a vertical stack (rows of a settings card), from
+        // top to bottom in a horizontal one (columns side by side: a preview and its details).
+        const bool across = !IsHorizontalAt(GetBounds().Width() - Padding.Horizontal());
+        const UIRect& b = GetBounds();
         const UIElement* previous = nullptr;
         for (const auto& child : GetChildren())
         {
@@ -77,9 +80,16 @@ namespace NoxUI
             // (a child whose style says divider_before: 0 stays with the one above it: a setting's details under it)
             if (previous && child->GetStyle().Metric("divider_before", 1.0f) != 0.0f)
             {
-                const float y = std::floor((previous->GetBounds().Max.y + previous->Margin.Bottom + child->GetBounds().Min.y - child->Margin.Top) * 0.5f);
-                const UIRect& b = GetBounds();
-                drawList.AddRoundedRect({ b.Min.x + Padding.Left, y }, { b.Max.x - Padding.Right, y + 1.0f }, line, glm::vec4(0.0f));
+                if (across)
+                {
+                    const float y = std::floor((previous->GetBounds().Max.y + previous->Margin.Bottom + child->GetBounds().Min.y - child->Margin.Top) * 0.5f);
+                    drawList.AddRoundedRect({ b.Min.x + Padding.Left, y }, { b.Max.x - Padding.Right, y + 1.0f }, line, glm::vec4(0.0f));
+                }
+                else
+                {
+                    const float x = std::floor((previous->GetBounds().Max.x + previous->Margin.Right + child->GetBounds().Min.x - child->Margin.Left) * 0.5f);
+                    drawList.AddRoundedRect({ x, b.Min.y + Padding.Top }, { x + 1.0f, b.Max.y - Padding.Bottom }, line, glm::vec4(0.0f));
+                }
             }
             previous = child.get();
         }

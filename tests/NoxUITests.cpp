@@ -2791,6 +2791,48 @@ static void TestClipRadiiFollowBackground()
     std::filesystem::remove(file);
 }
 
+static void TestHorizontalStackDivider()
+{
+    // A divider in a horizontal stack is a line from top to bottom in each gap (the Material window's preview | details).
+    using namespace NoxUI;
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_hdivider_test.nstyle";
+    {
+        std::ofstream f(file);
+        f << "styles:\n  Cols:\n    divider: \"#FF0000\"\n    gap: 1\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromFile(file));
+    UIContext ctx;
+    ctx.SetTheme(theme);
+    UIDrawList dl;
+    Ref<UIStackBox> box(new UIStackBox(UIOrientation::Horizontal, 1.0f));
+    box->StyleClass = "Cols";
+    box->WidthMode = UISizeMode::Fill;
+    box->HeightMode = UISizeMode::Fill;
+    for (int i = 0; i < 2; ++i)
+    {
+        Ref<UIElement> column = MakeUI<UIElement>();
+        column->WidthMode = UISizeMode::Fixed;
+        column->HeightMode = UISizeMode::Fill;
+        column->FixedSize = { 50.0f, 10.0f };
+        box->AddChild(column);
+    }
+    ctx.SetRoot(box);
+    dl.Clear({ 200.0f, 100.0f });
+    ctx.UpdateAndRender(dl, { 200.0f, 100.0f }, 1.0f / 60.0f);
+    int lines = 0;
+    for (const UIPrimitive& p : dl.GetPrimitives())
+    {
+        if (Near(p.bounds.z - p.bounds.x, 1.0f) && Near(p.bounds.w - p.bounds.y, 100.0f))
+        {
+            ++lines;
+            CHECK(Near(p.bounds.x, 50.0f));
+        }
+    }
+    CHECK(lines == 1);
+    std::filesystem::remove(file);
+}
+
 static void TestStyleLayoutKeys()
 {
     using namespace NoxUI;
@@ -3286,6 +3328,7 @@ int main()
     TestTabBarFromTheme();
     TestDockPanelBadge();
     TestClipRadiiFollowBackground();
+    TestHorizontalStackDivider();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
