@@ -45,6 +45,46 @@ namespace NoxUI
             CollectSearchText(row, text);
             return Lower(text).find(lowerQuery) != std::string::npos;
         }
+
+        // A card of settings (UIPropertyRows::Card): its first child is the title row, the rest are rows.
+        bool IsCard(const UIElement& element)
+        {
+            return element.StyleClass == "SettingsCard" && !element.GetChildren().empty();
+        }
+
+        // Shows the rows of `body` that match (all with an empty query) and returns how many do; a card counts its rows, shows all
+        // of them when its title matches, and is hidden with none.
+        int FilterRows(const UIStackBox& body, const std::string& lowerQuery, bool apply)
+        {
+            int count = 0;
+            for (const Ref<UIElement>& child : body.GetChildren())
+            {
+                if (!child)
+                    continue;
+                if (IsCard(*child))
+                {
+                    const auto& rows = child->GetChildren();
+                    const bool titleMatches = lowerQuery.empty() || RowMatches(*rows.front(), lowerQuery);
+                    int inCard = 0;
+                    for (size_t i = 1; i < rows.size(); ++i)
+                    {
+                        const bool match = titleMatches || RowMatches(*rows[i], lowerQuery);
+                        inCard += match ? 1 : 0;
+                        if (apply)
+                            rows[i]->Visibility = match ? UIVisibility::Visible : UIVisibility::Collapsed;
+                    }
+                    if (apply)
+                        child->Visibility = inCard > 0 || (titleMatches && rows.size() == 1) ? UIVisibility::Visible : UIVisibility::Collapsed;
+                    count += inCard;
+                    continue;
+                }
+                const bool match = lowerQuery.empty() || RowMatches(*child, lowerQuery);
+                count += match ? 1 : 0;
+                if (apply)
+                    child->Visibility = match ? UIVisibility::Visible : UIVisibility::Collapsed;
+            }
+            return count;
+        }
     }
 
     UISettingsView::UISettingsView()
@@ -52,7 +92,7 @@ namespace NoxUI
     {
         WidthMode = UISizeMode::Fill;
         HeightMode = UISizeMode::Fill;
-        StyleClass = "Surface";
+        StyleClass = "SettingsView"; // (the theme's "Surface" look in the built-in themes; DefaultDark makes its contents a page)
         DrawBackground = true;
 
         m_Sidebar = Ref<UICategorySidebar>(new UICategorySidebar());
@@ -71,13 +111,18 @@ namespace NoxUI
         };
         AddChild(m_Sidebar);
 
+        // The page area (theme class SettingsMain: its fill, and its padding around the page) scrolls; the page in it is one
+        // column (SettingsPage: max_width, align_self) -- centred in a wide window, never stretched across it.
         Ref<UIScrollView> scroll(new UIScrollView());
         scroll->WidthMode = UISizeMode::Fill;
         scroll->HeightMode = UISizeMode::Fill;
+        scroll->StyleClass = "SettingsMain";
+        scroll->DrawBackground = true;
         AddChild(scroll);
         m_PageHost = Ref<UIStackBox>(new UIStackBox(UIOrientation::Vertical, 0.0f));
         m_PageHost->WidthMode = UISizeMode::Fill;
-        m_PageHost->Padding = UIThickness{ 32.0f, 24.0f, 32.0f, 32.0f };
+        m_PageHost->StyleClass = "SettingsMain";
+        m_PageHost->PaddingFromStyle = true;
         scroll->AddChild(m_PageHost);
     }
 
@@ -94,8 +139,10 @@ namespace NoxUI
         Page page;
         page.Id = category.Id;
         Ref<UIStackBox> root(new UIStackBox(UIOrientation::Vertical, 4.0f));
+        root->StyleClass = "SettingsPage";
         root->WidthMode = UISizeMode::Fill;
-        root->MaxSize.x = MaxPageWidth;
+        if (MaxPageWidth > 0.0f)
+            root->InlineStyle.MaxWidth = MaxPageWidth;
         root->AddChild(Label(title, 28.0f).Font("SemiBold").Get());
         if (!subtitle.empty())
         {
@@ -115,6 +162,7 @@ namespace NoxUI
         root->AddChild(notice);
         page.Notice = notice;
         page.Body = Ref<UIStackBox>(new UIStackBox(UIOrientation::Vertical, 8.0f));
+        page.Body->StyleClass = "SettingsPageBody"; // (its gap: the space between cards)
         page.Body->WidthMode = UISizeMode::Fill;
         page.Body->Margin = UIThickness{ 0.0f, 18.0f, 0.0f, 0.0f };
         root->AddChild(page.Body);
@@ -131,7 +179,14 @@ namespace NoxUI
     {
         for (Page& page : m_Pages)
             if (page.Id == id && page.Root)
-                page.Root->MaxSize.x = width;
+                page.Root->InlineStyle.MaxWidth = width;
+    }
+
+    void UISettingsView::SetPageVariant(const std::string& id, const std::string& variant)
+    {
+        for (Page& page : m_Pages)
+            if (page.Id == id && page.Root)
+                page.Root->StyleVariant = variant;
     }
 
     void UISettingsView::Finish()
@@ -179,9 +234,7 @@ namespace NoxUI
         int count = 0;
         for (const Page& page : m_Pages)
             if (page.Id == id)
-                for (const Ref<UIElement>& row : page.Body->GetChildren())
-                    if (row && RowMatches(*row, lower))
-                        ++count;
+                count += FilterRows(*page.Body, lower, false);
         return count;
     }
 
@@ -197,9 +250,7 @@ namespace NoxUI
     {
         const std::string lower = Lower(m_Query);
         for (const Page& page : m_Pages)
-            for (const Ref<UIElement>& row : page.Body->GetChildren())
-                if (row)
-                    row->Visibility = lower.empty() || RowMatches(*row, lower) ? UIVisibility::Visible : UIVisibility::Collapsed;
+            FilterRows(*page.Body, lower, true);
         const std::vector<std::string> visible = m_Sidebar->GetVisibleIds();
         if (!visible.empty() && std::find(visible.begin(), visible.end(), m_Selected) == visible.end())
             m_Sidebar->SetSelected(visible.front(), true);

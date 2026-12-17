@@ -59,6 +59,7 @@ namespace NoxUI
             Spacing = style.Gap;
         StackBelowWidth = style.Metric("stack_below", StackBelowWidth);
         StackedSpacing = style.Metric("stacked_gap", StackedSpacing);
+        StackedFullWidth = style.Metric("stacked_full_width", StackedFullWidth ? 1.0f : 0.0f) != 0.0f;
     }
 
     void UIStackBox::OnPaint(UIDrawList& drawList, const UITheme& theme)
@@ -73,7 +74,8 @@ namespace NoxUI
         {
             if (child->IsCollapsed())
                 continue;
-            if (previous)
+            // (a child whose style says divider_before: 0 stays with the one above it: a setting's details under it)
+            if (previous && child->GetStyle().Metric("divider_before", 1.0f) != 0.0f)
             {
                 const float y = std::floor((previous->GetBounds().Max.y + previous->Margin.Bottom + child->GetBounds().Min.y - child->Margin.Top) * 0.5f);
                 const UIRect& b = GetBounds();
@@ -180,11 +182,32 @@ namespace NoxUI
         return { content.x + Padding.Horizontal(), content.y + Padding.Vertical() };
     }
 
+    float UIStackBox::MinimumWidth()
+    {
+        // Side by side: the children's minimums and the gaps between them; one under the other (a vertical stack, or a horizontal
+        // one that wraps below StackBelowWidth): the widest child's.
+        const bool sideBySide = Orientation == UIOrientation::Horizontal && StackBelowWidth <= 0.0f;
+        float width = 0.0f;
+        size_t visibleCount = 0;
+        for (const auto& child : GetChildren())
+        {
+            if (child->IsCollapsed())
+                continue;
+            const float w = child->MinimumWidth() + child->Margin.Horizontal();
+            width = sideBySide ? width + w : std::max(width, w);
+            ++visibleCount;
+        }
+        if (sideBySide && visibleCount > 1)
+            width += Spacing * static_cast<float>(visibleCount - 1);
+        return std::max(LayoutMinSize().x, width + Padding.Horizontal());
+    }
+
     void UIStackBox::ArrangeChildren(const UIRect& contentRect)
     {
         const bool horiz = IsHorizontalAt(contentRect.Width());
         const float spacing = horiz ? Spacing : StackedGap();
         const auto& children = GetChildren();
+        m_ArrangedStacked = Orientation == UIOrientation::Horizontal && !horiz;
 
         float fixedMain = 0.0f;
         float totalFlex = 0.0f;
@@ -278,9 +301,11 @@ namespace NoxUI
                     slot.Max.x = slot.Min.x + w;
                 }
                 // A child as wide as the column never grows past its MaxSize (placed by its HAlign): a settings page's rows stay
-                // readable in a wide window instead of stretching their fields across it.
+                // readable in a wide window instead of stretching their fields across it. (A horizontal stack laid out one under
+                // the other with StackedFullWidth: the whole width.)
+                const bool fullWidth = ChildrenSpanFullWidth();
                 const float maxW = child->MaxSize.x + child->Margin.Horizontal();
-                if (slot.Width() > maxW)
+                if (!fullWidth && slot.Width() > maxW)
                 {
                     if (child->HAlign == UIAlignment::Center)
                         slot.Min.x += (slot.Width() - maxW) * 0.5f;
@@ -503,7 +528,7 @@ namespace NoxUI
     void UIStackBox::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Orientation, Spacing, StackBelowWidth, StackedSpacing);
+        h(Orientation, Spacing, StackBelowWidth, StackedSpacing, StackedFullWidth);
     }
 
     void UIAnchorBox::HashState(UIStateHasher& h) const

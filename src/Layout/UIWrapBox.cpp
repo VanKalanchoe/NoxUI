@@ -12,6 +12,16 @@ namespace NoxUI
         ClipChildren = true;
     }
 
+    void UIWrapBox::ApplyStyleLayout(const UIStyleBox& style)
+    {
+        if (style.Gap >= 0.0f)
+        {
+            HSpacing = style.Gap;
+            VSpacing = style.Gap;
+        }
+        VSpacing = style.Metric("row_gap", VSpacing);
+    }
+
     UIVec2 UIWrapBox::ComputeWrappedSize(float wrapWidth, bool measureChildren)
     {
         float x = 0.0f;

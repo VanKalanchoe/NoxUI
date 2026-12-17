@@ -8,7 +8,9 @@ namespace NoxUI
 {
     class UILabel;
 
-    // Compact pill-shaped status/tag badge.
+    // Compact pill-shaped status/tag badge: a tint of BadgeColor with its edge. Given a StyleClass of its own (not "Label", e.g. the
+    // theme's "Pill"), the style draws it instead: its fill, border, corner radius, padding, text colour, font size and font (a
+    // solid chip such as the Project Manager's "Sample").
     class UIBadge : public UIElement
     {
     public:
@@ -25,8 +27,10 @@ namespace NoxUI
         UIVec2 ComputeDesiredSize() override;
         void ArrangeChildren(const UIRect& contentRect) override;
         void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
+        void ApplyStyleLayout(const UIStyleBox& style) override;
 
     private:
+        bool IsStyled() const;
         Ref<UILabel> m_Label;
     };
 }

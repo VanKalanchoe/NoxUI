@@ -66,15 +66,24 @@ namespace NoxUI
         m_List->ChildSpacing = 2.0f;
         AddChild(m_List);
 
-        if (m_Selected.empty() && !m_Items.empty())
-            m_Selected = m_Items.front().Id;
         m_ColorIcons = ThemeWantsColorIcons();
-        Rebuild();
+        SetItems(std::move(m_Items)); // (grouped; the first item picked when none is)
     }
 
     void UICategorySidebar::SetItems(std::vector<Item> items)
     {
-        m_Items = std::move(items);
+        // One block per group, in the order the groups first come (pages added in any order never show a group's label twice);
+        // inside a group the items keep their order.
+        std::vector<std::string> groups;
+        for (const Item& item : items)
+            if (std::find(groups.begin(), groups.end(), item.Group) == groups.end())
+                groups.push_back(item.Group);
+        m_Items.clear();
+        m_Items.reserve(items.size());
+        for (const std::string& group : groups)
+            for (Item& item : items)
+                if (item.Group == group)
+                    m_Items.push_back(std::move(item));
         const bool known = std::any_of(m_Items.begin(), m_Items.end(), [this](const Item& item) { return item.Id == m_Selected; });
         if (!known)
             m_Selected = m_Items.empty() ? std::string() : m_Items.front().Id;

@@ -146,6 +146,26 @@ namespace NoxUI
         };
     }
 
+    float UIButton::MinimumWidth()
+    {
+        if (TextElide == UITextElide::Middle)
+            return UIElement::MinimumWidth();
+        // The icon and the label whole, and at most min_pad (style metric, default 6) of the padding each side: the padding gives
+        // way first (a segmented control's segments narrow until their labels touch that margin).
+        const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());
+        const UIThickness padding = ButtonPadding(*this, style);
+        const std::string icon = ResolvedIcon();
+        const float labelW = m_Label->Measure().x;
+        float content = labelW;
+        if (!icon.empty())
+        {
+            const float iconPx = IconPixels(style.FontSize);
+            content = ShowsText(icon) ? labelW + iconPx + IconGap(style.FontSize) : iconPx;
+        }
+        const float minPad = style.Metric("min_pad", 6.0f);
+        return std::max(LayoutMinSize().x, content + std::min(padding.Left, minPad) + std::min(padding.Right, minPad));
+    }
+
     void UIButton::ArrangeChildren(const UIRect&)
     {
         const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());

@@ -49,6 +49,8 @@
 #include "NoxUI/Widgets/UIButton.h"
 #include "NoxUI/Widgets/UIChannelCurves.h"
 #include "NoxUI/Widgets/UICheckBox.h"
+#include "NoxUI/Widgets/UIChoiceList.h"
+#include "NoxUI/Widgets/UIPickerField.h"
 #include "NoxUI/Widgets/UICollapsingHeader.h"
 #include "NoxUI/Widgets/UIColorPicker.h"
 #include "NoxUI/Widgets/UICommandPalette.h"

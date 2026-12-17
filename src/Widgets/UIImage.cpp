@@ -176,7 +176,7 @@ namespace NoxUI
             }
         }
 
-        const UICornerRadius cr = InlineStyle.CornerRadius.value_or(CornerRadius);
+        const UICornerRadius cr = InlineStyle.CornerRadius.value_or(CornerRadiusFromStyle ? GetStyle().CornerRadius : CornerRadius);
         const glm::vec4 radVec{ cr.TopLeft, cr.TopRight, cr.BottomRight, cr.BottomLeft };
 
         if (TextureId != kInvalidTextureID)
@@ -199,6 +199,6 @@ namespace NoxUI
     void UIImage::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(m_Source, TextureId, UVMin, UVMax, Tint, CornerRadius, static_cast<uint8_t>(Stretch), AspectRatio, SourceSize, m_Desired);
+        h(m_Source, TextureId, UVMin, UVMax, Tint, CornerRadius, CornerRadiusFromStyle, static_cast<uint8_t>(Stretch), AspectRatio, SourceSize, m_Desired);
     }
 }

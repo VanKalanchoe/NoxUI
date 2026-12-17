@@ -19,6 +19,7 @@ namespace NoxUI
             std::function<void(int)> onSelectionChanged = {});
 
         void SetSegments(std::vector<std::string> segments);
+        // Below 0: no segment picked (OnSelectionChanged is not called for it).
         void SetSelectedIndex(int index, bool notify = false);
         int GetSelectedIndex() const { return m_SelectedIndex; }
 

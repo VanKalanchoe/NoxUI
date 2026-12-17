@@ -24,19 +24,28 @@ namespace NoxUI
         float StackBelowWidth = 0.0f;
         // The gap between children laid out one under the other that way (below 0: Spacing).
         float StackedSpacing = -1.0f;
+        // Laid out one under the other that way, the children take the whole width, their max width aside (CSS: a media query that
+        // lifts max-width on a phone) -- a header's search row that is capped beside the title spans the column under it.
+        bool StackedFullWidth = false;
         // Whether the children go side by side at this content width (Orientation and StackBelowWidth).
         bool IsHorizontalAt(float contentWidth) const;
         float StackedGap() const;
 
         float ComputeHeightForWidth(float width) override;
+        float MinimumWidth() override;
 
     protected:
         UIVec2 ComputeDesiredSize() override;
         void ArrangeChildren(const UIRect& contentRect) override;
-        // Style: gap -> Spacing, metrics stack_below -> StackBelowWidth, stacked_gap -> StackedSpacing; divider: a line between
-        // children (vertical stacks).
+        // Style: gap -> Spacing, metrics stack_below -> StackBelowWidth, stacked_gap -> StackedSpacing, stacked_full_width (0 / 1)
+        // -> StackedFullWidth, divider: a line between children (vertical stacks; none above a child whose style has metrics
+        // divider_before: 0).
         void ApplyStyleLayout(const UIStyleBox& style) override;
         void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
+        bool ChildrenSpanFullWidth() const override { return StackedFullWidth && m_ArrangedStacked; }
+
+    private:
+        bool m_ArrangedStacked = false; // (a horizontal stack laid out one under the other in the arrange that is running)
     };
 
     // Godot-style 0..1 anchor layout for overlays and responsive game HUDs.

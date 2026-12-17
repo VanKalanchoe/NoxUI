@@ -15,6 +15,8 @@ namespace NoxUI
         float VSpacing = 6.0f;
 
         float ComputeHeightForWidth(float width) override;
+        // Style `gap`: the space between children and between rows; metric `row_gap`: the space between rows when it differs.
+        void ApplyStyleLayout(const UIStyleBox& style) override;
 
     protected:
         UIVec2 ComputeDesiredSize() override;

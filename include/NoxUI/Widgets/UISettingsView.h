@@ -13,9 +13,12 @@ namespace NoxUI
     class UIContext;
 
     // A settings window in one piece: the category list (UICategorySidebar, with its search) at the left, the picked category's
-    // page at the right -- a 28 px title, one muted line under it (the longer help in its tooltip), then the page's rows, flat.
+    // page at the right -- a 28 px title, one muted line under it (the longer help in its tooltip), then the page's rows and cards
+    // (UIPropertyRows::Card). Theme classes: SettingsView (the window; child_variant for what is inside), SettingsMain (the page
+    // area: fill, padding), SettingsPage (the page column: max_width, align_self), SettingsPageBody (gap: between cards).
     //
-    // The search hides every row of every page (a direct child of a page's body) whose text does not contain it, ignoring case: a
+    // The search hides every row of every page (a direct child of a page's body, or a row of a card there) whose text does not
+    // contain it, ignoring case (a card whose title matches keeps its rows; a card with none left is hidden): a
     // property row's label and the other labels' text under it (headers, notes, button texts), never the values in fields and
     // choices. A category with no row left drops out of the list, and the first one still listed is shown when the picked one
     // dropped out. Rows are hidden through Visibility (Collapsed), so a row's own ShowWhen (which sets Visible) keeps working.
@@ -40,8 +43,10 @@ namespace NoxUI
         // A page that does not apply while `when` is false (another setting replaces it): its rows are greyed out and take no
         // input, and `reason` shows in the warning colour under the page's title. Call after AddPage.
         void EnablePageWhen(const std::string& id, std::function<bool()> when, std::string reason);
-        // A page wider than MaxPageWidth (a table such as Project Settings > Input). Call after AddPage.
+        // A page wider than the others (a table such as Project Settings > Input). Call after AddPage.
         void SetPageMaxWidth(const std::string& id, float width);
+        // A page in another look of the theme: SettingsPage.<variant> (the editor's theme has "wide" for a table). Call after AddPage.
+        void SetPageVariant(const std::string& id, const std::string& variant);
         // How many of a page's rows match `query` (what the list counts).
         int CountMatches(const std::string& id, const std::string& query) const;
 
@@ -49,9 +54,9 @@ namespace NoxUI
         UIPropertyRows::Style RowStyle;
         // Added to every page's tooltip line, after the page's own (e.g. "Saved in the project file at each change.").
         std::string TooltipFooter;
-        // The widest a page gets (title, rows and their fields), at the left of the window: a wide window does not stretch the
-        // rows' drop-downs and fields across it. Pages added from now on.
-        float MaxPageWidth = 880.0f;
+        // The widest a page gets (title, rows and their fields); 0 (the default): the theme's (SettingsPage max_width, centred by
+        // its align_self), so a wide window does not stretch the rows across it. Pages added from now on.
+        float MaxPageWidth = 0.0f;
         // A category was picked (by a click or because the search dropped the one picked).
         std::function<void(const std::string&)> OnSelect;
 

@@ -81,7 +81,7 @@ namespace NoxUI
     void UITextInput::EnsureCaretVisible()
     {
         const UIStyleBox& style = GetResolvedStyle();
-        const float availW = std::max(0.0f, GetBounds().Width() - style.Padding.Horizontal() - 4.0f);
+        const float availW = std::max(0.0f, GetBounds().Width() - style.Padding.Horizontal() - 4.0f - SuffixWidth(style));
         if (availW <= 1.0f)
         {
             m_ScrollX = 0.0f;
@@ -342,6 +342,15 @@ namespace NoxUI
         return { 160.0f, std::max(28.0f, style.FontSize + style.Padding.Vertical()) };
     }
 
+    float UITextInput::SuffixWidth(const UIStyleBox& style) const
+    {
+        if (Suffix.empty())
+            return 0.0f;
+        const float size = std::max(10.0f, style.FontSize - 2.0f);
+        const float w = UILabel::MeasureText(Suffix, nullptr, size).x + (SuffixBoxed ? 14.0f : 0.0f);
+        return w + 10.0f;
+    }
+
     void UITextInput::OnPaint(UIDrawList& drawList, const UITheme& theme)
     {
         UIElement::OnPaint(drawList, theme);
@@ -349,8 +358,29 @@ namespace NoxUI
         const UIStyleBox& style = GetResolvedStyle();
         const UIRect& b = GetBounds();
         const float textX = b.Min.x + style.Padding.Left - m_ScrollX;
+        const float suffixW = SuffixWidth(style);
 
-        drawList.PushClipRect(b.Min + UIVec2(2.0f, 2.0f), b.Max - UIVec2(2.0f, 2.0f), style.CornerRadius.ToVec4());
+        if (suffixW > 0.0f)
+        {
+            // The suffix at the right, in the theme's faint text ("TextFaint"); boxed: a 1 px edge in "SuffixEdge".
+            const float size = std::max(10.0f, style.FontSize - 2.0f);
+            const UIVec2 ts = UILabel::MeasureText(Suffix, nullptr, size);
+            const float right = b.Max.x - style.Padding.Right;
+            const float left = right - (suffixW - 10.0f);
+            const UIColor faint = theme.GetToken("TextFaint", theme.GetToken("TextMuted", { 0.5f, 0.52f, 0.58f, 1.0f }));
+            if (SuffixBoxed)
+            {
+                const float h = std::min(b.Height() - 12.0f, ts.y + 6.0f);
+                const float top = b.Min.y + (b.Height() - h) * 0.5f;
+                drawList.AddRoundedRect({ left, top }, { right, top + h }, { 0.0f, 0.0f, 0.0f, 0.0f }, glm::vec4(5.0f), 1.0f,
+                                        theme.GetToken("SuffixEdge", theme.GetToken("Border", { 0.2f, 0.2f, 0.24f, 1.0f })));
+                drawList.AddText(Suffix, nullptr, { left + 7.0f, b.Min.y + (b.Height() - ts.y) * 0.5f }, size, faint);
+            }
+            else
+                drawList.AddText(Suffix, nullptr, { right - ts.x, b.Min.y + (b.Height() - ts.y) * 0.5f }, size, faint);
+        }
+
+        drawList.PushClipRect(b.Min + UIVec2(2.0f, 2.0f), UIVec2(b.Max.x - 2.0f - suffixW, b.Max.y - 2.0f), style.CornerRadius.ToVec4());
 
         if (Text.empty() && !Placeholder.empty())
         {
@@ -398,6 +428,6 @@ namespace NoxUI
     {
         UIElement::HashState(h);
         const bool caretVisible = HasState(GetState(), UIState::Focused) && !ReadOnly && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
-        h(Text, Placeholder, ReadOnly, m_Cursor, m_SelectionAnchor, m_DraggingSelection, m_WasFocusedOnPress, m_ScrollX, caretVisible, m_LastClickTicks);
+        h(Text, Placeholder, ReadOnly, Suffix, SuffixBoxed, m_Cursor, m_SelectionAnchor, m_DraggingSelection, m_WasFocusedOnPress, m_ScrollX, caretVisible, m_LastClickTicks);
     }
 }

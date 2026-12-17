@@ -11,6 +11,7 @@
 #include "NoxUI/Rendering/UIDrawList.h"
 #include "NoxUI/Widgets/UIDragScalar.h"
 #include "NoxUI/Widgets/UILabel.h"
+#include "NoxUI/Widgets/UIPickerField.h"
 #include "NoxUI/Widgets/UIPopup.h"
 #include "NoxUI/Widgets/UITextInput.h"
 
@@ -680,6 +681,10 @@ namespace NoxUI
             m_Fields[i] = field;
             AddChild(field);
         }
+        m_Field = Ref<UIPickerField>(new UIPickerField({}, [this](const UIRect&) { OpenPicker(); }));
+        m_Field->ShowChevron = false;
+        m_Field->Tooltip = "Click to open the colour picker";
+        AddChild(m_Field);
         SyncFields();
     }
 
@@ -700,19 +705,33 @@ namespace NoxUI
             if (m_Fields[i] && !m_Fields[i]->IsInteracting())
                 m_Fields[i]->Value = ToByte(m_Color[i]);
         }
+        if (m_Field)
+        {
+            // "B8B2A6", and the opacity when it is not full ("B8B2A6  50%").
+            char buf[32];
+            std::snprintf(buf, sizeof(buf), "%02X%02X%02X", static_cast<unsigned>(ToByte(m_Color.r)), static_cast<unsigned>(ToByte(m_Color.g)),
+                          static_cast<unsigned>(ToByte(m_Color.b)));
+            std::string text = buf;
+            if (ShowAlpha && m_Color.a < 0.999f)
+                text += "  " + std::to_string(static_cast<int>(std::lround(std::clamp(m_Color.a, 0.0f, 1.0f) * 100.0f))) + "%";
+            m_Field->Text = std::move(text);
+            m_Field->Swatch = { m_Color.r, m_Color.g, m_Color.b, 1.0f };
+        }
     }
 
     bool UIColorEdit::OnPointerUp(const UIPointerEvent& e)
     {
         if (e.Button != 1 || !IsEnabled())
             return false;
-        if (m_SwatchRect.Contains(e.Position))
+        if (ShowChannels && m_SwatchRect.Contains(e.Position))
             OpenPicker();
         return true;
     }
 
     UIVec2 UIColorEdit::ComputeDesiredSize()
     {
+        if (!ShowChannels && m_Field)
+            return m_Field->Measure();
         float height = MinSize.y;
         for (int i = 0; i < 4; ++i)
         {
@@ -724,6 +743,16 @@ namespace NoxUI
 
     void UIColorEdit::ArrangeChildren(const UIRect& contentRect)
     {
+        if (m_Field)
+            m_Field->Visible = !ShowChannels;
+        if (!ShowChannels && m_Field)
+        {
+            for (int i = 0; i < 4; ++i)
+                m_Fields[i]->Visible = false;
+            m_Field->Arrange(contentRect);
+            m_SwatchRect = contentRect; // (the picker opens under the field)
+            return;
+        }
         const UIStyleBox& style = GetResolvedStyle();
         const int count = FieldCount();
         // A field is worth showing when "255" fits in it.
@@ -750,6 +779,8 @@ namespace NoxUI
 
     void UIColorEdit::OnPaint(UIDrawList& drawList, const UITheme& theme)
     {
+        if (!ShowChannels)
+            return; // (the field draws itself)
         // Under the pointer the swatch takes the accent colour's border: it is a button.
         const bool lit = HasState(GetState(), UIState::Hovered) || IsPickerOpen();
         const UIColor border = lit
@@ -783,6 +814,7 @@ namespace NoxUI
     void UIColorEdit::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(ShowAlpha, static_cast<const void*>(m_Context), m_Color, m_Fields[0], m_Fields[1], m_Fields[2], m_Fields[3], m_SwatchRect, IsPickerOpen());
+        h(ShowAlpha, ShowChannels, static_cast<const void*>(m_Context), m_Color, m_Fields[0], m_Fields[1], m_Fields[2], m_Fields[3], m_Field,
+          m_SwatchRect, IsPickerOpen());
     }
 }

@@ -26,7 +26,7 @@ namespace NoxUI
     void UISegmentedControl::SetSegments(std::vector<std::string> segments)
     {
         m_Segments = std::move(segments);
-        m_SelectedIndex = m_Segments.empty()
+        m_SelectedIndex = m_Segments.empty() || m_SelectedIndex < 0
             ? -1
             : std::clamp(m_SelectedIndex, 0, static_cast<int>(m_Segments.size()) - 1);
         Rebuild();
@@ -36,7 +36,8 @@ namespace NoxUI
     {
         if (m_Segments.empty())
             return;
-        const int clamped = std::clamp(index, 0, static_cast<int>(m_Segments.size()) - 1);
+        // Below 0: none picked (a value none of the segments stands for, such as a resolution that is no preset).
+        const int clamped = index < 0 ? -1 : std::clamp(index, 0, static_cast<int>(m_Segments.size()) - 1);
         if (m_SelectedIndex == clamped)
             return;
         m_SelectedIndex = clamped;
@@ -45,7 +46,7 @@ namespace NoxUI
         for (int i = 0; i < static_cast<int>(children.size()); ++i)
             children[i]->StyleVariant = (i == m_SelectedIndex) ? "on" : "segment"; // (see Rebuild)
 
-        if (notify && OnSelectionChanged)
+        if (notify && OnSelectionChanged && m_SelectedIndex >= 0)
             OnSelectionChanged(m_SelectedIndex);
     }
 
@@ -63,6 +64,7 @@ namespace NoxUI
             // The picked segment is "Button.on"; the others "Button.segment" (a theme without that style draws them as buttons).
             btn->StyleVariant = (i == m_SelectedIndex) ? "on" : "segment";
             btn->WidthMode = UISizeMode::Fill;
+            btn->HeightMode = UISizeMode::Fill; // (as high as the control's well inside its padding, whatever a button's height is)
             AddChild(btn);
         }
     }

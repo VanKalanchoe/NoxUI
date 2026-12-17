@@ -37,7 +37,14 @@ namespace NoxUI
     UIVec2 UIBadge::ComputeDesiredSize()
     {
         const UIStyleBox& style = GetResolvedStyle();
-        if (m_Label)
+        if (m_Label && IsStyled())
+        {
+            m_Label->FontName = GetFontName();
+            m_Label->FontSizeOverride = InlineStyle.FontSize ? *InlineStyle.FontSize : style.FontSize;
+            m_Label->UseColorOverride = true;
+            m_Label->ColorOverride = style.TextColor;
+        }
+        else if (m_Label)
         {
             m_Label->FontName = GetFontName();
             if (InlineStyle.FontSize)
@@ -66,8 +73,26 @@ namespace NoxUI
         }
     }
 
-    void UIBadge::OnPaint(UIDrawList& drawList, const UITheme&)
+    bool UIBadge::IsStyled() const
     {
+        return StyleClass != "Label";
+    }
+
+    void UIBadge::ApplyStyleLayout(const UIStyleBox& style)
+    {
+        if (!IsStyled())
+            return;
+        Padding = style.Padding;
+        DrawBackground = true;
+    }
+
+    void UIBadge::OnPaint(UIDrawList& drawList, const UITheme& theme)
+    {
+        if (IsStyled())
+        {
+            UIElement::OnPaint(drawList, theme); // (the style's fill, border and corners)
+            return;
+        }
         const UIRect& b = GetBounds();
         const float r = b.Height() * 0.5f;
         drawList.AddRoundedRect(

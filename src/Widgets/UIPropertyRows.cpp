@@ -10,11 +10,13 @@
 #include "NoxUI/Rendering/UIDrawList.h"
 #include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Rendering/UIIcons.h"
+#include "NoxUI/Rendering/UISvgIcons.h"
 #include "NoxUI/Widgets/UIButton.h"
 #include "NoxUI/Widgets/UICheckBox.h"
 #include "NoxUI/Widgets/UIColorPicker.h"
 #include "NoxUI/Widgets/UIDragScalar.h"
 #include "NoxUI/Widgets/UIDropdown.h"
+#include "NoxUI/Widgets/UIIcon.h"
 #include "NoxUI/Widgets/UIIconButton.h"
 #include "NoxUI/Widgets/UILabel.h"
 #include "NoxUI/Widgets/UISeparator.h"
@@ -57,6 +59,7 @@ namespace NoxUI
         Ref<UIStackBox> ValueBox(UIContext* context, const Ref<UIElement>& editor, bool fillEditor, float maxWidth = 0.0f)
         {
             Ref<UIStackBox> box(new UIStackBox(UIOrientation::Horizontal, 6.0f));
+            box->StyleClass = "PropertyValue"; // (its gap from the theme when it has one)
             box->WidthMode = UISizeMode::Fill;
             box->VAlign = UIAlignment::Center;
             if (editor)
@@ -91,18 +94,22 @@ namespace NoxUI
         }
 
         // A card's header: a chevron and the title; a click opens or closes the card.
+        // A card's title: the chevron, the component's icon when it has one, the title (a long one ends in "..."). Theme class CardHeader:
+        // its padding (the chevron starts at its left), gap (between chevron, icon and title), font and colour; metrics
+        // chevron_size (8) and icon_size (16).
         class UICardHeader final : public UIElement
         {
         public:
             void HashState(UIStateHasher& h) const override
             {
                 UIElement::HashState(h);
-                h(m_Title, m_Expanded);
+                h(m_Title, m_Icon, m_Expanded);
             }
             const std::type_info& StateHashClass() const override { return typeid(UICardHeader); }
-            UICardHeader(std::string title, bool expanded) : m_Title(std::move(title)), m_Expanded(expanded)
+            UICardHeader(std::string title, std::string icon, bool expanded)
+                : m_Title(std::move(title)), m_Icon(std::move(icon)), m_Expanded(expanded)
             {
-                StyleClass = "SectionHeader";
+                StyleClass = "CardHeader";
                 DrawBackground = false;
                 HitTestMode = UIHitTestMode::Self;
                 WidthMode = UISizeMode::Fill;
@@ -126,11 +133,21 @@ namespace NoxUI
             }
 
         protected:
+            float FontSize() const { const float size = GetResolvedStyle().FontSize; return size > 0.0f ? size : 16.5f; }
+            float Gap() const { const float gap = GetResolvedStyle().Gap; return gap >= 0.0f ? gap : 9.0f; }
+            float IconSize() const { return m_Icon.empty() ? 0.0f : GetResolvedStyle().Metric("icon_size", 16.0f); }
+            float TitleLeft() const
+            {
+                const UIStyleBox& style = GetResolvedStyle();
+                const float icon = IconSize();
+                return style.Padding.Left + style.Metric("chevron_size", 8.0f) + Gap() + (icon > 0.0f ? icon + Gap() : 0.0f);
+            }
+
             UIVec2 ComputeDesiredSize() override
             {
                 const UIStyleBox& style = GetResolvedStyle();
-                const UIVec2 ts = UILabel::MeasureText(m_Title, nullptr, style.FontSize > 0.0f ? style.FontSize : 16.5f);
-                return { 28.0f + ts.x + 8.0f, std::max(24.0f, ts.y + 4.0f) };
+                const UIVec2 ts = UILabel::MeasureText(m_Title, GetFont(), FontSize());
+                return { TitleLeft() + ts.x + style.Padding.Right, std::max(24.0f, ts.y + style.Padding.Vertical()) };
             }
 
             void OnPaint(UIDrawList& drawList, const UITheme& theme) override
@@ -141,17 +158,27 @@ namespace NoxUI
                 const bool hovered = HasState(GetState(), UIState::Hovered);
                 const UIColor textColor = style.TextColor;
                 const UIColor chevronColor = hovered ? theme.GetToken("Accent", textColor) : theme.GetToken("TextMuted", textColor);
-                Icons::DrawChevron(drawList, { b.Min.x + 9.0f, cy }, 8.0f, m_Expanded, chevronColor, 1.7f);
+                const float chevron = style.Metric("chevron_size", 8.0f);
+                Icons::DrawChevron(drawList, { b.Min.x + style.Padding.Left + chevron * 0.5f, cy }, chevron, m_Expanded, chevronColor, 1.7f);
+                if (const float icon = IconSize(); icon > 0.0f)
+                {
+                    const float x = b.Min.x + style.Padding.Left + chevron + Gap();
+                    UISvgIcons::Get().Draw(drawList, m_Icon, { x, cy - icon * 0.5f }, { x + icon, cy + icon * 0.5f }, textColor);
+                }
 
                 // The title never leaves the header: a long one ends in "...".
-                const float fontSize = style.FontSize > 0.0f ? style.FontSize : 16.5f;
-                const std::string shown = UILabel::ElideText(m_Title, nullptr, fontSize, b.Max.x - (b.Min.x + 22.0f) - 2.0f);
-                const UIVec2 ts = UILabel::MeasureText(shown, nullptr, fontSize);
-                drawList.AddText(shown, nullptr, { b.Min.x + 22.0f, cy - ts.y * 0.5f }, fontSize, textColor);
+                const float fontSize = FontSize();
+                const float left = b.Min.x + TitleLeft();
+                const std::string shown = UILabel::ElideText(m_Title, GetFont(), fontSize, b.Max.x - style.Padding.Right - left);
+                const UIVec2 ts = UILabel::MeasureText(shown, GetFont(), fontSize);
+                drawList.AddText(shown, GetFont(), { left, cy - ts.y * 0.5f }, fontSize, textColor);
             }
 
         private:
+            Ref<UIFont> GetFont() const { const std::string& name = GetFontName(); return name.empty() ? nullptr : UIFont::GetFont(name); }
+
             std::string m_Title;
+            std::string m_Icon;
             bool m_Expanded = true;
         };
     }
@@ -172,35 +199,52 @@ namespace NoxUI
         MaxLabelWidth = style.Metric("label_max", MaxLabelWidth);
         StackBelowWidth = style.Metric("stack_below", StackBelowWidth);
         StackGap = style.Metric("stack_gap", StackGap);
+        StackWhenCramped = style.Metric("stack_cramped", StackWhenCramped ? 1.0f : 0.0f) != 0.0f;
         if (style.Gap >= 0.0f)
             Gap = style.Gap;
+        PadY = style.Metric("pad_y", PadY);
+        Padding.Top = Padding.Bottom = PadY;
+        // (the parents' styles are applied before their children's: their padding is this frame's)
+        float indent = 0.0f;
+        for (const UIElement* parent = GetParent(); parent; parent = parent->GetParent())
+            if (parent->StyleClass == "PropertyGroup")
+                indent += parent->Padding.Left;
+        LabelIndent = indent;
     }
 
     float UIPropertyRow::LabelWidth(float width) const
     {
+        // The label column is measured from the outermost row's edge (the indents included), so every row's editor starts at
+        // the same x: an indented row's indent comes out of its label (the Details panel way), whatever label_min says.
         const float full = std::clamp((width + LabelIndent) * LabelRatio, MinLabelWidth, MaxLabelWidth);
-        return std::max(std::min(MinLabelWidth, full), full - LabelIndent);
+        return std::max(0.0f, full - LabelIndent);
     }
 
     bool UIPropertyRow::IsStacked(float width) const
     {
-        return StackBelowWidth > 0.0f && width < StackBelowWidth;
+        if (StackBelowWidth > 0.0f && width < StackBelowWidth)
+            return true;
+        if (!StackWhenCramped || !m_Value)
+            return false;
+        // (an editor that loses content beside the label: X / Y / Z number fields in a narrow Inspector; UIElement::MinimumWidth)
+        m_Value->Measure();
+        return m_Value->MinimumWidth() > width - LabelWidth(width) - Gap + 0.5f;
     }
 
     float UIPropertyRow::ComputeHeightForWidth(float width)
     {
         if (IsStacked(width))
-            return m_Label->HeightForWidth(width) + StackGap + m_Value->HeightForWidth(width);
+            return m_Label->HeightForWidth(width) + StackGap + m_Value->HeightForWidth(width) + Padding.Vertical();
         const float labelW = LabelWidth(width);
         const float valueW = std::max(0.0f, width - labelW - Gap);
-        return std::max(m_Label->HeightForWidth(labelW), m_Value->HeightForWidth(valueW));
+        return std::max(m_Label->HeightForWidth(labelW), m_Value->HeightForWidth(valueW)) + Padding.Vertical();
     }
 
     UIVec2 UIPropertyRow::ComputeDesiredSize()
     {
         const UIVec2 l = m_Label->Measure();
         const UIVec2 v = m_Value->Measure();
-        return { std::min(l.x, std::max(0.0f, MaxLabelWidth - LabelIndent)) + Gap + v.x, std::max(l.y, v.y) };
+        return { std::min(l.x, std::max(0.0f, MaxLabelWidth - LabelIndent)) + Gap + v.x, std::max(l.y, v.y) + Padding.Vertical() };
     }
 
     void UIPropertyRow::ArrangeChildren(const UIRect& rect)
@@ -225,27 +269,32 @@ namespace NoxUI
     }
 
     UICollapsibleCard UICollapsibleCard::Create(const std::string& title, bool expanded, std::function<void(bool)> onExpandChanged,
-                                                std::function<std::vector<UIMenuItem>()> menuItems, const std::string& menuTooltip)
+                                                std::function<std::vector<UIMenuItem>()> menuItems, const std::string& menuTooltip,
+                                                const std::string& icon)
     {
+        // The sizes are the theme's: Card (its fill, corners), CardHeaderRow (the title row's padding, gap, height), CardHeader (the
+        // title), CardBody (the rows' padding and gap), .CardMore (the "..." button's size).
         Ref<UIStackBox> card(new UIStackBox(UIOrientation::Vertical, 0.0f));
         card->WidthMode = UISizeMode::Fill;
         card->StyleClass = "Card";
         card->DrawBackground = true;
         card->Padding = UIThickness::All(0.0f);
 
-        Ref<UIStackBox> headerRow(new UIStackBox(UIOrientation::Horizontal, 4.0f));
+        Ref<UIStackBox> headerRow(new UIStackBox(UIOrientation::Horizontal, 0.0f));
         headerRow->WidthMode = UISizeMode::Fill;
-        headerRow->StyleClass = "SectionHeader";
+        headerRow->StyleClass = "CardHeaderRow";
+        headerRow->PaddingFromStyle = true;
         headerRow->DrawBackground = true;
-        headerRow->Padding = UIThickness::Symmetric(8.0f, 5.0f);
         headerRow->VAlign = UIAlignment::Center;
 
-        Ref<UIStackBox> body(new UIStackBox(UIOrientation::Vertical, 6.0f));
+        Ref<UIStackBox> body(new UIStackBox(UIOrientation::Vertical, 0.0f));
         body->WidthMode = UISizeMode::Fill;
-        body->Padding = UIThickness::All(8.0f);
+        body->StyleClass = "CardBody";
+        body->PaddingFromStyle = true;
         body->Visible = expanded;
 
-        Ref<UICardHeader> header(new UICardHeader(title, expanded));
+        Ref<UICardHeader> header(new UICardHeader(title, icon, expanded));
+        header->VAlign = UIAlignment::Center;
         UICardHeader* headerRaw = header.get();
         UIStackBox* bodyRaw = body.get();
         header->OnToggle = [headerRaw, bodyRaw, onExpandChanged]()
@@ -262,9 +311,11 @@ namespace NoxUI
         {
             Ref<UIIconButton> more(new UIIconButton([](UIDrawList& drawList, const UIRect& b, const UIColor& color)
             {
-                Icons::DrawMoreDots(drawList, b.Center(), 12.0f, color, true);
+                Icons::DrawMoreDots(drawList, b.Center(), 12.0f, color, false);
             }, menuTooltip));
-            more->FixedSize = { 24.0f, 22.0f };
+            more->WidthMode = UISizeMode::Auto;
+            more->HeightMode = UISizeMode::Auto;
+            more->StyleClasses = { "CardMore" };
             more->OnClickAt = [menuItems](const UIRect& b)
             {
                 UIContext* context = UIContext::GetCurrent();
@@ -320,7 +371,6 @@ namespace NoxUI
         Ref<UIPropertyRow> row(new UIPropertyRow(label, value));
         row->StyleVariant = m_Style.Variant;
         row->StackBelowWidth = m_Style.StackBelowWidth;
-        row->LabelIndent = m_Indent;
         row->MinLabelWidth = m_Style.MinLabelWidth;
         row->MaxLabelWidth = m_Style.MaxLabelWidth;
         if (!tooltip.empty())
@@ -352,13 +402,101 @@ namespace NoxUI
     UIPropertyRows UIPropertyRows::Group()
     {
         Ref<UIStackBox> box(new UIStackBox(UIOrientation::Vertical, 2.0f));
+        box->StyleClass = "PropertyGroup"; // (in a card: the theme can keep a setting's details with it, no divider between them)
         box->WidthMode = UISizeMode::Fill;
-        box->Padding = UIThickness{ m_Style.GroupIndent, 0.0f, 0.0f, 0.0f };
+        box->PaddingFromStyle = true; // (the indent: the theme's PropertyGroup padding, per variant -- panels and settings pages)
         m_Body->AddChild(box);
         UIPropertyRows rows(box, m_Context);
         rows.m_Style = m_Style;
-        rows.m_Indent = m_Indent + m_Style.GroupIndent;
         return rows;
+    }
+
+    UIPropertyRows UIPropertyRows::Card(const std::string& title, const std::string& icon, std::function<std::string()> note,
+                                        const std::string& tooltip)
+    {
+        Ref<UIStackBox> card(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        card->StyleClass = "SettingsCard";
+        card->DrawBackground = true;
+        card->WidthMode = UISizeMode::Fill;
+        card->PaddingFromStyle = true;
+
+        Ref<UIStackBox> head(new UIStackBox(UIOrientation::Horizontal, 10.0f));
+        head->StyleClass = "SettingsCardTitle";
+        head->WidthMode = UISizeMode::Fill;
+        if (!tooltip.empty())
+            head->Tooltip = tooltip;
+        if (!icon.empty())
+        {
+            Ref<UIIcon> glyph(new UIIcon(icon, 17.0f));
+            glyph->InlineStyle.TextToken = "TextMuted";
+            glyph->VAlign = UIAlignment::Center;
+            head->AddChild(glyph);
+        }
+        Ref<UILabel> name = ColoredLabel(title, 15.0f, Token(m_Context, "Text", { 0.93f, 0.93f, 0.95f, 1.0f }));
+        name->FontName = "SemiBold";
+        name->VAlign = UIAlignment::Center;
+        name->WidthMode = UISizeMode::Fill;
+        head->AddChild(name);
+        if (note)
+        {
+            Ref<UILabel> count = ColoredLabel(note(), 14.0f, Token(m_Context, "TextFaint", Token(m_Context, "TextMuted", { 0.60f, 0.62f, 0.68f, 1.0f })));
+            count->VAlign = UIAlignment::Center;
+            head->AddChild(count);
+            AppendSync(*count, [count = count.get(), note]()
+            {
+                std::string next = note();
+                if (next != count->Text)
+                    count->Text = std::move(next);
+            });
+        }
+        head->Visible = !title.empty() || !icon.empty() || static_cast<bool>(note); // (no title: a card of rows only)
+        card->AddChild(head);
+        m_Body->AddChild(card);
+
+        UIPropertyRows rows(card, m_Context, card);
+        rows.m_Style = m_Style;
+        return rows;
+    }
+
+    Ref<UIElement> UIPropertyRows::Row(const std::string& label, const std::vector<Ref<UIElement>>& editors, const std::string& tooltip)
+    {
+        Ref<UIStackBox> value = ValueBox(m_Context, nullptr, false);
+        // (ValueBox's last child is the reason label: the editors go in front of it)
+        Ref<UIElement> reason = value->GetChildren().empty() ? nullptr : value->GetChildren().back();
+        value->ClearChildren();
+        for (const Ref<UIElement>& editor : editors)
+        {
+            if (!editor)
+                continue;
+            if (editor->WidthMode == UISizeMode::Fill && editor->FlexWeight <= 0.0f)
+                editor->FlexWeight = 1.0f;
+            editor->VAlign = UIAlignment::Center;
+            value->AddChild(editor);
+        }
+        if (reason)
+            value->AddChild(reason);
+        return Row(label, Ref<UIElement>(value), tooltip);
+    }
+
+    Ref<UIDragScalar> UIPropertyRows::IntField(std::function<int()> get, std::function<void(int)> set, int min, int max, bool applyOnRelease)
+    {
+        const auto apply = [set, min, max](float value)
+        {
+            if (set)
+                set(std::clamp(static_cast<int>(std::lround(value)), min, max));
+        };
+        Ref<UIDragScalar> field = SliderField(static_cast<float>(get ? get() : min), static_cast<float>(min), static_cast<float>(max),
+                                              applyOnRelease ? std::function<void(float)>() : std::function<void(float)>(apply));
+        if (applyOnRelease)
+            field->OnCommitted = apply; // (costly to apply: once, when the drag is let go or the value typed)
+        field->Format = "{:.0f}";
+        field->Step = 1.0f;
+        AppendSync(*field, [field = field.get(), get]()
+        {
+            if (get && !field->IsInteracting())
+                field->Value = static_cast<float>(get());
+        });
+        return field;
     }
 
     Ref<UIElement> UIPropertyRows::Check(const std::string& label, std::function<bool()> get, std::function<void(bool)> set, const std::string& tooltip)
@@ -458,24 +596,7 @@ namespace NoxUI
     Ref<UIElement> UIPropertyRows::Int(const std::string& label, std::function<int()> get, std::function<void(int)> set, int min, int max,
                                        const std::string& tooltip, bool applyOnRelease)
     {
-        const auto apply = [set, min, max](float value)
-        {
-            if (set)
-                set(std::clamp(static_cast<int>(std::lround(value)), min, max));
-        };
-        Ref<UIDragScalar> field = SliderField(static_cast<float>(get ? get() : min), static_cast<float>(min), static_cast<float>(max),
-                                              applyOnRelease ? std::function<void(float)>() : std::function<void(float)>(apply));
-        if (applyOnRelease)
-            field->OnCommitted = apply; // (costly to apply: once, when the drag is let go or the value typed)
-        field->Format = "{:.0f}";
-        field->Step = 1.0f;
-        Ref<UIElement> row = Row(label, ValueBox(m_Context, field, true, m_Style.SliderWidth), tooltip);
-        AppendSync(*field, [field = field.get(), get]()
-        {
-            if (get && !field->IsInteracting())
-                field->Value = static_cast<float>(get());
-        });
-        return row;
+        return Row(label, ValueBox(m_Context, IntField(std::move(get), std::move(set), min, max, applyOnRelease), true, m_Style.SliderWidth), tooltip);
     }
 
     Ref<UIElement> UIPropertyRows::Choice(const std::string& label, std::vector<std::string> items, std::function<int()> get, std::function<void(int)> set,
@@ -503,7 +624,8 @@ namespace NoxUI
         }));
         color->ShowAlpha = false;
         color->WidthMode = UISizeMode::Fill;
-        color->MaxSize.x = std::min(color->MaxSize.x, m_Style.ChoiceWidth);
+        if (m_Style.ChoiceWidth > 0.0f) // (0: no cap, the editor fills the value column)
+            color->MaxSize.x = std::min(color->MaxSize.x, m_Style.ChoiceWidth);
         Ref<UIElement> row = Row(label, color, tooltip);
         AppendSync(*color, [color = color.get(), target]()
         {
@@ -523,7 +645,8 @@ namespace NoxUI
                 onChange();
         }));
         color->WidthMode = UISizeMode::Fill;
-        color->MaxSize.x = std::min(color->MaxSize.x, m_Style.ChoiceWidth);
+        if (m_Style.ChoiceWidth > 0.0f) // (0: no cap, the editor fills the value column)
+            color->MaxSize.x = std::min(color->MaxSize.x, m_Style.ChoiceWidth);
         Ref<UIElement> row = Row(label, color, tooltip);
         AppendSync(*color, [color = color.get(), target]()
         {
@@ -538,7 +661,8 @@ namespace NoxUI
     {
         Ref<UITextInput> input(new UITextInput(*target, placeholder));
         input->WidthMode = UISizeMode::Fill;
-        input->MaxSize.x = std::min(input->MaxSize.x, m_Style.TextWidth);
+        if (m_Style.TextWidth > 0.0f) // (0: no cap, the field fills the value column)
+            input->MaxSize.x = std::min(input->MaxSize.x, m_Style.TextWidth);
         input->OnChanged = [target, onChange](const std::string& v)
         {
             *target = v;
@@ -559,6 +683,11 @@ namespace NoxUI
         Ref<UILabel> label = ColoredLabel(text ? text() : std::string(), 15.0f, MutedOr(m_Context, color));
         label->WordWrap = true;
         label->WidthMode = UISizeMode::Fill;
+        label->StyleClass = "PropertyNote";
+        label->PaddingFromStyle = true;
+        // An empty status line takes no room (collapsed, not hidden: ShowWhen keeps Visible for itself, and a card draws no
+        // divider for it).
+        label->Visibility = label->Text.empty() ? UIVisibility::Collapsed : UIVisibility::Visible;
         m_Body->AddChild(label);
         AppendSync(*label, [label = label.get(), text]()
         {
@@ -568,6 +697,9 @@ namespace NoxUI
                 if (next != label->Text)
                     label->Text = std::move(next);
             }
+            const UIVisibility visibility = label->Text.empty() ? UIVisibility::Collapsed : UIVisibility::Visible;
+            if (label->Visibility != visibility)
+                label->Visibility = visibility;
         });
         return label;
     }
@@ -577,6 +709,8 @@ namespace NoxUI
         Ref<UILabel> label = ColoredLabel(text, 15.0f, MutedOr(m_Context, color));
         label->WordWrap = true;
         label->WidthMode = UISizeMode::Fill;
+        label->StyleClass = "PropertyNote";
+        label->PaddingFromStyle = true;
         m_Body->AddChild(label);
         return label;
     }
@@ -642,6 +776,6 @@ namespace NoxUI
     void UIPropertyRow::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(LabelRatio, MinLabelWidth, MaxLabelWidth, StackBelowWidth, LabelIndent, Gap, StackGap, m_Label, m_Value);
+        h(LabelRatio, MinLabelWidth, MaxLabelWidth, StackBelowWidth, StackWhenCramped, LabelIndent, Gap, StackGap, PadY, m_Label, m_Value);
     }
 }

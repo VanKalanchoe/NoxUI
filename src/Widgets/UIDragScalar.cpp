@@ -74,10 +74,22 @@ namespace NoxUI
         return FontSize > 0.0f ? FontSize : GetResolvedStyle().FontSize;
     }
 
+    float UIDragScalar::PrefixBadge() const
+    {
+        return Prefix.empty() ? 0.0f : GetResolvedStyle().Metric("prefix_badge", 0.0f);
+    }
+
+    float UIDragScalar::PrefixInset() const
+    {
+        return GetResolvedStyle().Metric("prefix_inset", 6.0f);
+    }
+
     float UIDragScalar::PrefixWidth() const
     {
         if (Prefix.empty())
             return 0.0f;
+        if (const float badge = PrefixBadge(); badge > 0.0f)
+            return PrefixInset() + badge;
         const float fontSize = std::max(13.0f, TextSize() - 1.0f);
         const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, fontSize);
         return std::max(19.0f, pSize.x + 10.0f);
@@ -97,7 +109,7 @@ namespace NoxUI
         const UIRect& b = GetBounds();
         if (Prefix.empty())
             return b.Min.x + style.Padding.Left + (Stripe.a > 0.0f ? 3.0f : 0.0f);
-        return b.Min.x + PrefixWidth() + 5.0f;
+        return b.Min.x + PrefixWidth() + (PrefixBadge() > 0.0f ? PrefixInset() : 5.0f);
     }
 
     void UIDragScalar::BeginEdit()
@@ -456,7 +468,20 @@ namespace NoxUI
         const glm::vec4 radii = style.CornerRadius.ToVec4();
         float tagRight = b.Min.x;
 
-        if (!Prefix.empty())
+        if (const float badge = PrefixBadge(); badge > 0.0f)
+        {
+            // The letter in a small square inside the field, the field's own fill around it.
+            const float x0 = b.Min.x + PrefixInset();
+            const float y0 = std::round((b.Min.y + b.Max.y - badge) * 0.5f);
+            const bool hot = m_HoverPrefix && IsEnabled();
+            const UIColor badgeFill = theme.GetToken(hot ? "AxisBadgeHover" : "AxisBadge", theme.GetToken("AxisBadge", PrefixColor));
+            drawList.AddRoundedRect({ x0, y0 }, { x0 + badge, y0 + badge }, badgeFill, glm::vec4(style.Metric("prefix_badge_radius", 5.0f)));
+            const float letterSize = style.Metric("prefix_font_size", std::max(11.0f, TextSize() - 3.0f));
+            const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, letterSize);
+            drawList.AddText(Prefix, nullptr, { x0 + (badge - pSize.x) * 0.5f, y0 + (badge - pSize.y) * 0.5f }, letterSize,
+                             theme.GetToken("AxisBadgeText", { 1.0f, 1.0f, 1.0f, 1.0f }));
+        }
+        else if (!Prefix.empty())
         {
             const float tagW = PrefixWidth();
             const float prefixFontSize = std::max(13.0f, TextSize() - 1.0f);
@@ -487,7 +512,8 @@ namespace NoxUI
         if (ShowFill && HasRange() && !m_Editing)
         {
             const float t = std::clamp((Value - Min) / (Max - Min), 0.0f, 1.0f);
-            const float left = tagRight + (Prefix.empty() ? 1.0f : 0.0f);
+            const bool tag = tagRight > b.Min.x; // (a full-height prefix tag: the fill starts after it, square)
+            const float left = tagRight + (tag ? 0.0f : 1.0f);
             const float right = left + (b.Max.x - 1.0f - left) * t;
             if (right > left + 0.5f)
             {
@@ -499,24 +525,38 @@ namespace NoxUI
                 drawList.AddRoundedRect(
                     { left, b.Min.y + 1.0f }, { right, b.Max.y - 1.0f },
                     fill,
-                    { Prefix.empty() ? radii.x : 0.0f, full ? radii.y : 0.0f, full ? radii.z : 0.0f, Prefix.empty() ? radii.w : 0.0f });
-                // The value's edge, so the end of the fill reads as a handle.
-                if (!full)
-                    drawList.AddRoundedRect({ right - 1.5f, b.Min.y + 2.0f }, { right, b.Max.y - 2.0f }, { accent.r, accent.g, accent.b, lit ? 1.0f : 0.85f });
+                    { tag ? 0.0f : radii.x, full ? radii.y : 0.0f, full ? radii.z : 0.0f, tag ? 0.0f : radii.w });
+                // The value's edge, so the end of the fill reads as a handle ("SliderEdge": a theme without one gets the accent; a
+                // see-through one draws none -- the flat slider field, where the fill alone shows the value).
+                const UIColor edge = theme.GetToken("SliderEdge", { accent.r, accent.g, accent.b, lit ? 1.0f : 0.85f });
+                if (!full && edge.a > 0.0f)
+                    drawList.AddRoundedRect({ right - 1.5f, b.Min.y + 2.0f }, { right, b.Max.y - 2.0f }, edge);
             }
         }
 
+        // While typing: the theme's focus edge ("FocusEdge", as a text field's; the accent in a theme without one).
         if (m_Editing)
-            drawList.AddRoundedRect(b.Min, b.Max, { 0.0f, 0.0f, 0.0f, 0.0f }, radii, 1.5f, accent);
+            drawList.AddRoundedRect(b.Min, b.Max, { 0.0f, 0.0f, 0.0f, 0.0f }, radii, 1.0f, theme.GetToken("FocusEdge", accent));
 
-        drawList.PushClipRect({ textLeft - 2.0f, b.Min.y + 1.0f }, { b.Max.x - 2.0f, b.Max.y - 1.0f }, radii);
+        float suffixRoom = 0.0f;
+        if (!Suffix.empty() && !m_Editing)
+        {
+            // The unit at the right in the theme's faint text; the number is clipped before it.
+            const float size = std::max(10.0f, TextSize() - 2.0f);
+            const UIVec2 ts = UILabel::MeasureText(Suffix, nullptr, size);
+            const float right = b.Max.x - GetResolvedStyle().Padding.Right;
+            drawList.AddText(Suffix, nullptr, { right - ts.x, b.Min.y + (b.Height() - ts.y) * 0.5f }, size,
+                             theme.GetToken("TextFaint", theme.GetToken("TextMuted", { 0.5f, 0.52f, 0.58f, 1.0f })));
+            suffixRoom = ts.x + 10.0f + GetResolvedStyle().Padding.Right - 2.0f;
+        }
+        drawList.PushClipRect({ textLeft - 2.0f, b.Min.y + 1.0f }, { b.Max.x - 2.0f - suffixRoom, b.Max.y - 1.0f }, radii);
 
         std::string display = m_Editing ? m_EditText : DisplayText();
         if (!m_Editing)
         {
             // Too wide for the field (a narrow inspector): fewer decimals until it fits -- 123.456 -> 123.46 -> 123.5 -> 123 --
             // so the whole number stays readable; typing into the field shows every digit.
-            const float available = (b.Max.x - 2.0f) - textLeft;
+            const float available = (b.Max.x - 2.0f - suffixRoom) - textLeft;
             const size_t dot = display.find('.');
             if (dot != std::string::npos && display.find_first_of("eE") == std::string::npos &&
                 UILabel::MeasureText(display, nullptr, TextSize()).x > available)
@@ -566,7 +606,7 @@ namespace NoxUI
     {
         UIElement::HashState(h);
         const bool caretVisible = m_Editing && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
-        h(Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, DefaultValue, ResetOnPrefixClick, Format, TrimZeros);
+        h(Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, DefaultValue, ResetOnPrefixClick, Format, TrimZeros, Suffix);
         h(m_HoverPrefix, m_Pressed, m_Scrubbing, m_PressX, m_ScrubValue, m_Editing, m_SelectAll, m_EditText, m_Cursor, caretVisible);
     }
 }

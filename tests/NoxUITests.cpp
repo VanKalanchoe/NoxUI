@@ -2243,6 +2243,365 @@ static void TestSettingsView()
     ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
 }
 
+// U9c: a settings page is one centred column; cards of rows (title row, dividers, search by title or row); a group's label once;
+// rows with several editors; pick-one rows and picture cards; a segmented control with none picked; suffixes in fields.
+// A setting's details (Group) are indented, but their editors start at the same x as the setting's own (the indent comes out of
+// the label column), with a label column of a ratio and with a fixed one (label_min = label_max, the settings pages); an empty
+// status line (Text) takes no room and a non-empty one does.
+// A horizontal stack laid out one under the other (narrower than StackBelowWidth) with StackedFullWidth: its children span the
+// whole width, their max width (MaxSize or the style's max_width) aside; side by side, or without the flag, the cap holds.
+// A UIBadge given a theme class of its own ("Pill") is drawn by the style: its padding, height, solid fill and text colour; an
+// image with CornerRadiusFromStyle takes its class's corners.
+static void TestStyledBadge()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    Ref<UIStackBox> row(new UIStackBox(UIOrientation::Horizontal, 8.0f));
+    Ref<UIBadge> pill(new UIBadge("Sample"));
+    pill->StyleClass = "Pill";
+    Ref<UIBadge> tint(new UIBadge("Old"));
+    Ref<UIImage> image(new UIImage(kInvalidTextureID, { 96.0f, 54.0f }));
+    image->StyleClass = "Pill";
+    image->CornerRadiusFromStyle = true;
+    row->AddChild(pill);
+    row->AddChild(tint);
+    row->AddChild(image);
+    ctx.SetRoot(row);
+    ctx.UpdateAndRender(dl, { 600.0f, 200.0f }, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, { 600.0f, 200.0f }, 1.0f / 60.0f);
+    const UIStyleBox pillStyle = ctx.GetTheme()->Resolve("Pill", "", UIState::Normal);
+    CHECK(std::abs(pill->Padding.Left - pillStyle.Padding.Left) < 0.01f && pill->DrawBackground);
+    CHECK(std::abs(pill->GetBounds().Height() - 24.0f) < 0.5f);
+    const auto* label = dynamic_cast<const UILabel*>(pill->GetChildren().at(0).get());
+    CHECK(label && label->UseColorOverride && label->ColorOverride == pillStyle.TextColor);
+    CHECK(!tint->DrawBackground); // (no class of its own: the tinted pill as before)
+    bool solidFill = false;
+    for (const auto& primitive : dl.GetPrimitives())
+        if (primitive.color0 == glm::vec4(pillStyle.FillColor))
+            solidFill = true;
+    CHECK(solidFill);
+}
+
+static void TestStackedFullWidth()
+{
+    using namespace NoxUI;
+    for (const bool flag : { false, true })
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        UIDrawList dl;
+        Ref<UIStackBox> row(new UIStackBox(UIOrientation::Horizontal, 10.0f));
+        row->WidthMode = UISizeMode::Fill;
+        row->StackBelowWidth = 500.0f;
+        row->StackedFullWidth = flag;
+        Ref<UILabel> title(new UILabel("Projects"));
+        Ref<UIElement> capped(new UIElement());
+        capped->WidthMode = UISizeMode::Fill;
+        capped->MaxSize.x = 200.0f;
+        Ref<UIElement> styled(new UIElement());
+        styled->WidthMode = UISizeMode::Fill;
+        styled->InlineStyle.MaxWidth = 150.0f;
+        row->AddChild(title);
+        row->AddChild(capped);
+        row->AddChild(styled);
+        ctx.SetRoot(row);
+        ctx.UpdateAndRender(dl, { 800.0f, 400.0f }, 1.0f / 60.0f);
+        ctx.UpdateAndRender(dl, { 800.0f, 400.0f }, 1.0f / 60.0f);
+        CHECK(capped->GetBounds().Width() <= 200.5f && styled->GetBounds().Width() <= 150.5f); // (side by side: capped either way)
+        ctx.UpdateAndRender(dl, { 400.0f, 400.0f }, 1.0f / 60.0f);
+        ctx.UpdateAndRender(dl, { 400.0f, 400.0f }, 1.0f / 60.0f);
+        CHECK(capped->GetBounds().Min.y > title->GetBounds().Max.y - 0.5f); // (one under the other)
+        if (flag)
+            CHECK(std::abs(capped->GetBounds().Width() - 400.0f) < 0.5f && std::abs(styled->GetBounds().Width() - 400.0f) < 0.5f);
+        else
+            CHECK(capped->GetBounds().Width() <= 200.5f && styled->GetBounds().Width() <= 150.5f);
+    }
+}
+
+// A wrap box takes its gaps from its style (gap, metric row_gap), and a one-value padding list ([8]) is 8 on every side.
+static void TestWrapBoxStyleGap()
+{
+    using namespace NoxUI;
+    const auto path = std::filesystem::temp_directory_path() / "noxui_wrap_gap_test.nstyle";
+    {
+        std::ofstream out(path);
+        out << "styles:\n  Keys:\n    gap: 10\n    padding: [8]\n    metrics:\n      row_gap: 4\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromFile(path));
+    std::filesystem::remove(path);
+    const UIStyleBox keys = theme->Resolve("Keys", "", UIState::Normal);
+    CHECK(keys.Padding.Left == 8.0f && keys.Padding.Top == 8.0f && keys.Padding.Right == 8.0f && keys.Padding.Bottom == 8.0f);
+
+    UIContext ctx;
+    ctx.SetTheme(theme);
+    UIDrawList dl;
+    Ref<UIWrapBox> box(new UIWrapBox(0.0f, 0.0f));
+    box->StyleClass = "Keys";
+    std::vector<Ref<UIElement>> chips;
+    for (int i = 0; i < 3; ++i)
+    {
+        Ref<UIElement> chip(new UIElement());
+        chip->WidthMode = UISizeMode::Fixed;
+        chip->HeightMode = UISizeMode::Fixed;
+        chip->FixedSize = { 100.0f, 20.0f };
+        box->AddChild(chip);
+        chips.push_back(chip);
+    }
+    ctx.SetRoot(box);
+    ctx.UpdateAndRender(dl, { 230.0f, 200.0f }, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, { 230.0f, 200.0f }, 1.0f / 60.0f);
+    CHECK(std::abs(chips[1]->GetBounds().Min.x - chips[0]->GetBounds().Max.x - 10.0f) < 0.5f); // (gap between chips)
+    CHECK(std::abs(chips[2]->GetBounds().Min.y - chips[0]->GetBounds().Max.y - 4.0f) < 0.5f);  // (row_gap between lines)
+}
+
+static void TestIndentedRowsLineUp()
+{
+    using namespace NoxUI;
+    for (const bool fixedLabel : { false, true })
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        UIDrawList dl;
+        Ref<UIStackBox> body(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        body->WidthMode = UISizeMode::Fill;
+        UIPropertyRows rows(body, &ctx);
+        UIPropertyRows::Style style;
+        if (fixedLabel)
+            style.MinLabelWidth = style.MaxLabelWidth = 200.0f;
+        rows.SetStyle(style);
+        bool on = true;
+        float bias = 0.5f;
+        std::string status;
+        Ref<UIElement> parent = rows.Check("Shadows", [&]() { return on; }, [&](bool v) { on = v; });
+        UIPropertyRows details = rows.Group();
+        Ref<UIElement> child = details.Slider("Depth Bias", [&]() { return bias; }, [&](float v) { bias = v; }, 0.0f, 2.0f);
+        UIPropertyRows deeper = details.Group();
+        Ref<UIElement> grandChild = deeper.Slider("Normal Bias", [&]() { return bias; }, [&](float v) { bias = v; }, 0.0f, 2.0f);
+        Ref<UIElement> line = rows.Text([&]() { return status; });
+        ctx.SetRoot(body);
+        ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+        ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+        auto valueX = [](const Ref<UIElement>& row) { return row->GetChildren().at(1)->GetBounds().Min.x; };
+        CHECK(std::abs(child->GetBounds().Min.x - parent->GetBounds().Min.x - 14.0f) < 0.5f); // (indented: the theme's PropertyGroup padding)
+        CHECK(std::abs(grandChild->GetBounds().Min.x - parent->GetBounds().Min.x - 28.0f) < 0.5f);
+        CHECK(std::abs(valueX(child) - valueX(parent)) < 0.5f);
+        CHECK(std::abs(valueX(grandChild) - valueX(parent)) < 0.5f);
+        CHECK(line->IsCollapsed());
+        status = "Needs ray tracing.";
+        ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+        ctx.UpdateAndRender(dl, { 900.0f, 600.0f }, 1.0f / 60.0f);
+        CHECK(!line->IsCollapsed() && line->GetBounds().Height() > 10.0f);
+    }
+}
+
+static void TestStackWhenCramped()
+{
+    // A row stacks its label above an editor whose MinimumWidth does not fit beside it (three number fields), never above one that
+    // shrinks without losing anything (a button showing a name), and only with StackWhenCramped (stack_cramped) on.
+    using namespace NoxUI;
+    for (const bool cramped : { true, false })
+    {
+        UIContext ctx;
+        ctx.SetTheme(UITheme::CreateDefault());
+        UIDrawList dl;
+        Ref<UIStackBox> body(new UIStackBox(UIOrientation::Vertical, 0.0f));
+        body->WidthMode = UISizeMode::Fill;
+        UIPropertyRows rows(body, &ctx);
+        Ref<UIStackBox> xyz(new UIStackBox(UIOrientation::Horizontal, 4.0f));
+        for (const char* axis : { "X", "Y", "Z" })
+        {
+            Ref<UIDragScalar> field(new UIDragScalar(35.5f));
+            field->Prefix = axis;
+            field->MinSize.x = 70.0f;
+            xyz->AddChild(field);
+        }
+        Ref<UIButton> wide(new UIButton("bistro_LMBR_00_Glass_Wine_Long_Name.nmat")); // (a name: it elides in its middle)
+        wide->TextElide = UITextElide::Middle;
+        wide->AutoIcon = false;
+        Ref<UIElement> vectorRow = rows.Row("Location", xyz);
+        Ref<UIElement> buttonRow = rows.Row("Mode", wide);
+        for (const Ref<UIElement>& row : { vectorRow, buttonRow })
+            static_cast<UIPropertyRow*>(row.get())->StackWhenCramped = cramped;
+        ctx.SetRoot(body);
+        auto stacked = [](const Ref<UIElement>& row)
+        {
+            const auto& c = row->GetChildren();
+            return c.at(1)->GetBounds().Min.y >= c.at(0)->GetBounds().Max.y - 0.5f;
+        };
+        for (const float width : { 300.0f, 900.0f })
+        {
+            ctx.UpdateAndRender(dl, { width, 600.0f }, 1.0f / 60.0f);
+            ctx.UpdateAndRender(dl, { width, 600.0f }, 1.0f / 60.0f);
+            CHECK(xyz->MinimumWidth() >= 3.0f * 70.0f + 8.0f - 0.5f);
+            CHECK(stacked(vectorRow) == (cramped && width < 400.0f));
+            CHECK(!stacked(buttonRow));
+            CHECK(wide->MinimumWidth() < 1.0f);
+        }
+    }
+}
+
+static void TestButtonMinimumWidth()
+{
+    // An action button's minimum is its label and at most min_pad (6) of padding a side; its desired width keeps the full padding.
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    Ref<UIButton> edit(new UIButton("Edit"));
+    edit->AutoIcon = false;
+    Ref<UIStackBox> root(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    root->AddChild(edit);
+    ctx.SetRoot(root);
+    ctx.UpdateAndRender(dl, { 400.0f, 200.0f }, 1.0f / 60.0f);
+    const float label = UILabel::MeasureText("Edit", nullptr, edit->GetStyle().FontSize).x;
+    CHECK(edit->MinimumWidth() >= label - 0.5f);
+    CHECK(edit->MinimumWidth() <= label + 12.5f);
+    CHECK(edit->MinimumWidth() <= edit->GetDesiredSize().x + 0.5f);
+}
+
+static void TestSettingsCardsAndChoices()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    auto click = [&](UIElement* element)
+    {
+        const UIVec2 at = element->GetBounds().Center();
+        ctx.OnPointerMove(at);
+        ctx.OnPointerDown(at, UIMouseButton::Left);
+        ctx.OnPointerUp(at, UIMouseButton::Left);
+        ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    };
+
+    Ref<UISettingsView> view(new UISettingsView());
+    std::string name = "Game", company = "Nox";
+    int width = 1920, height = 1080;
+    // Pages added out of their groups' order: each group's label shows once, its items together.
+    UIPropertyRows description = view->AddPage({ "description", "Description", "", "Project" }, "Description", "What players see.");
+    UIPropertyRows rendering = view->AddPage({ "rendering", "Rendering", "", "Engine" }, "Rendering", "");
+    UIPropertyRows game = view->AddPage({ "game", "Packaged Game", "", "Project" }, "Packaged Game", "");
+    UIPropertyRows gameCard = description.Card("Game", "lucide:gamepad-2", []() { return std::string("2 fields"); });
+    Ref<UIElement> nameRow = gameCard.String("Display Name", &name);
+    Ref<UIElement> companyRow = gameCard.String("Company", &company);
+    UIPropertyRows iconCard = description.Card("Icon");
+    Ref<UIElement> iconRow = iconCard.Note("No icon yet.");
+    rendering.Note("Quality");
+    UIPropertyRows window = game.Card("Window");
+    Ref<UIDragScalar> w = UIPropertyRows::IntField([&]() { return width; }, [&](int v) { width = v; }, 320, 16384);
+    Ref<UIDragScalar> h = UIPropertyRows::IntField([&]() { return height; }, [&](int v) { height = v; }, 240, 16384);
+    w->Suffix = "width";
+    Ref<UILabel> times(new UILabel("x"));
+    Ref<UIElement> resolution = window.Row("Resolution", { w, times, h });
+    view->Finish();
+    ctx.SetRoot(view);
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+
+    CHECK(view->GetSidebar()->GetVisibleIds() == (std::vector<std::string>{ "description", "game", "rendering" }));
+    int groupLabels = 0;
+    std::function<void(UIElement*)> countLabels = [&](UIElement* e)
+    {
+        if (auto* label = dynamic_cast<UILabel*>(e); label && (label->Text == "PROJECT" || label->Text == "ENGINE"))
+            ++groupLabels;
+        for (const auto& child : e->GetChildren())
+            countLabels(child.get());
+    };
+    countLabels(view->GetSidebar().get());
+    CHECK(groupLabels == 2);
+
+    // The page column: the theme's max_width, centred in the page area (the default theme: 880).
+    UIElement* page = description.GetBody()->GetParent();
+    CHECK(page && page->StyleClass == "SettingsPage");
+    const UIRect& sidebar = view->GetSidebar()->GetBounds();
+    const float areaMin = sidebar.Max.x, areaMax = 2000.0f;
+    CHECK(std::abs(page->GetBounds().Width() - 880.0f) < 0.5f);
+    const float left = page->GetBounds().Min.x - areaMin, right = areaMax - page->GetBounds().Max.x;
+    CHECK(std::abs(left - right) < 30.0f && left > 300.0f); // (centred; the scroll bar's room aside)
+
+    // A card: its padding from the style, a title row, the rows inside with the card's width.
+    UIElement* card = gameCard.GetCard().get();
+    CHECK(card->StyleClass == "SettingsCard" && card->GetChildren().size() == 3);
+    CHECK(std::abs(card->Padding.Left - 16.0f) < 0.01f);          // (the default theme's SettingsCard padding)
+    CHECK(std::abs(card->GetChildren().front()->GetBounds().Height() - 44.0f) < 0.5f); // title row height
+    CHECK(nameRow->GetBounds().Min.x >= card->GetBounds().Min.x + 15.5f && nameRow->GetBounds().Max.x <= card->GetBounds().Max.x - 15.5f);
+    CHECK(FindFirst<UILabel>(card->GetChildren().front().get()) != nullptr);
+
+    // Two editors in a row share the value column.
+    view->SetSelected("game");
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(std::abs(w->GetBounds().Width() - h->GetBounds().Width()) < 1.0f && w->GetBounds().Width() > 100.0f);
+    CHECK(h->GetBounds().Min.x > times->GetBounds().Max.x);
+    // A suffix changes what the field draws (its key) and leaves its value alone.
+    {
+        UIStateHasher a, b;
+        h->HashState(a);
+        h->Suffix = "height";
+        h->HashState(b);
+        CHECK(a.Value() != b.Value());
+    }
+
+    view->SetSelected("description");
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+
+    // Search: a row's label, a card's title, a card with nothing left hidden.
+    CHECK(view->CountMatches("description", "company") == 1);
+    CHECK(view->CountMatches("description", "game") == 2); // (the title matches: both rows)
+    view->GetSidebar()->SetQuery("company", true);
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(nameRow->Visibility == UIVisibility::Collapsed && companyRow->Visibility == UIVisibility::Visible);
+    CHECK(card->Visibility == UIVisibility::Visible && iconCard.GetCard()->Visibility == UIVisibility::Collapsed);
+    view->GetSidebar()->SetQuery("", true);
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(nameRow->Visibility == UIVisibility::Visible && iconCard.GetCard()->Visibility == UIVisibility::Visible);
+    (void)iconRow;
+    (void)resolution;
+
+    // Pick-one rows: a click picks, the picked row is "on".
+    int pickedScene = -1;
+    Ref<UIOptionList> scenes(new UIOptionList({ { "None", "An empty scene", "lucide:square-dashed" }, { "Level01", "Scenes/Level01.nox", "lucide:map" } },
+                                              0, [&](int i) { pickedScene = i; }));
+    Ref<UIPictureChoice> modes(new UIPictureChoice({ { "Windowed", "A window", {} }, { "Borderless", "", {} }, { "Fullscreen", "", {} } }, 1));
+    Ref<UISegmentedControl> presets(new UISegmentedControl({ "1280 x 720", "1920 x 1080" }, 1));
+    Ref<UIStackBox> column(new UIStackBox(UIOrientation::Vertical, 8.0f));
+    column->WidthMode = UISizeMode::Fill;
+    column->AddChild(scenes);
+    column->AddChild(modes);
+    column->AddChild(presets);
+    ctx.SetRoot(column);
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(scenes->GetChildren()[0]->StyleVariant == "on" && scenes->GetChildren()[1]->StyleVariant.empty());
+    click(scenes->GetChildren()[1].get());
+    CHECK(pickedScene == 1 && scenes->GetSelectedIndex() == 1 && scenes->GetChildren()[1]->StyleVariant == "on");
+    scenes->SetSelectedIndex(-1);
+    CHECK(scenes->GetChildren()[1]->StyleVariant.empty());
+
+    // Picture cards: as wide as each other side by side, one under the other when narrow (stack_below).
+    const auto& cards = modes->GetChildren();
+    CHECK(cards.size() == 3 && cards[1]->StyleVariant == "on");
+    CHECK(std::abs(cards[0]->GetBounds().Width() - cards[2]->GetBounds().Width()) < 1.0f);
+    CHECK(std::abs(cards[0]->GetBounds().Min.y - cards[2]->GetBounds().Min.y) < 0.5f);
+    CHECK(std::abs(cards[0]->GetChildren().front()->GetBounds().Height() - 84.0f) < 0.5f); // the picture's height (ChoicePicture)
+    click(cards[2].get());
+    CHECK(modes->GetSelectedIndex() == 2 && cards[2]->StyleVariant == "on" && cards[1]->StyleVariant.empty());
+    ctx.UpdateAndRender(dl, { 380.0f, 900.0f }, 1.0f / 60.0f);
+    CHECK(cards[2]->GetBounds().Min.y > cards[0]->GetBounds().Max.y);
+
+    // A segmented control with none picked (a resolution that is no preset); its segments fill its well's height.
+    presets->SetSelectedIndex(-1);
+    CHECK(presets->GetSelectedIndex() == -1);
+    for (const auto& segment : presets->GetChildren())
+        CHECK(segment->StyleVariant == "segment");
+    presets->SetSelectedIndex(0);
+    CHECK(presets->GetChildren()[0]->StyleVariant == "on");
+    ctx.UpdateAndRender(dl, { 2000.0f, 900.0f }, 1.0f / 60.0f);
+    const UIRect well = presets->GetBounds().Inset(presets->Padding);
+    CHECK(std::abs(presets->GetChildren()[0]->GetBounds().Height() - well.Height()) < 0.5f);
+}
+
 // CSS-like layout keys in the style (height, min/max width, align_self, gap, divider, metrics, YAML and CSS) and the display scale.
 static void TestStyleLayoutKeys()
 {
@@ -2251,8 +2610,10 @@ static void TestStyleLayoutKeys()
     {
         std::ofstream f(file);
         f << "styles:\n"
-             "  Button:\n    padding: [18, 4]\n    height: 40\n"
+             "  Button:\n    padding: [18, 4]\n    height: 40\n    fill: \"#101010\"\n"
+             "  \"Button:hover\":\n    fill: \"#202020\"\n"
              "  \"Button.compact\":\n    height: 34\n"
+             "  \"Button.inset\":\n    fill: \"#303030\"\n"
              "  Column:\n    max_width: 960\n    align_self: center\n    gap: 16\n    divider: \"#FF000080\"\n"
              "    metrics:\n      label_width: 200\n      stack_below: 300\n"
              "  Narrow:\n    min_width: 250\n";
@@ -2265,6 +2626,10 @@ static void TestStyleLayoutKeys()
     // the layout keys stay in every state, and a variant overrides only what it sets
     CHECK(theme->Resolve("Button", "", UIState::Hovered).Height == 40.0f);
     CHECK(theme->Resolve("Button", "compact", UIState::Normal).Height == 34.0f);
+    // a size-only variant keeps the base hover fill; a variant with its own fill keeps it under the mouse (no rule of its own)
+    const UIStyleBox compactHover = theme->Resolve("Button", "compact", UIState::Hovered);
+    CHECK(compactHover.Height == 34.0f && std::abs(compactHover.FillColor.r - 0x20 / 255.0f) < 0.01f);
+    CHECK(std::abs(theme->Resolve("Button", "inset", UIState::Hovered).FillColor.r - 0x30 / 255.0f) < 0.01f);
     Ref<UITheme> css = UITheme::CreateDefault();
     CHECK(css->LoadFromCssString("Page { max-width: 880; align-self: end; gap: 8; --label-width: 190; --stack-below: 420; }"));
     const UIStyleBox page = css->Resolve("Page", "", UIState::Normal);
@@ -2326,6 +2691,10 @@ static void TestStyleLayoutKeys()
         rows.SetStyle(st);
         Ref<UIElement> quality = rows.Choice("Quality", { "Low", "High" }, []() { return 1; }, [](int) {});
         Ref<UIElement> longRow = rows.Drag("Screen space reflections maximum distance", []() { return 1.0f; }, [](float) {}, 0.1f);
+        static std::string text = "Nox";
+        Ref<UIElement> textRow = rows.String("Company", &text, "", {});
+        static glm::vec3 tint(1.0f);
+        Ref<UIElement> colorRow = rows.Color3("Tint", &tint);
         rc.SetRoot(body);
         rc.UpdateAndRender(dl, { 900.0f, 400.0f }, 1.0f / 60.0f);
         rc.UpdateAndRender(dl, { 900.0f, 400.0f }, 1.0f / 60.0f);
@@ -2334,6 +2703,9 @@ static void TestStyleLayoutKeys()
         CHECK(std::abs(quality->GetBounds().Height() - 56.0f) < 0.5f);
         const UIRect label = longRow->GetChildren()[0]->GetBounds();
         CHECK(label.Width() <= 200.5f && label.Height() > 30.0f);
+        // (no width caps by default: a text field and a colour fill the value column too)
+        CHECK(std::abs(textRow->GetChildren()[1]->GetBounds().Max.x - 900.0f) < 0.5f && textRow->GetChildren()[1]->GetBounds().Width() > 600.0f);
+        CHECK(colorRow->GetChildren()[1]->GetBounds().Width() > 600.0f);
         std::error_code rec;
         std::filesystem::remove(rowsFile, rec);
     }
@@ -2357,6 +2729,49 @@ static void TestStyleLayoutKeys()
 
     std::error_code ec;
     std::filesystem::remove(file, ec);
+}
+
+// A container's passed-down variant gives an element with its own variant its sizes: an "on" button in a panel is as high as the
+// panel's other buttons and keeps its own fill; what the own variant sets itself wins.
+static void TestContextVariantLayout()
+{
+    using namespace NoxUI;
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromCssString(
+        "Button { height: 40; padding: 18 10; font-size: 16; background: #101010; }"
+        "Button.panel { height: 34; padding: 14 6; font-size: 15; }"
+        "Button.on { background: #505050; }"
+        "Button.tall { height: 50; }"
+        "Box { child-variant: panel; }"));
+    // (a CSS rule for a class the default theme already styles goes on top of it)
+    CHECK(theme->Resolve("Button", "", UIState::Normal).Height == 40.0f && theme->Resolve("Button", "on", UIState::Normal).Height == 40.0f);
+    UIContext ctx;
+    ctx.SetTheme(theme);
+    UIDrawList dl;
+    Ref<UIStackBox> box(new UIStackBox(UIOrientation::Horizontal, 4.0f));
+    box->StyleClass = "Box";
+    box->WidthMode = UISizeMode::Fill;
+    Ref<UIButton> plain(new UIButton("Plain"));
+    Ref<UIButton> on(new UIButton("On"));
+    on->StyleVariant = "on";
+    Ref<UIButton> tall(new UIButton("Tall"));
+    tall->StyleVariant = "tall";
+    box->AddChild(plain);
+    box->AddChild(on);
+    box->AddChild(tall);
+    ctx.SetRoot(box);
+    ctx.UpdateAndRender(dl, { 600.0f, 200.0f }, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, { 600.0f, 200.0f }, 1.0f / 60.0f);
+    CHECK(plain->GetStyle().Height == 34.0f && on->GetStyle().Height == 34.0f && on->GetStyle().FontSize == 15.0f);
+    CHECK(std::abs(on->GetStyle().FillColor.r - 0x50 / 255.0f) < 0.01f);
+    CHECK(tall->GetStyle().Height == 50.0f);
+    CHECK(std::abs(on->GetBounds().Height() - 34.0f) < 0.5f);
+    // Moved out of the panel, it takes the base size again.
+    box->RemoveChild(on);
+    ctx.SetRoot(on);
+    ctx.UpdateAndRender(dl, { 600.0f, 200.0f }, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, { 600.0f, 200.0f }, 1.0f / 60.0f);
+    CHECK(on->GetStyle().Height == 40.0f);
 }
 
 // A style's `font` (YAML and CSS): kept in every state like font_size, given to a button's text, overridden by the element's own
@@ -2667,9 +3082,17 @@ int main()
     TestButtonIcons();
     TestKeyChipAndCategorySidebar();
     TestSettingsView();
+    TestSettingsCardsAndChoices();
+    TestIndentedRowsLineUp();
+    TestWrapBoxStyleGap();
+    TestStackWhenCramped();
+    TestButtonMinimumWidth();
+    TestStackedFullWidth();
+    TestStyledBadge();
     TestStyleFontAndMaxWidth();
     TestResponsiveLayout();
     TestStyleLayoutKeys();
+    TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
 #ifdef NOXUI_HAS_EDITOR_TESTS

@@ -101,6 +101,8 @@ namespace NoxUI
                 return fallback;
             if (node.IsScalar())
                 return UIThickness::All(node.as<float>(fallback.Left));
+            if (node.IsSequence() && node.size() == 1) // ([8]: as 8)
+                return UIThickness::All(node[0].as<float>(fallback.Left));
             if (node.IsSequence() && node.size() == 2)
                 return UIThickness::Symmetric(node[0].as<float>(0.0f), node[1].as<float>(0.0f));
             if (node.IsSequence() && node.size() == 4)
@@ -423,6 +425,7 @@ namespace NoxUI
         surface.FillColor = theme->GetToken("Surface0");
         surface.FillColorBottom = surface.FillColor;
         theme->SetStyle("Surface", surface);
+        theme->SetStyle("SettingsView", surface); // (a settings window: the surface; a theme can give it a child_variant)
 
         UIStyleBox panel{};
         panel.FillColor = theme->GetToken("Surface0");
@@ -437,6 +440,7 @@ namespace NoxUI
         panel.TextColor = theme->GetToken("Text");
         panel.FontSize = 18.0f;
         theme->SetStyle("Panel", panel);
+        theme->SetStyle("DockPanel", panel); // (docked and floating panels: UIDockSpace)
 
         UIStyleBox card{};
         card.FillColor = theme->GetToken("Surface1");
@@ -575,6 +579,27 @@ namespace NoxUI
         sectionHeaderHover.FillColor = theme->GetToken("Surface2");
         sectionHeaderHover.BorderColor = theme->GetToken("Accent");
         theme->SetStyle("SectionHeader:hover", sectionHeaderHover);
+
+        // A collapsible card (UICollapsibleCard): its title row (the section header's band), the title (chevron 5 px in, title 22 px
+        // in), the rows under it and the "..." button.
+        UIStyleBox cardHeaderRow = sectionHeader;
+        cardHeaderRow.Padding = UIThickness::Symmetric(8.0f, 5.0f);
+        cardHeaderRow.Gap = 4.0f;
+        theme->SetStyle("CardHeaderRow", cardHeaderRow);
+        UIStyleBox cardHeader = sectionHeader;
+        cardHeader.Padding = { 5.0f, 2.0f, 8.0f, 2.0f };
+        cardHeader.Gap = 9.0f;
+        theme->SetStyle("CardHeader", cardHeader);
+        UIStyleBox cardBody = panel;
+        cardBody.Padding = UIThickness::All(8.0f);
+        cardBody.Gap = 6.0f;
+        theme->SetStyle("CardBody", cardBody);
+        {
+            UIStylePatch cardMore{};
+            cardMore.Width = 24.0f;
+            cardMore.Height = 22.0f;
+            theme->SetRule(".CardMore", cardMore);
+        }
 
         UIStyleBox treeView = panel;
         treeView.ShadowBlur = 0.0f;
@@ -722,6 +747,104 @@ namespace NoxUI
         sidebarItemOn.FillColorBottom = sidebarItemOn.FillColor;
         theme->SetStyle("SidebarItem.on", sidebarItemOn);
         theme->SetStyle("SidebarItem.on:hover", sidebarItemOn);
+
+        // A settings window's page area, page column, the space between its cards, a card of settings and its title row
+        // (UISettingsView, UIPropertyRows::Card).
+        UIStyleBox settingsMain = background;
+        settingsMain.Padding = UIThickness{ 32.0f, 24.0f, 32.0f, 32.0f };
+        theme->SetStyle("SettingsMain", settingsMain);
+        UIStyleBox settingsPage{};
+        settingsPage.MaxWidth = 880.0f;
+        settingsPage.AlignSelf = UIAlignment::Center;
+        theme->SetStyle("SettingsPage", settingsPage);
+        UIStyleBox settingsPageBody{};
+        settingsPageBody.Gap = 12.0f;
+        theme->SetStyle("SettingsPageBody", settingsPageBody);
+        UIStyleBox settingsCard = card;
+        settingsCard.Padding = UIThickness{ 16.0f, 2.0f, 16.0f, 8.0f };
+        settingsCard.DividerColor = theme->GetToken("Border");
+        theme->SetStyle("SettingsCard", settingsCard);
+        UIStyleBox propertyGroup{};
+        propertyGroup.Metrics = { { "divider_before", 0.0f } }; // (a setting's details stay with it in a card)
+        propertyGroup.Padding = UIThickness{ 14.0f, 0.0f, 0.0f, 0.0f }; // (the indent of a setting's details)
+        theme->SetStyle("PropertyGroup", propertyGroup);
+        propertyGroup.Padding.Left = 24.0f; // (settings pages: wider rows, a deeper indent)
+        theme->SetStyle("PropertyGroup.page", propertyGroup);
+        theme->SetStyle("PropertyGroup.pagecard", propertyGroup);
+        UIStyleBox propertyNote{}; // (UIPropertyRows::Text / Note: room above and below between a card's dividers)
+        propertyNote.Padding = UIThickness{ 0.0f, 2.0f, 0.0f, 2.0f };
+        theme->SetStyle("PropertyNote", propertyNote);
+        propertyNote.Padding = UIThickness{ 0.0f, 10.0f, 0.0f, 10.0f };
+        theme->SetStyle("PropertyNote.pagecard", propertyNote);
+        // A solid chip with white text (UIBadge given this class: "Sample", "Yours"), one step lighter than a card.
+        UIStyleBox pill{};
+        pill.FillColor = theme->GetToken("Surface2");
+        pill.FillColorBottom = pill.FillColor;
+        pill.BorderColor = pill.FillColor;
+        pill.BorderThickness = 0.0f;
+        pill.CornerRadius = UICornerRadius::All(12.0f);
+        pill.Padding = UIThickness{ 10.0f, 0.0f, 10.0f, 0.0f };
+        pill.Height = 24.0f;
+        pill.TextColor = theme->GetToken("Text");
+        pill.FontSize = 12.5f;
+        theme->SetStyle("Pill", pill);
+        UIStyleBox settingsCardTitle{};
+        settingsCardTitle.Height = 44.0f;
+        settingsCardTitle.Gap = 10.0f;
+        theme->SetStyle("SettingsCardTitle", settingsCardTitle);
+
+        // Pick-one rows and picture cards (UIOptionList, UIPictureChoice); the picked one is "on".
+        UIStyleBox choiceRow{};
+        choiceRow.FillColor = { 0.0f, 0.0f, 0.0f, 0.0f };
+        choiceRow.FillColorBottom = choiceRow.FillColor;
+        choiceRow.BorderThickness = 0.0f;
+        choiceRow.CornerRadius = UICornerRadius::All(6.0f);
+        choiceRow.Padding = UIThickness::Symmetric(12.0f, 8.0f);
+        choiceRow.Gap = 14.0f;
+        choiceRow.TextColor = theme->GetToken("Text");
+        choiceRow.FontSize = 16.0f;
+        theme->SetStyle("ChoiceRow", choiceRow);
+        UIStyleBox choiceRowHover = choiceRow;
+        choiceRowHover.FillColor = theme->GetToken("Surface2");
+        choiceRowHover.FillColorBottom = choiceRowHover.FillColor;
+        theme->SetStyle("ChoiceRow:hover", choiceRowHover);
+        UIStyleBox choiceRowOn = choiceRow;
+        choiceRowOn.FillColor = theme->GetToken("Surface2");
+        choiceRowOn.FillColorBottom = choiceRowOn.FillColor;
+        theme->SetStyle("ChoiceRow.on", choiceRowOn);
+        theme->SetStyle("ChoiceRow.on:hover", choiceRowOn);
+        UIStyleBox choiceThumb{};
+        choiceThumb.FillColor = theme->GetToken("Surface2");
+        choiceThumb.FillColorBottom = choiceThumb.FillColor;
+        choiceThumb.BorderThickness = 0.0f;
+        choiceThumb.CornerRadius = UICornerRadius::All(6.0f);
+        theme->SetStyle("ChoiceThumb", choiceThumb);
+        UIStyleBox pictureChoice{};
+        pictureChoice.Gap = 12.0f;
+        pictureChoice.Metrics = { { "stack_below", 420.0f } };
+        theme->SetStyle("PictureChoice", pictureChoice);
+        UIStyleBox choiceCard = card;
+        choiceCard.BorderThickness = 1.5f;
+        choiceCard.Padding = UIThickness{ 10.0f, 10.0f, 10.0f, 12.0f };
+        choiceCard.Gap = 4.0f;
+        theme->SetStyle("ChoiceCard", choiceCard);
+        UIStyleBox choiceCardHover = choiceCard;
+        choiceCardHover.FillColor = theme->GetToken("Surface2");
+        choiceCardHover.FillColorBottom = choiceCardHover.FillColor;
+        theme->SetStyle("ChoiceCard:hover", choiceCardHover);
+        UIStyleBox choiceCardOn = choiceCard;
+        choiceCardOn.BorderColor = theme->GetToken("Accent");
+        theme->SetStyle("ChoiceCard.on", choiceCardOn);
+        UIStyleBox choiceCardOnHover = choiceCardHover;
+        choiceCardOnHover.BorderColor = theme->GetToken("Accent");
+        theme->SetStyle("ChoiceCard.on:hover", choiceCardOnHover);
+        UIStyleBox choicePicture{};
+        choicePicture.FillColor = theme->GetToken("Background");
+        choicePicture.FillColorBottom = choicePicture.FillColor;
+        choicePicture.BorderThickness = 0.0f;
+        choicePicture.CornerRadius = UICornerRadius::All(4.0f);
+        choicePicture.Height = 84.0f;
+        theme->SetStyle("ChoicePicture", choicePicture);
 
         // A bound key, mouse button or gamepad input (UIKeyChip).
         UIStyleBox keyChip = sidebarItem;
@@ -894,8 +1017,19 @@ namespace NoxUI
 
         rebind("Background", bg, border, text);
         rebind("Surface",    surf0, border, text);
+        rebind("SettingsView", surf0, border, text);
+        rebind("SettingsMain", bg, border, text);
+        rebind("SettingsCard", surf1, border, text);
+        rebind("ChoiceCard", surf1, border, text);
+        rebind("ChoicePicture", bg, border, text);
+        {
+            UIStyleBox settingsCard = theme->Resolve("SettingsCard", "", UIState::Normal);
+            settingsCard.DividerColor = border; // (the light theme's line between a card's rows)
+            theme->SetStyle("SettingsCard", settingsCard);
+        }
         rebind("Label",      { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, text);
         rebind("Panel",      surf0, border, text);
+        rebind("DockPanel",  surf0, border, text);
         rebind("Card",       surf1, border, text);
         rebind("TopBar",     surf1, border, text);
         rebind("Button",     surf1, border, text);
@@ -1312,6 +1446,41 @@ namespace NoxUI
         m_Rules[selector] = rule;
     }
 
+    void UITheme::ApplyContextLayout(UIStyleBox& box, std::string_view className, std::string_view contextVariant,
+                                     std::string_view ownVariant) const
+    {
+        if (contextVariant.empty() || contextVariant == ownVariant)
+            return;
+        auto rule = [&](std::string_view cls, std::string_view variant) -> const UIStylePatch*
+        {
+            std::string key(cls);
+            key += '.';
+            key += variant;
+            const auto it = m_Rules.find(key);
+            return it != m_Rules.end() ? &it->second : nullptr;
+        };
+        // (a theme without a Dropdown style draws drop-downs as buttons: Resolve's stand-in)
+        const bool dropdownAsButton = className == "Dropdown" && m_Styles.find(className) == m_Styles.end() && m_Rules.find(className) == m_Rules.end();
+        const std::string_view cls = dropdownAsButton ? std::string_view("Button") : className;
+        const UIStylePatch* context = rule(cls, contextVariant);
+        if (!context)
+            return;
+        const UIStylePatch* own = ownVariant.empty() ? nullptr : rule(cls, ownVariant);
+        auto take = [&](const auto& field, const auto& ownField, auto& target)
+        {
+            if (field && !(own && ownField))
+                target = *field;
+        };
+        take(context->Padding, own ? own->Padding : std::nullopt, box.Padding);
+        take(context->FontSize, own ? own->FontSize : std::nullopt, box.FontSize);
+        take(context->Height, own ? own->Height : std::nullopt, box.Height);
+        take(context->MinHeight, own ? own->MinHeight : std::nullopt, box.MinHeight);
+        take(context->Width, own ? own->Width : std::nullopt, box.Width);
+        take(context->MinWidth, own ? own->MinWidth : std::nullopt, box.MinWidth);
+        take(context->MaxWidth, own ? own->MaxWidth : std::nullopt, box.MaxWidth);
+        take(context->Gap, own ? own->Gap : std::nullopt, box.Gap);
+    }
+
     UIStyleBox UITheme::Resolve(std::string_view className, std::string_view variant, UIState state) const
     {
         static const std::vector<std::string> kEmptyClasses;
@@ -1408,7 +1577,13 @@ namespace NoxUI
             return false;
         };
 
-        applyFullIfFound(className);
+        if (applyFullIfFound(className))
+        {
+            // A CSS rule for a class the theme already has a full style for (the default theme's Button) goes on top of it. (YAML
+            // merges its rules into the full styles when it loads, so applying the same rule again changes nothing.)
+            if (auto rit = m_Rules.find(className); rit != m_Rules.end() && m_Styles.find(className) != m_Styles.end())
+                rit->second.ApplyTo(result, this);
+        }
 
         std::string base(className);
         bool hasVariantStyle = false;
@@ -1440,6 +1615,14 @@ namespace NoxUI
         const std::string baseFont = result.Font;
         const std::string baseChildVariant = result.ChildVariant;
         const UIStyleBox baseLayout = result;
+        // A variant that changes only sizes or text (Button.compact: a height, a padding) keeps the base class's state fills: only a
+        // variant with a fill of its own (Button.inset) needs its own :hover / :pressed fills.
+        bool variantSetsFill = hasVariantStyle;
+        if (hasVariantStyle)
+        {
+            if (auto vr = m_Rules.find(base); vr != m_Rules.end())
+                variantSetsFill = vr->second.FillColor.has_value() || vr->second.FillColorBottom.has_value() || !vr->second.FillToken.empty();
+        }
 
         auto applyStateSuffix = [&](std::string_view suffix)
         {
@@ -1448,7 +1631,7 @@ namespace NoxUI
             scratch.append(suffix);
             if (auto rit = m_Rules.find(scratch); rit != m_Rules.end())
             {
-                if (!hasVariantStyle || variant.empty())
+                if (!variantSetsFill || variant.empty())
                     rit->second.ApplyTo(result, this);
                 else
                 {

@@ -55,6 +55,9 @@ namespace NoxUI
 
         bool OnPointerUp(const UIPointerEvent& e) override;
         void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
+        // An action's label shows whole ("Edit", "Play"): its icon and text with up to min_pad (style metric, 6) of padding each
+        // side. A button that shows a name (TextElide Middle: a file, an asset) gives way like a field: its minimum sizes.
+        float MinimumWidth() override;
 
     protected:
         UIVec2 ComputeDesiredSize() override;

@@ -16,6 +16,10 @@ namespace NoxUI
         std::string Text;
         std::string Placeholder;
         bool ReadOnly = false;
+        // Faint text at the field's right end, inside it (a unit, "width", or what a value becomes: "Windows 1.0.0.0"); the text
+        // scrolls before it. SuffixBoxed draws it in a small outlined box.
+        std::string Suffix;
+        bool SuffixBoxed = false;
 
         std::function<void(const std::string&)> OnChanged;
         std::function<void(const std::string&)> OnSubmit;
@@ -36,6 +40,7 @@ namespace NoxUI
         void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
 
     private:
+        float SuffixWidth(const UIStyleBox& style) const; // (the room the suffix takes at the right, with its gap; 0 without one)
         size_t HitTestCursor(float screenX) const;
         void DeleteSelection();
         void EnsureCaretVisible();

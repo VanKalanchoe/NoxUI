@@ -34,6 +34,7 @@ namespace NoxUI
         explicit UICategorySidebar(std::vector<Item> items = {}, std::string selectedId = {},
                                    std::function<void(const std::string&)> onSelect = {});
 
+        // The items of one Group go together under its label, the groups in the order they first come.
         void SetItems(std::vector<Item> items);
         const std::vector<Item>& GetItems() const { return m_Items; }
         void SetSelected(const std::string& id, bool notify = false);

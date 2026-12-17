@@ -285,9 +285,11 @@ namespace NoxUI
           Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, BlendMode, BlurRadius, VignetteStrength, VignetteSize, VignetteColor,
           NoiseAmount, NoiseMonochromatic, NoiseSeed, GradientAngle, UseRadialGradient, FillImage, TextGlowColor, TextGlowBlur, Locked, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
-          VeilWhenDisabled, HAlign, VAlign, Margin, Padding, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
+          VeilWhenDisabled, HAlign, VAlign, Margin, Padding, PaddingFromStyle, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
           GridColumnSpan, Dock, AcceptedDropType);
         h(m_State, m_HasResolvedStyle, m_StyleSettled, m_NoisePhase);
+        if (!StyleVariant.empty())
+            h(ContextStyleVariant());
         for (const auto& g : VisualStateGroups)
             h(g.Name, g.ActiveState);
         if (!m_StyleSettled) // (a transition still running: the box itself; settled, it is the theme's for class / variant / state)
@@ -413,7 +415,8 @@ namespace NoxUI
             // The style caps what the parent gives: no wider than max_width / width (placed by align_self), no higher than height
             // (centred) -- a page column centred in a wide window, a control one height whatever row it sits in.
             const UIVec2 hi = LayoutMaxSize();
-            if (m_Bounds.Width() > hi.x + 0.01f && (m_CurrentStyle.MaxWidth > 0.0f || m_CurrentStyle.Width > 0.0f))
+            const bool fullWidth = m_Parent && m_Parent->m_InArrange && m_Parent->ChildrenSpanFullWidth();
+            if (!fullWidth && m_Bounds.Width() > hi.x + 0.01f && (m_CurrentStyle.MaxWidth > 0.0f || m_CurrentStyle.Width > 0.0f))
             {
                 const float extra = m_Bounds.Width() - hi.x;
                 const float lead = m_CurrentStyle.AlignSelf == UIAlignment::Center ? extra * 0.5f
@@ -573,6 +576,7 @@ namespace NoxUI
         // Settled on the theme's style for the same class, variant, extra classes, inline overrides, state and theme version: nothing to resolve or blend.
         const bool sameTarget = m_HasResolvedStyle && m_StyleSettled && m_ResolvedTheme == &theme && m_ResolvedThemeVersion == theme.GetVersion() &&
                                 m_ResolvedState == m_State && m_ResolvedClass == StyleClass && m_ResolvedVariant == EffectiveStyleVariant() &&
+                                (StyleVariant.empty() || m_ResolvedContextVariant == ContextStyleVariant()) &&
                                 m_ResolvedExtrasHash == extrasHash;
         if (sameTarget)
         {
@@ -595,6 +599,8 @@ namespace NoxUI
                 m_CurrentStyle = target;
             m_StyleSettled = UIStyleBox::Equal(m_CurrentStyle, target);
         }
+        if (PaddingFromStyle)
+            Padding = m_CurrentStyle.Padding;
         ApplyStyleLayout(m_CurrentStyle);
 
         for (const auto& child : m_Children)
@@ -643,6 +649,11 @@ namespace NoxUI
     {
         if (!StyleVariant.empty())
             return StyleVariant;
+        return ContextStyleVariant();
+    }
+
+    const std::string& UIElement::ContextStyleVariant() const
+    {
         // (an ancestor's own ChildStyleVariant, else its style's child_variant; the parents' styles resolve before their children's)
         for (const UIElement* p = m_Parent; p; p = p->m_Parent)
         {
@@ -651,7 +662,8 @@ namespace NoxUI
             if (!p->m_CurrentStyle.ChildVariant.empty())
                 return p->m_CurrentStyle.ChildVariant;
         }
-        return StyleVariant;
+        static const std::string kNone;
+        return kNone;
     }
 
     UIStyleBox UIElement::ResolveTarget(const UITheme& theme)
@@ -675,6 +687,19 @@ namespace NoxUI
             m_ResolvedExtrasHash = 0;
         }
         UIStyleBox resolved = theme.Resolve(StyleClass, variant, StyleClasses, m_State, InlineStyle.Empty() ? nullptr : &InlineStyle);
+        if (!StyleVariant.empty())
+        {
+            // An own variant ("on", "segment") in a container that passes one down ("panel"): that one gives the sizes.
+            const std::string& context = ContextStyleVariant();
+            if (m_ResolvedContextVariant != context)
+                m_ResolvedContextVariant = context;
+            if (!context.empty() && context != StyleVariant)
+            {
+                theme.ApplyContextLayout(resolved, StyleClass, context, StyleVariant);
+                if (!InlineStyle.Empty())
+                    InlineStyle.ApplyTo(resolved, &theme); // (the element's own overrides still win)
+            }
+        }
         const bool pressed = HasState(m_State, UIState::Pressed);
         const bool hovered = HasState(m_State, UIState::Hovered);
         if (pressed)

@@ -157,6 +157,7 @@ namespace NoxUI
     Ref<UITabPanel> UIDockSpace::CreateLeafTabPanel()
     {
         Ref<UITabPanel> panel(new UITabPanel());
+        panel->StyleClass = "DockPanel"; // (a docked panel: drawn as "Panel" by the built-in themes; a theme can size what is inside)
         panel->GetContentHost()->Padding = UIThickness::All(4.0f);
         HookTabPanel(panel);
         m_DockHost->AddChild(panel);
@@ -359,6 +360,7 @@ namespace NoxUI
         bool startDrag)
     {
         Ref<UIWindow> win(new UIWindow(title, {}));
+        win->StyleClass = "DockPanel"; // (a floating panel is a docked panel too)
         UIWindow* rawWin = win.get();
         win->OnClose = [this, rawWin]()
         {

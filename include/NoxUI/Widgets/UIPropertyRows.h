@@ -21,8 +21,9 @@ namespace NoxUI
     // than StackBelowWidth, the label goes on its own line above the editor. A label too long for its column wraps.
     //
     // Theme class PropertyRow (variant: UIPropertyRows::Style::Variant), its metrics replace the fields below when set:
-    // label_ratio, label_min, label_max (the label column), stack_below, stack_gap; `gap` the space between label and editor;
-    // min_height the row's least height.
+    // label_ratio, label_min, label_max (the label column), stack_below, stack_gap, pad_y (above and below the content),
+    // stack_cramped (1: the label also goes above the editor when the editor's least width does not fit beside it -- a vector's
+    // X / Y / Z fields in a narrow panel); `gap` the space between label and editor; min_height the row's least height.
     class UIPropertyRow : public UIElement
     {
     public:
@@ -34,8 +35,11 @@ namespace NoxUI
         float LabelRatio = 0.34f;
         float MinLabelWidth = 76.0f, MaxLabelWidth = 170.0f;
         float StackBelowWidth = 0.0f; // 0: always side by side
-        // How far this row sits in from the rows above it (UIPropertyRows::Group): the label column gets that much narrower, so the
-        // editors of indented rows start at the same x as their parent's (like Unreal's Details panel).
+        bool StackWhenCramped = false; // the label above the editor when the editor's MinimumWidth does not fit beside it
+        float PadY = 0.0f;            // above and below the row's content (theme metric pad_y): a tall editor never touches a divider
+        // How far this row sits in from the rows above it: the left padding of the PropertyGroup boxes around it (UIPropertyRows::
+        // Group; the theme's PropertyGroup padding), read with the style. The label column gets that much narrower, so the editors
+        // of indented rows start at the same x as their parent's (like Unreal's Details panel).
         float LabelIndent = 0.0f;
         float LabelWidth(float width) const;
         bool IsStacked(float width) const;
@@ -51,15 +55,18 @@ namespace NoxUI
         Ref<UIElement> m_Value;
     };
 
-    // A card with a header that opens and closes its body: a chevron and the title (a long one ends in "..."), and at the right a
-    // "..." button when there is a menu (MenuItems, read when it is opened). Theme classes Card and SectionHeader.
+    // A card with a header that opens and closes its body: a chevron, an icon (`icon`: a UISvgIcons name such as "lucide:box"; empty:
+    // none) and the title (a long one ends in "..."), and at the right a "..." button when there is a menu (MenuItems, read when it is
+    // opened). Theme classes: Card (fill, corners), CardHeaderRow (the title row: padding, gap, height), CardHeader (the title: its
+    // padding, gap, font; metrics chevron_size, icon_size), CardBody (the rows' padding and gap), .CardMore (the "..." button's size).
     struct UICollapsibleCard
     {
         Ref<UIStackBox> Card;
         Ref<UIStackBox> Body;
 
         static UICollapsibleCard Create(const std::string& title, bool expanded, std::function<void(bool expanded)> onExpandChanged = {},
-                                        std::function<std::vector<UIMenuItem>()> menuItems = {}, const std::string& menuTooltip = "Options");
+                                        std::function<std::vector<UIMenuItem>()> menuItems = {}, const std::string& menuTooltip = "Options",
+                                        const std::string& icon = {});
     };
 
     // Rows of live settings in a panel: each row reads its value through a getter every frame and writes through a setter, so a value
@@ -83,7 +90,6 @@ namespace NoxUI
             std::string Variant;
             bool Switches = false;        // Check: a UIToggleSwitch instead of a check box
             bool SliderWithField = false; // Slider: a track to drag and a number field at its right
-            float GroupIndent = 14.0f;    // how far Group() rows sit in
             // The widest an editor gets; 0 (the default): every editor fills the value column, so all of a card's fields end on one
             // line (the style guide's grid). An application that wants narrower controls in a wide panel sets them.
             float NumberWidth = 0.0f;     // Drag (a number)
@@ -103,11 +109,23 @@ namespace NoxUI
         // A collapsible card (its open state kept in `expanded` by title, so a rebuild keeps it); its rows go into the returned builder.
         UIPropertyRows Section(const std::string& title, bool openByDefault, std::unordered_map<std::string, bool>* expanded,
                                const std::string& tooltip = {});
-        // Rows indented under the last one (a setting's details), in a box of their own the conditions can show or hide at once.
+        // Rows indented under the last one (a setting's details), in a box of their own the conditions can show or hide at once
+        // (theme class PropertyGroup: its padding the indent, its gap the space between the rows, metrics divider_before 0 keeps a
+        // card's divider from drawing between a setting and them).
         UIPropertyRows Group();
+        // A group of settings on a page: a card (theme class SettingsCard: its fill, padding, a divider between rows) with a title
+        // row (SettingsCardTitle: its height and gap) -- an icon ("<set>:<icon>", muted), the title, and at the right `note` (a
+        // count such as "3 scenes", read every frame; faint); no title, icon or note: a card of rows only. Its rows go into the
+        // returned builder. The settings window's search
+        // filters a card's rows like a page's and hides a card with none left (a match in the title keeps all of them).
+        UIPropertyRows Card(const std::string& title, const std::string& icon = {}, std::function<std::string()> note = {},
+                            const std::string& tooltip = {});
 
         // A label and any editor as one row (UIPropertyRow); the label's tooltip is the whole label and `tooltip`.
         Ref<UIElement> Row(const std::string& label, const Ref<UIElement>& editor, const std::string& tooltip = {});
+        // A label and several editors side by side in the value column (a width and a height); editors that fill share the room.
+        // The value column is theme class PropertyValue (its `gap` the space between the editors).
+        Ref<UIElement> Row(const std::string& label, const std::vector<Ref<UIElement>>& editors, const std::string& tooltip = {});
 
         Ref<UIElement> Check(const std::string& label, std::function<bool()> get, std::function<void(bool)> set, const std::string& tooltip = {});
         // A field with a fill bar between min and max (drag across it or click to type).
@@ -139,6 +157,21 @@ namespace NoxUI
 
         // A 0..1 (or min..max) value as one field: its fill bar is the slider (drag across it), a click types the exact value.
         static Ref<UIDragScalar> SliderField(float value, float min, float max, std::function<void(float)> onChanged);
+        // The field Int() puts in its row, on its own (for a Row with several editors): it follows `get` while not dragged or typed in.
+        static Ref<UIDragScalar> IntField(std::function<int()> get, std::function<void(int)> set, int min, int max, bool applyOnRelease = false);
+        // The first element of type T in a row (or any element), depth first: the field String() made, to give it a Suffix.
+        template <class T>
+        static T* Find(UIElement* root)
+        {
+            if (!root)
+                return nullptr;
+            if (T* found = dynamic_cast<T*>(root))
+                return found;
+            for (const Ref<UIElement>& child : root->GetChildren())
+                if (T* found = Find<T>(child.get()))
+                    return found;
+            return nullptr;
+        }
 
         const Ref<UIStackBox>& GetBody() const { return m_Body; }
         // The outer collapsible card for a Section() (use this with ShowWhen, not GetBody(), so the header and chevron stay in sync).
@@ -152,6 +185,5 @@ namespace NoxUI
         Ref<UIElement> m_Card;
         UIContext* m_Context = nullptr;
         Style m_Style;
-        float m_Indent = 0.0f; // the Group() indents these rows sit in (their labels give it back so the editors line up)
     };
 }

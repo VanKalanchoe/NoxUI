@@ -48,6 +48,9 @@ namespace NoxUI
         UIVec2 UVMax{ 1.0f, 1.0f };
         UIColor Tint{ 1.0f, 1.0f, 1.0f, 1.0f };
         UICornerRadius CornerRadius = UICornerRadius::All(0.0f);
+        // The corners come from the style (`corner_radius` of the image's StyleClass) instead of CornerRadius: a picture at the top
+        // of a card rounds its top corners like the card (a project's picture in the Project Manager).
+        bool CornerRadiusFromStyle = false;
         UIImageStretch Stretch = UIImageStretch::Uniform;
         float AspectRatio = 0.0f; // > 0 preserves width / height ratio on auto-sizing and paint
         UIVec2 SourceSize{ 0.0f, 0.0f };

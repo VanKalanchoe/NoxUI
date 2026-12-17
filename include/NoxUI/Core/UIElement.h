@@ -68,6 +68,12 @@ namespace NoxUI
         // The size limits this element lays out with: MinSize / MaxSize narrowed by its style's min_width, max_width, width, height.
         UIVec2 LayoutMinSize() const;
         UIVec2 LayoutMaxSize() const;
+        // The least width (Margin excluded) this element shows its content in; narrower, something is lost (a number field's
+        // digits). The default is LayoutMinSize().x: most editors shrink without losing anything (a text field scrolls, a drop-down
+        // elides its text, a segmented control narrows its segments). A stack's is its children's (side by side: their sum and
+        // the gaps). UIPropertyRow puts its label above an editor whose minimum width does not fit beside it (stack_cramped).
+        // Call after Measure.
+        virtual float MinimumWidth() { return LayoutMinSize().x; }
         // This frame's resolved style (the theme's class, variant and state, blended while a transition runs).
         const UIStyleBox& GetStyle() const { return m_CurrentStyle; }
 
@@ -122,6 +128,9 @@ namespace NoxUI
         std::string ChildStyleVariant;
         // StyleVariant, else the nearest ChildStyleVariant (or style `child_variant`) above this element, else empty.
         const std::string& EffectiveStyleVariant() const;
+        // The variant the ancestors pass down (ChildStyleVariant / a style's child_variant), whatever this element's own is: an
+        // element with its own variant still takes its sizes from it (UITheme::ApplyContextLayout).
+        const std::string& ContextStyleVariant() const;
         std::vector<std::string> StyleClasses; // extra CSS/utility classes applied in order (.cls, StyleClass.cls)
         UIStylePatch InlineStyle;              // per-element inline style overrides (applied after theme cascade)
         std::string FontName;                  // named font asset or .ttf path (e.g. "Bold", "SemiBold", "Fantasy", "Pixel")
@@ -182,6 +191,8 @@ namespace NoxUI
         UIAlignment VAlign = UIAlignment::Stretch;
         UIThickness Margin{};
         UIThickness Padding{}; // overrides or adds inner spacing
+        // Padding comes from the style (`padding` in the theme) instead of the code: a settings card, a page's margins, a note.
+        bool PaddingFromStyle = false;
 
         // Godot-style anchors (used by UIAnchorBox / UICanvas)
         UIVec2 AnchorMin{ 0.0f, 0.0f };
@@ -243,6 +254,9 @@ namespace NoxUI
         // The style was resolved for this frame (before layout): a class takes what its style sets that it keeps in fields of its own
         // (a stack's gap, a property row's label column). Only what the style sets: what code set stays otherwise.
         virtual void ApplyStyleLayout(const UIStyleBox& /*style*/) {}
+        // While arranging its children: they take the whole width it gives them, their max width (MaxSize, the style's max_width /
+        // width) aside -- a horizontal stack laid out one under the other with stacked_full_width (UIStackBox::StackedFullWidth).
+        virtual bool ChildrenSpanFullWidth() const { return false; }
 
         virtual void OnPaint(UIDrawList& drawList, const UITheme& theme);
         // Painted after the children and outside their clip rect: what must stay on top of the content (a scroll bar).
@@ -331,7 +345,7 @@ namespace NoxUI
         const UITheme* m_ResolvedTheme = nullptr;
         uint64_t m_ResolvedThemeVersion = 0;
         UIState m_ResolvedState = UIState::Normal;
-        std::string m_ResolvedClass, m_ResolvedVariant;
+        std::string m_ResolvedClass, m_ResolvedVariant, m_ResolvedContextVariant;
         uint64_t m_ResolvedExtrasHash = 0;
         // The bounds of this element and the visible ones inside it after its last Arrange.
         uint64_t m_LayoutHash = 0;

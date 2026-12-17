@@ -28,7 +28,7 @@ namespace NoxUI
                 const Ref<UIElement>& content)
                 : m_Manager(manager), m_Viewport(viewport)
             {
-                StyleClass = "Panel";
+                StyleClass = "DockPanel"; // (a panel in its own window: a docked panel, as UIDockSpace's)
                 DrawBackground = true;
                 ClipChildren = true;
                 HitTestMode = UIHitTestMode::Self;

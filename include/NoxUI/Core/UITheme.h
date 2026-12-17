@@ -193,6 +193,12 @@ namespace NoxUI
             UIState state,
             const UIStylePatch* inlineOverride = nullptr) const;
 
+        // An element with a variant of its own (a button that is "on", a segment) inside a container that passes a variant down
+        // ("panel", "inset"): the passed-down variant still gives it its sizes -- height, min/max sizes, padding, text size, gap --
+        // where its own variant does not set them, so an "on" button in a panel is as high as the panel's other buttons.
+        void ApplyContextLayout(UIStyleBox& box, std::string_view className, std::string_view contextVariant,
+                                std::string_view ownVariant) const;
+
     private:
         struct StringHash
         {

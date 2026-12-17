@@ -29,6 +29,9 @@ namespace NoxUI
         bool ShowFill = false;
         float FontSize = 0.0f;                    // 0: the style's size
         UIColor Stripe{ 0.0f, 0.0f, 0.0f, 0.0f }; // a thin coloured bar at the left edge (a colour's R / G / B fields)
+        // A letter at the field's left (X / Y / Z of a vector). Drawn as a full-height tag in PrefixColor, or -- when the theme's
+        // DragScalar style sets the metric prefix_badge (its size) -- as a small square badge inside the field (tokens AxisBadge,
+        // AxisBadgeHover, AxisBadgeText; metrics prefix_inset: its distance from the field's edge and from the number).
         std::string Prefix;
         UIColor PrefixColor{ 0.24f, 0.56f, 0.96f, 1.0f };
         float DefaultValue = 0.0f;
@@ -36,6 +39,8 @@ namespace NoxUI
         bool ResetOnPrefixClick = false;
         std::function<void()> OnPrefixClick;
         std::string Format = "{:.2f}";
+        // Faint text at the field's right end, inside it (a unit: "width", "px", "m"). The number never runs under it.
+        std::string Suffix;
         // Unreal's way of showing a number: Format's decimals at most, the trailing zeros dropped but one ("120.5", "0.0").
         bool TrimZeros = false;
         std::function<void(float)> OnChanged;
@@ -56,6 +61,9 @@ namespace NoxUI
         bool OnTextInput(std::string_view text) override;
         void OnFocusChanged(bool focused) override;
 
+        // Its desired width: the letter and about three digits (narrower, Paint drops decimals to fit).
+        float MinimumWidth() override { return std::max(0.0f, GetDesiredSize().x - Margin.Horizontal()); }
+
     protected:
         void OnUpdate(float dt) override;
         UIVec2 ComputeDesiredSize() override;
@@ -66,6 +74,8 @@ namespace NoxUI
         void CommitEdit(bool apply = true);
         void SetValue(float next);
         float PrefixWidth() const;
+        float PrefixBadge() const; // the badge's size (0: a full-height tag, or no prefix)
+        float PrefixInset() const;
         bool IsOverPrefix(const UIVec2& pos) const;
         float TextLeft() const;
         float TextSize() const;

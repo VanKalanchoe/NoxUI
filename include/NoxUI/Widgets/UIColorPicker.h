@@ -80,10 +80,12 @@ namespace NoxUI
         DragRegion m_Dragging = DragRegion::None;
     };
 
-    // A colour property: the colour's swatch and, where there is room, its R / G / B (/ A) values as number fields (0..255:
-    // drag them or click to type). A click on the swatch opens the picker in a popup: the square, hue and alpha bars, the new
-    // colour beside the one it replaces, RGB, HSV and hex fields. The fields leave first when the editor gets narrow -- the
-    // swatch then takes the whole width and the picker holds the numbers.
+    class UIPickerField;
+
+    // A colour property: one field with the colour on a tile and its hex value (a UIPickerField: the field look of where it sits);
+    // a click opens the picker in a popup -- the square, hue and alpha bars, the new colour beside the one it replaces, RGB, HSV and
+    // hex fields. With ShowChannels: the colour's swatch and, where there is room, its R / G / B (/ A) values as number fields
+    // (0..255: drag them or click to type), the fields leaving first when the editor gets narrow.
     class UIColorEdit : public UIElement
     {
     public:
@@ -95,6 +97,8 @@ namespace NoxUI
 
         // false: an RGB colour (no A field, no alpha bar; alpha stays 1).
         bool ShowAlpha = true;
+        // true: the swatch and R / G / B (/ A) number fields instead of the one field with the hex value.
+        bool ShowChannels = false;
 
         // The popup opens in the context the click came from; this one is only the fallback outside of an event.
         void SetContext(UIContext* context) { m_Context = context; }
@@ -119,6 +123,7 @@ namespace NoxUI
         UIContext* m_Context = nullptr;
         UIColor m_Color{ 0.24f, 0.56f, 0.96f, 1.0f };
         Ref<UIDragScalar> m_Fields[4];
+        Ref<UIPickerField> m_Field;
         UIRect m_SwatchRect{};
         std::shared_ptr<const bool> m_PickerOpen;
     };

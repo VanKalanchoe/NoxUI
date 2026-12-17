@@ -96,6 +96,21 @@ Windows' 150 %, a Retina screen's 2) and each tear-off window its own. The layou
 display scale x `SetUIScale` (the user's setting). A context with a reference resolution scales by its physical pixels alone,
 which already carry the density. Code that hands UI sizes to a renderer multiplies them by `GetEffectiveUIScale()`.
 
+**Least widths (labels above editors that do not fit).** `UIElement::MinimumWidth()` is the least width an element shows its
+content in. By default it is the style's `min_width` (most editors shrink without losing anything: a text field scrolls, a drop-down
+elides); `UIDragScalar` returns its desired width (narrower, it drops decimals), `UIButton` its icon and label with up to `min_pad`
+(6) of padding a side (a button that shows a name, `TextElide::Middle`, gives way like a field), `UIPickerField` its tile, chevron
+and `min_text` font sizes of the name, and a stack its children's (side by side: their sum and gaps). A `PropertyRow` whose style
+has `stack_cramped: 1` puts its label above an editor whose least width does not fit beside it -- three X / Y / Z fields in a narrow
+panel -- and keeps every other editor beside it.
+
+**Fields and pickers.** `UIPickerField` shows what is picked (an asset, a file, a colour): a tile with its type's icon, picture
+or colour, its name (middle-elided) and a chevron; a click calls `OnOpen(bounds)` to open the application's list. `UIColorEdit`
+shows a swatch and the hex value in one such field (`ShowChannels` brings back the R / G / B fields). `UIDragScalar` draws its
+prefix letter as a small badge inside the field when its style has the metric `prefix_badge` (the badge size). `UIOptionList`
+(rows with a radio) and `UIPictureChoice` (picture cards) pick one of a few options shown in full. `UICollapsibleCard::Create`
+takes an icon for its title.
+
 ---
 
 ## Performance Notes
