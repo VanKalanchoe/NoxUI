@@ -2602,6 +2602,29 @@ static void TestSettingsCardsAndChoices()
     CHECK(std::abs(presets->GetChildren()[0]->GetBounds().Height() - well.Height()) < 0.5f);
 }
 
+// A menu button's chevron (UIButton::Chevron): the button is wider by the chevron's room, in its desired and its least width.
+static void TestButtonChevron()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    Ref<UIButton> plain(new UIButton("Perspective"));
+    Ref<UIButton> menu(new UIButton("Perspective"));
+    menu->Chevron = true;
+    for (auto& b : { plain, menu })
+    {
+        b->WidthMode = UISizeMode::Auto;
+        b->HeightMode = UISizeMode::Auto;
+    }
+    auto row = HStack(0.0f, { plain, menu }).Get();
+    ctx.SetRoot(row);
+    ctx.UpdateAndRender(dl, { 800.0f, 100.0f }, 1.0f / 60.0f);
+    const float extra = menu->GetBounds().Width() - plain->GetBounds().Width();
+    CHECK(extra >= 12.0f && extra <= 30.0f); // (chevron 12 + a gap 6 at the default 16 px text)
+    CHECK(menu->MinimumWidth() - plain->MinimumWidth() >= 12.0f);
+}
+
 // CSS-like layout keys in the style (height, min/max width, align_self, gap, divider, metrics, YAML and CSS) and the display scale.
 // A docked panel keeps the least width its content's style asks for (min_width): the dock moves the divider no further, and the
 // ratio is kept, so the old layout comes back when the window is wide again.
@@ -3125,6 +3148,7 @@ int main()
     TestResponsiveLayout();
     TestStyleLayoutKeys();
     TestDockPanelMinWidth();
+    TestButtonChevron();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();

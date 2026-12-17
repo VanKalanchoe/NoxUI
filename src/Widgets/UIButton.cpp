@@ -88,6 +88,16 @@ namespace NoxUI
         return std::round(std::max(12.0f, fontSize) * 0.5f); // 8 px next to 16 px text
     }
 
+    float UIButton::ChevronPixels(float fontSize)
+    {
+        return std::round(std::max(12.0f, fontSize) * 0.75f); // 12 px next to 16 px text
+    }
+
+    float UIButton::ChevronRoom(float fontSize) const
+    {
+        return Chevron ? ChevronPixels(fontSize) + std::round(std::max(12.0f, fontSize) * 0.375f) : 0.0f; // 12 + 6 px next to 16 px text
+    }
+
     void UIButton::SetText(const std::string& text)
     {
         m_Label->Text = text;
@@ -141,7 +151,7 @@ namespace NoxUI
             content.y = std::max(hasText ? labelSize.y : 0.0f, iconPx);
         }
         return {
-            content.x + padding.Horizontal(),
+            content.x + ChevronRoom(style.FontSize) + padding.Horizontal(),
             content.y + padding.Vertical()
         };
     }
@@ -163,6 +173,7 @@ namespace NoxUI
             content = ShowsText(icon) ? labelW + iconPx + IconGap(style.FontSize) : iconPx;
         }
         const float minPad = style.Metric("min_pad", 6.0f);
+        content += ChevronRoom(style.FontSize);
         return std::max(LayoutMinSize().x, content + std::min(padding.Left, minPad) + std::min(padding.Right, minPad));
     }
 
@@ -178,9 +189,20 @@ namespace NoxUI
         m_Label->Elide = TextElide;
         m_IconColor = IconColor.a > 0.0f ? IconColor : style.TextColor;
 
+        // The chevron of a menu button at the right end, inside the padding; the icon and text take the rest.
+        const float chevronRoom = ChevronRoom(style.FontSize);
         UIRect bounds = GetBounds();
-        bounds.Max.x = std::max(bounds.Min.x, bounds.Max.x - m_ReserveRight);
+        bounds.Max.x = std::max(bounds.Min.x, bounds.Max.x - m_ReserveRight - chevronRoom);
         UIRect inner = bounds.Inset(ButtonPadding(*this, style));
+        m_ChevronRect = {};
+        if (chevronRoom > 0.0f)
+        {
+            const float px = ChevronPixels(style.FontSize);
+            const float right = inner.Max.x + chevronRoom;
+            const float midY = (bounds.Min.y + bounds.Max.y) * 0.5f;
+            if (right - px >= GetBounds().Min.x)
+                m_ChevronRect = { { right - px, midY - px * 0.5f }, { right, midY + px * 0.5f } };
+        }
 
         std::string icon = ResolvedIcon();
         const bool showText = ShowsText(icon);
@@ -252,12 +274,14 @@ namespace NoxUI
         UIElement::OnPaint(drawList, theme);
         if (!m_DrawnIcon.empty())
             UISvgIcons::Get().Draw(drawList, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max, m_IconColor, IconStrokeWidth);
+        if (m_ChevronRect.Width() > 0.0f)
+            UISvgIcons::Get().Draw(drawList, "lucide:chevron-down", m_ChevronRect.Min, m_ChevronRect.Max, m_IconColor, IconStrokeWidth);
     }
 
     void UIButton::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(TextElide, m_Label, m_AutoTooltip, Icon, IconSize, IconStrokeWidth, AutoIcon, IconReplacesText, IconColor, AlignStart, m_ReserveRight, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max,
+        h(TextElide, m_Label, m_AutoTooltip, Icon, IconSize, IconStrokeWidth, AutoIcon, IconReplacesText, IconColor, AlignStart, Chevron, m_ChevronRect.Min, m_ChevronRect.Max, m_ReserveRight, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max,
           m_IconColor);
     }
 }

@@ -43,6 +43,9 @@ namespace NoxUI
         // Icon and text start at the left edge (a row in a list) instead of being centred. Always so for the MenuItem, TreeRow
         // and SectionHeader style classes.
         bool AlignStart = false;
+        // A menu button (a viewport's "Perspective", "Show"): a small chevron at the right end, after the icon and text, says that
+        // a click opens a menu. Drawn in the text's colour, sized from the font (ChevronPixels).
+        bool Chevron = false;
 
         // The application's label -> icon table: returns "<set>:<icon>" for a button text, or empty for none. One for the
         // whole program (an editor sets it once at start-up).
@@ -71,11 +74,15 @@ namespace NoxUI
         // The text shown next to the icon: none for a symbol button whose icon replaces it.
         bool ShowsText(const std::string& icon) const;
         static float IconGap(float fontSize);
+        // The chevron's size and the room it takes at the right end (chevron + the gap before it); 0 without Chevron.
+        static float ChevronPixels(float fontSize);
+        float ChevronRoom(float fontSize) const;
 
         Ref<UILabel> m_Label;
         bool m_AutoTooltip = false;
         std::string m_DrawnIcon;     // the icon arranged this pass (empty: none, or no room for it)
         UIRect m_IconRect{};
         UIColor m_IconColor{ 1.0f };
+        UIRect m_ChevronRect{};      // where the chevron is drawn (empty: none)
     };
 }
