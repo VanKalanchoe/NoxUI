@@ -403,7 +403,7 @@ namespace NoxUI
                 drawList.AddRoundedRect(
                     { x0 - 1.0f, b.Min.y + 4.0f },
                     { x1 + 1.0f, b.Max.y - 4.0f },
-                    { accent.r, accent.g, accent.b, 0.35f },
+                    theme.GetToken("TextSelection", { accent.r, accent.g, accent.b, 0.35f }),
                     glm::vec4(2.0f)
                 );
             }

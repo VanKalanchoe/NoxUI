@@ -270,7 +270,7 @@ namespace NoxUI
                 drawList.AddRoundedRect(
                     { textX - 2.0f, b.Min.y + 3.0f },
                     { textX + textSize.x + 2.0f, b.Max.y - 3.0f },
-                    { accent.r, accent.g, accent.b, 0.35f },
+                    theme.GetToken("TextSelection", { accent.r, accent.g, accent.b, 0.35f }),
                     glm::vec4(2.0f)
                 );
             }
@@ -362,7 +362,7 @@ namespace NoxUI
                     drawList.AddRoundedRect(
                         { textX - 2.0f, b.Min.y + 3.0f },
                         { textX + textSize.x + 2.0f, b.Max.y - 3.0f },
-                        { accent.r, accent.g, accent.b, 0.35f },
+                        theme.GetToken("TextSelection", { accent.r, accent.g, accent.b, 0.35f }),
                         glm::vec4(2.0f)
                     );
                 }

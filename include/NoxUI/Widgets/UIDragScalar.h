@@ -31,9 +31,12 @@ namespace NoxUI
         UIColor Stripe{ 0.0f, 0.0f, 0.0f, 0.0f }; // a thin coloured bar at the left edge (a colour's R / G / B fields)
         // A letter at the field's left (X / Y / Z of a vector). Drawn as a full-height tag in PrefixColor, or -- when the theme's
         // DragScalar style sets the metric prefix_badge (its size) -- as a small square badge inside the field (tokens AxisBadge,
-        // AxisBadgeHover, AxisBadgeText; metrics prefix_inset: its distance from the field's edge and from the number).
+        // AxisBadgeHover, AxisBadgeText; metrics prefix_inset: its distance from the field's edge and from the number). With the
+        // metric prefix_badge_tint > 0 the badge takes the axis colour (PrefixColor, or the theme token PrefixColorToken when it
+        // names one) mixed that much over AxisBadge, its letter in AxisBadgeTextOn.
         std::string Prefix;
         UIColor PrefixColor{ 0.24f, 0.56f, 0.96f, 1.0f };
+        std::string PrefixColorToken;
         float DefaultValue = 0.0f;
         // Clicking the coloured Prefix pill resets Value to DefaultValue (or calls OnPrefixClick when set).
         bool ResetOnPrefixClick = false;

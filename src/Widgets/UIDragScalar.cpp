@@ -474,21 +474,34 @@ namespace NoxUI
             const float x0 = b.Min.x + PrefixInset();
             const float y0 = std::round((b.Min.y + b.Max.y - badge) * 0.5f);
             const bool hot = m_HoverPrefix && IsEnabled();
-            const UIColor badgeFill = theme.GetToken(hot ? "AxisBadgeHover" : "AxisBadge", theme.GetToken("AxisBadge", PrefixColor));
+            const UIColor plain = theme.GetToken(hot ? "AxisBadgeHover" : "AxisBadge", theme.GetToken("AxisBadge", PrefixColor));
+            const float tint = std::clamp(style.Metric("prefix_badge_tint", 0.0f), 0.0f, 1.0f);
+            UIColor badgeFill = plain;
+            UIColor letterColor = theme.GetToken("AxisBadgeText", { 1.0f, 1.0f, 1.0f, 1.0f });
+            if (tint > 0.0f)
+            {
+                // The axis colour (solid: no see-through over the field), one step lighter under the mouse.
+                const UIColor axis = PrefixColorToken.empty() ? PrefixColor : theme.GetToken(PrefixColorToken, PrefixColor);
+                badgeFill = glm::mix(theme.GetToken("AxisBadge", plain), axis, tint);
+                if (hot)
+                    badgeFill = glm::mix(badgeFill, UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }, style.Metric("prefix_badge_hover_lighten", 0.15f));
+                badgeFill.a = 1.0f;
+                letterColor = theme.GetToken("AxisBadgeTextOn", { 1.0f, 1.0f, 1.0f, 1.0f });
+            }
             drawList.AddRoundedRect({ x0, y0 }, { x0 + badge, y0 + badge }, badgeFill, glm::vec4(style.Metric("prefix_badge_radius", 5.0f)));
             const float letterSize = style.Metric("prefix_font_size", std::max(11.0f, TextSize() - 3.0f));
             const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, letterSize);
-            drawList.AddText(Prefix, nullptr, { x0 + (badge - pSize.x) * 0.5f, y0 + (badge - pSize.y) * 0.5f }, letterSize,
-                             theme.GetToken("AxisBadgeText", { 1.0f, 1.0f, 1.0f, 1.0f }));
+            drawList.AddText(Prefix, nullptr, { x0 + (badge - pSize.x) * 0.5f, y0 + (badge - pSize.y) * 0.5f }, letterSize, letterColor);
         }
         else if (!Prefix.empty())
         {
             const float tagW = PrefixWidth();
             const float prefixFontSize = std::max(13.0f, TextSize() - 1.0f);
             const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, prefixFontSize);
+            const UIColor axis = PrefixColorToken.empty() ? PrefixColor : theme.GetToken(PrefixColorToken, PrefixColor);
             const UIColor pillColor = (m_HoverPrefix && IsEnabled())
-                ? glm::mix(PrefixColor, UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.22f)
-                : PrefixColor;
+                ? glm::mix(axis, UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.22f)
+                : axis;
             drawList.AddRoundedRect(
                 { b.Min.x + 1.0f, b.Min.y + 1.0f },
                 { b.Min.x + tagW, b.Max.y - 1.0f },
@@ -580,7 +593,7 @@ namespace NoxUI
             drawList.AddRoundedRect(
                 { textLeft - 2.0f, b.Min.y + 3.0f },
                 { textLeft + textSize.x + 2.0f, b.Max.y - 3.0f },
-                { accent.r, accent.g, accent.b, 0.35f },
+                theme.GetToken("TextSelection", { accent.r, accent.g, accent.b, 0.35f }),
                 glm::vec4(2.0f)
             );
         }
@@ -606,7 +619,7 @@ namespace NoxUI
     {
         UIElement::HashState(h);
         const bool caretVisible = m_Editing && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
-        h(Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, DefaultValue, ResetOnPrefixClick, Format, TrimZeros, Suffix);
+        h(Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, PrefixColorToken, DefaultValue, ResetOnPrefixClick, Format, TrimZeros, Suffix);
         h(m_HoverPrefix, m_Pressed, m_Scrubbing, m_PressX, m_ScrubValue, m_Editing, m_SelectAll, m_EditText, m_Cursor, caretVisible);
     }
 }

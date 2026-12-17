@@ -18,6 +18,7 @@ namespace NoxUI
         WidthMode = UISizeMode::Fill;
 
         static const char* kPrefixes[4] = { "X", "Y", "Z", "W" };
+        static const char* kColorTokens[4] = { "AxisX", "AxisY", "AxisZ", "AxisW" };
         static constexpr UIColor kColors[4] = {
             { 0.85f, 0.28f, 0.28f, 1.0f },
             { 0.26f, 0.72f, 0.36f, 1.0f },
@@ -30,6 +31,7 @@ namespace NoxUI
             auto scalar = Ref<UIDragScalar>(new UIDragScalar(initialValue[i], speed));
             scalar->Prefix = kPrefixes[i];
             scalar->PrefixColor = kColors[i];
+            scalar->PrefixColorToken = kColorTokens[i]; // the theme's axis colours (the editor's gizmo colours)
             scalar->DefaultValue = 0.0f;
             scalar->ResetOnPrefixClick = true;
             scalar->Tooltip = std::string(kPrefixes[i]) + ": drag to scrub, click to type, click " + kPrefixes[i] + " to reset";
