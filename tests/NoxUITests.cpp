@@ -2603,6 +2603,38 @@ static void TestSettingsCardsAndChoices()
 }
 
 // CSS-like layout keys in the style (height, min/max width, align_self, gap, divider, metrics, YAML and CSS) and the display scale.
+// A docked panel keeps the least width its content's style asks for (min_width): the dock moves the divider no further, and the
+// ratio is kept, so the old layout comes back when the window is wide again.
+static void TestDockPanelMinWidth()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    auto dock = MakeUI<UIDockSpace>();
+    dock->SetContext(&ctx);
+    ctx.SetRoot(dock);
+    Ref<UIStackBox> center(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    center->WidthMode = UISizeMode::Fill;
+    center->HeightMode = UISizeMode::Fill;
+    Ref<UIStackBox> side(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    side->WidthMode = UISizeMode::Fill;
+    side->HeightMode = UISizeMode::Fill;
+    side->MinSize = { 320.0f, 0.0f }; // (as the theme's min_width does)
+    dock->AddPanel("Center", center, UIDockDropZone::Center);
+    dock->AddPanel("Side", side, UIDockDropZone::Right, "Center", 0.1f);
+    ctx.UpdateAndRender(dl, { 1000.0f, 600.0f }, 1.0f / 60.0f);
+    CHECK(side->GetBounds().Width() >= 319.5f); // (10 % of 1000 would be 100)
+    ctx.UpdateAndRender(dl, { 4000.0f, 600.0f }, 1.0f / 60.0f);
+    const float sideNode = dock->GetRootNode()->Second->Bounds.Width();
+    CHECK(sideNode >= 399.0f && sideNode <= 401.0f); // (the ratio again: 10 %)
+    // too narrow for both: shared in proportion to their least widths (34 for the centre, 320 for the side)
+    ctx.UpdateAndRender(dl, { 200.0f, 600.0f }, 1.0f / 60.0f);
+    // (nodes: 34 and 320 + the content host's padding; 200 shared as 34 : 328)
+    const float firstNode = dock->GetRootNode()->First->Bounds.Width(), secondNode = dock->GetRootNode()->Second->Bounds.Width();
+    CHECK(firstNode > 15.0f && firstNode < 25.0f && secondNode > 170.0f);
+}
+
 static void TestStyleLayoutKeys()
 {
     using namespace NoxUI;
@@ -3092,6 +3124,7 @@ int main()
     TestStyleFontAndMaxWidth();
     TestResponsiveLayout();
     TestStyleLayoutKeys();
+    TestDockPanelMinWidth();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();

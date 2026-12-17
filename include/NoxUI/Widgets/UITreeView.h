@@ -62,6 +62,11 @@ namespace NoxUI
         float ScrollSpeed = 48.0f;
         bool ShowTagDots = true;
         std::string EmptyText = "No items";
+        // The eye at a row's right end (nodes with HasVisibilityToggle): its tooltip while the row is shown / hidden; with
+        // EyeOnHover the eye of a shown row is drawn only under the pointer (a hidden row's always: Unity's hierarchy).
+        std::string EyeTooltipShown = "Visible. Click to hide.";
+        std::string EyeTooltipHidden = "Hidden. Click to show.";
+        bool EyeOnHover = false;
 
         std::function<void(uint64_t)> OnSelect;
         std::function<void(uint64_t id, bool ctrl, bool shift)> OnRowClick;

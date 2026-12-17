@@ -985,16 +985,20 @@ namespace NoxUI
             if (m_DraggingSplitter->SplitDir == UIDockSplitDir::Horizontal)
             {
                 const float w = std::max(1.0f, b.Width() - kSplitterThickness);
-                const float minR = std::min(0.45f, kMinNodeExtent / w);
+                const float minFirst = NodeMinExtent(m_DraggingSplitter->First.get(), true);
+                const float minSecond = NodeMinExtent(m_DraggingSplitter->Second.get(), true);
                 const float r = (e.Position.x - b.Min.x) / w;
-                m_DraggingSplitter->SplitRatio = std::clamp(r, minR, 1.0f - minR);
+                if (minFirst + minSecond <= w)
+                    m_DraggingSplitter->SplitRatio = std::clamp(r, minFirst / w, 1.0f - minSecond / w);
             }
             else if (m_DraggingSplitter->SplitDir == UIDockSplitDir::Vertical)
             {
                 const float h = std::max(1.0f, b.Height() - kSplitterThickness);
-                const float minR = std::min(0.45f, kMinNodeExtent / h);
+                const float minFirst = NodeMinExtent(m_DraggingSplitter->First.get(), false);
+                const float minSecond = NodeMinExtent(m_DraggingSplitter->Second.get(), false);
                 const float r = (e.Position.y - b.Min.y) / h;
-                m_DraggingSplitter->SplitRatio = std::clamp(r, minR, 1.0f - minR);
+                if (minFirst + minSecond <= h)
+                    m_DraggingSplitter->SplitRatio = std::clamp(r, minFirst / h, 1.0f - minSecond / h);
             }
             return true;
         }
@@ -1022,6 +1026,49 @@ namespace NoxUI
         return FixedSize;
     }
 
+    float UIDockSpace::NodeMinExtent(const UIDockNode* node, bool horizontal) const
+    {
+        if (!node)
+            return 0.0f;
+        if (node->IsLeaf())
+        {
+            float least = kMinNodeExtent;
+            if (const UITabPanel* tabs = node->TabPanel.get())
+            {
+                float content = 0.0f;
+                for (size_t i = 0; i < tabs->GetTabCount(); ++i)
+                    if (Ref<UIElement> element = tabs->GetTabContent(i))
+                    {
+                        const UIVec2 min = element->LayoutMinSize();
+                        content = std::max(content, horizontal ? min.x : min.y);
+                    }
+                if (content > 0.0f)
+                {
+                    // (plus what the tab panel puts around its content: its padding and the content host's, and the tab bar)
+                    const UIThickness& pad = tabs->Padding;
+                    const UIThickness& host = tabs->GetContentHost()->Padding;
+                    content += horizontal ? pad.Left + pad.Right + host.Left + host.Right
+                                          : pad.Top + pad.Bottom + host.Top + host.Bottom + tabs->GetTabBar()->GetDesiredSize().y;
+                    least = std::max(least, content);
+                }
+            }
+            return least;
+        }
+        const float first = NodeMinExtent(node->First.get(), horizontal);
+        const float second = NodeMinExtent(node->Second.get(), horizontal);
+        const bool along = (node->SplitDir == UIDockSplitDir::Horizontal) == horizontal;
+        return along ? first + second + kSplitterThickness : std::max(first, second);
+    }
+
+    float UIDockSpace::SplitFirstExtent(const UIDockNode* node, float avail, bool horizontal) const
+    {
+        const float minFirst = NodeMinExtent(node->First.get(), horizontal);
+        const float minSecond = NodeMinExtent(node->Second.get(), horizontal);
+        if (minFirst + minSecond > avail)
+            return std::floor(avail * minFirst / std::max(1.0f, minFirst + minSecond));
+        return std::floor(std::clamp(avail * node->SplitRatio, minFirst, avail - minSecond));
+    }
+
     void UIDockSpace::ArrangeNode(const Ref<UIDockNode>& node, const UIRect& rect)
     {
         if (!node)
@@ -1039,7 +1086,7 @@ namespace NoxUI
         if (node->SplitDir == UIDockSplitDir::Horizontal)
         {
             const float avail = std::max(0.0f, rect.Width() - kSplitterThickness);
-            const float firstW = std::floor(avail * node->SplitRatio);
+            const float firstW = SplitFirstExtent(node.get(), avail, true);
             const float splitX = rect.Min.x + firstW;
 
             node->SplitterRect = {
@@ -1052,7 +1099,7 @@ namespace NoxUI
         else
         {
             const float avail = std::max(0.0f, rect.Height() - kSplitterThickness);
-            const float firstH = std::floor(avail * node->SplitRatio);
+            const float firstH = SplitFirstExtent(node.get(), avail, false);
             const float splitY = rect.Min.y + firstH;
 
             node->SplitterRect = {

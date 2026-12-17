@@ -267,9 +267,7 @@ namespace NoxUI
         m_HoveredEyeRow = (m_HoveredRow >= 0 && HitTestEyeButton(m_FlatRows[m_HoveredRow], e.Position)) ? m_HoveredRow : -1;
         if (m_HoveredEyeRow >= 0 && m_FlatRows[m_HoveredEyeRow].Node)
         {
-            Tooltip = m_FlatRows[m_HoveredEyeRow].Node->IsVisible
-                ? "Visible. Click to hide: switches it and everything under it off (not drawn, no physics,\nno animation, scripts not updated) -- the Inspector's Active box."
-                : "Hidden (switched off). Click to show it again.";
+            Tooltip = m_FlatRows[m_HoveredEyeRow].Node->IsVisible ? EyeTooltipShown : EyeTooltipHidden;
         }
         else
         {
@@ -669,7 +667,9 @@ namespace NoxUI
                 if (faint)
                     eyeColor.a *= 0.5f;
                 const float iconSize = std::max(14.0f, RowHeight * 0.68f);
-                DrawEyeIcon(drawList, { eyeCx, cy }, iconSize, row.Node->IsVisible, eyeColor);
+                // (EyeOnHover: a shown row's eye only while the pointer is on the row; a hidden or half-hidden row's always)
+                if (!EyeOnHover || !row.Node->IsVisible || faint || i == m_HoveredRow)
+                    DrawEyeIcon(drawList, { eyeCx, cy }, iconSize, row.Node->IsVisible, eyeColor);
                 labelRightLimit -= kEyeHitW;
             }
 
@@ -727,7 +727,7 @@ namespace NoxUI
     void UITreeView::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(RowHeight, IndentWidth, TopPadding, ScrollSpeed, ShowTagDots, EmptyText, m_PrimarySelectedId, m_HoveredRow, m_HoveredEyeRow, m_ScrollY,
+        h(RowHeight, IndentWidth, TopPadding, ScrollSpeed, ShowTagDots, EmptyText, EyeOnHover, m_PrimarySelectedId, m_HoveredRow, m_HoveredEyeRow, m_ScrollY,
           m_PendingSingleSelectId, m_LastClickId, m_LastClickMs, m_RenameId, m_RenameInput);
         uint64_t selected = 0; // (order-independent: the set's iteration order is not its content)
         for (const uint64_t id : m_SelectedIds)

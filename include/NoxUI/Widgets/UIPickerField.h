@@ -23,6 +23,8 @@ namespace NoxUI
         std::string Placeholder = "None";        // shown when Text is empty
         std::string Icon;                        // "<set>:<icon>" on the tile (the picked thing's type)
         UITextureID Picture = kInvalidTextureID; // a picture on the tile instead (a thumbnail)
+        UIVec2 PictureUV0{ 0.0f, 0.0f };          // the part of Picture shown on the square tile (crop a wide picture,
+        UIVec2 PictureUV1{ 1.0f, 1.0f };          // flip one stored bottom row first)
         UIColor Swatch{ 0.0f, 0.0f, 0.0f, 0.0f }; // a colour on the tile instead (alpha 0: none)
         bool ShowTile = true;
         bool ShowChevron = true;

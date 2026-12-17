@@ -90,7 +90,7 @@ namespace NoxUI
             const glm::vec4 radius(style.Metric("tile_radius", 5.0f));
             if (Picture != kInvalidTextureID && !Text.empty())
             {
-                drawList.AddTexturedQuad(min, max, Picture, { 0.0f, 0.0f }, { 1.0f, 1.0f }, glm::vec4(1.0f), radius);
+                drawList.AddTexturedQuad(min, max, Picture, PictureUV0, PictureUV1, glm::vec4(1.0f), radius);
             }
             else if (Swatch.a > 0.0f)
             {
@@ -123,6 +123,6 @@ namespace NoxUI
     void UIPickerField::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Text, Placeholder, Icon, Picture, Swatch, ShowTile, ShowChevron);
+        h(Text, Placeholder, Icon, Picture, PictureUV0, PictureUV1, Swatch, ShowTile, ShowChevron);
     }
 }

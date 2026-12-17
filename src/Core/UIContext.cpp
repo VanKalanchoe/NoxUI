@@ -603,7 +603,7 @@ namespace NoxUI
             Ref<UIElement> target(HitTestLayers(pos));
             for (Ref<UIElement> cur = target; cur != nullptr; cur = Ref<UIElement>(cur->GetParent()))
             {
-                if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type))
+                if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type) && (!cur->CanDrop || cur->CanDrop(m_ActivePayload)))
                 {
                     if (cur->OnDrop(m_ActivePayload))
                     {
@@ -1109,7 +1109,7 @@ namespace NoxUI
             UIElement* target = HitTestLayers(m_LastMousePos);
             for (UIElement* cur = target; cur != nullptr; cur = cur->GetParent())
             {
-                if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type))
+                if (cur->OnDrop && (cur->AcceptedDropType.empty() || cur->AcceptedDropType == m_ActivePayload.Type) && (!cur->CanDrop || cur->CanDrop(m_ActivePayload)))
                 {
                     const UIRect& tb = cur->GetBounds();
                     drawList.AddRoundedRect(

@@ -51,6 +51,7 @@
 #include "NoxUI/Widgets/UICheckBox.h"
 #include "NoxUI/Widgets/UIChoiceList.h"
 #include "NoxUI/Widgets/UIPickerField.h"
+#include "NoxUI/Widgets/UIThumbnail.h"
 #include "NoxUI/Widgets/UICollapsingHeader.h"
 #include "NoxUI/Widgets/UIColorPicker.h"
 #include "NoxUI/Widgets/UICommandPalette.h"

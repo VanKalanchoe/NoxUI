@@ -243,6 +243,9 @@ namespace NoxUI
         std::function<std::optional<UIDragPayload>()> OnDragStart;
         std::string AcceptedDropType;
         std::function<bool(const UIDragPayload&)> OnDrop;
+        // Optional: whether this element takes the payload being dragged (checked before OnDrop and for the drop highlight, so a
+        // target only lights up for what it accepts -- an asset field for its asset types). Unset: AcceptedDropType decides.
+        std::function<bool(const UIDragPayload&)> CanDrop;
 
     protected:
         // Values the element reads from outside the UI every frame (a level meter's Source, a property grid's model): run with the

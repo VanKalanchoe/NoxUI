@@ -164,6 +164,12 @@ namespace NoxUI
         bool CompactNode(Ref<UIDockNode>& node);
 
         void ArrangeNode(const Ref<UIDockNode>& node, const UIRect& rect);
+        // The least width (horizontal) or height a node can take: a panel's is its content's min_width / min_height from the theme
+        // (the widest of its tabs, at least kMinNodeExtent); a split's adds up along its axis and takes the larger across it.
+        float NodeMinExtent(const UIDockNode* node, bool horizontal) const;
+        // Where a split's divider goes: at its ratio, moved so both sides keep their least extent; when the room is too small for
+        // both, shared in proportion to them. The ratio itself is kept, so the layout comes back when there is room again.
+        float SplitFirstExtent(const UIDockNode* node, float avail, bool horizontal) const;
         UIDockNode* HitTestSplitter(UIDockNode* node, UIVec2 pos) const;
         Ref<UIDockNode> FindLeafAt(const Ref<UIDockNode>& node, UIVec2 pos) const;
         Ref<UIDockNode> FindNodeByTitleRecursive(const Ref<UIDockNode>& node, const std::string& title) const;
