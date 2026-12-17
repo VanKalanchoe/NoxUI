@@ -190,7 +190,8 @@ namespace NoxUI
         float ComputeDropRatio(UIDockDropZone zone, const UIDockNode* target, const std::string& title, UIElement* content = nullptr) const;
         void BringFloatingWindowToFront(UIWindow* win);
 
-        static constexpr float kSplitterThickness = 1.0f;
+        // The room between two docked panels: the theme's DockSpace gap (a page-coloured gap between lifted panels), at least 1.
+        float SplitterThickness() const { const float gap = GetResolvedStyle().Gap; return gap >= 1.0f ? gap : 1.0f; }
         static constexpr float kSplitterHitHalfExtent = 4.0f;
         static constexpr float kMinNodeExtent = 34.0f;
 

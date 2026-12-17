@@ -124,6 +124,7 @@ namespace NoxUI
         HitTestMode = UIHitTestMode::Self;
         ClipChildren = true;
         DrawBackground = false;
+        StyleClass = "DockSpace"; // (its gap: the room between docked panels)
 
         Ref<UIDockHostElement> dockHost(new UIDockHostElement());
         dockHost->ArrangePanels = [this](const UIRect& rect)
@@ -984,7 +985,7 @@ namespace NoxUI
             const UIRect& b = m_DraggingSplitter->Bounds;
             if (m_DraggingSplitter->SplitDir == UIDockSplitDir::Horizontal)
             {
-                const float w = std::max(1.0f, b.Width() - kSplitterThickness);
+                const float w = std::max(1.0f, b.Width() - SplitterThickness());
                 const float minFirst = NodeMinExtent(m_DraggingSplitter->First.get(), true);
                 const float minSecond = NodeMinExtent(m_DraggingSplitter->Second.get(), true);
                 const float r = (e.Position.x - b.Min.x) / w;
@@ -993,7 +994,7 @@ namespace NoxUI
             }
             else if (m_DraggingSplitter->SplitDir == UIDockSplitDir::Vertical)
             {
-                const float h = std::max(1.0f, b.Height() - kSplitterThickness);
+                const float h = std::max(1.0f, b.Height() - SplitterThickness());
                 const float minFirst = NodeMinExtent(m_DraggingSplitter->First.get(), false);
                 const float minSecond = NodeMinExtent(m_DraggingSplitter->Second.get(), false);
                 const float r = (e.Position.y - b.Min.y) / h;
@@ -1057,7 +1058,7 @@ namespace NoxUI
         const float first = NodeMinExtent(node->First.get(), horizontal);
         const float second = NodeMinExtent(node->Second.get(), horizontal);
         const bool along = (node->SplitDir == UIDockSplitDir::Horizontal) == horizontal;
-        return along ? first + second + kSplitterThickness : std::max(first, second);
+        return along ? first + second + SplitterThickness() : std::max(first, second);
     }
 
     float UIDockSpace::SplitFirstExtent(const UIDockNode* node, float avail, bool horizontal) const
@@ -1085,29 +1086,29 @@ namespace NoxUI
 
         if (node->SplitDir == UIDockSplitDir::Horizontal)
         {
-            const float avail = std::max(0.0f, rect.Width() - kSplitterThickness);
+            const float avail = std::max(0.0f, rect.Width() - SplitterThickness());
             const float firstW = SplitFirstExtent(node.get(), avail, true);
             const float splitX = rect.Min.x + firstW;
 
             node->SplitterRect = {
                 { splitX, rect.Min.y },
-                { splitX + kSplitterThickness, rect.Max.y }
+                { splitX + SplitterThickness(), rect.Max.y }
             };
             ArrangeNode(node->First, { rect.Min, { splitX, rect.Max.y } });
-            ArrangeNode(node->Second, { { splitX + kSplitterThickness, rect.Min.y }, rect.Max });
+            ArrangeNode(node->Second, { { splitX + SplitterThickness(), rect.Min.y }, rect.Max });
         }
         else
         {
-            const float avail = std::max(0.0f, rect.Height() - kSplitterThickness);
+            const float avail = std::max(0.0f, rect.Height() - SplitterThickness());
             const float firstH = SplitFirstExtent(node.get(), avail, false);
             const float splitY = rect.Min.y + firstH;
 
             node->SplitterRect = {
                 { rect.Min.x, splitY },
-                { rect.Max.x, splitY + kSplitterThickness }
+                { rect.Max.x, splitY + SplitterThickness() }
             };
             ArrangeNode(node->First, { rect.Min, { rect.Max.x, splitY } });
-            ArrangeNode(node->Second, { { rect.Min.x, splitY + kSplitterThickness }, rect.Max });
+            ArrangeNode(node->Second, { { rect.Min.x, splitY + SplitterThickness() }, rect.Max });
         }
     }
 
@@ -1133,6 +1134,26 @@ namespace NoxUI
         const bool highlighted = (m_DraggingSplitter == node || m_HoveredSplitter == node);
         UIVec2 rMin = node->SplitterRect.Min;
         UIVec2 rMax = node->SplitterRect.Max;
+        if (SplitterThickness() > 1.0f)
+        {
+            // A gap between lifted panels: the page shows through it; a 2 px Accent line in its middle under the mouse / while dragged.
+            if (highlighted)
+            {
+                if (node->SplitDir == UIDockSplitDir::Horizontal)
+                {
+                    const float c = (rMin.x + rMax.x) * 0.5f;
+                    drawList.AddRoundedRect({ c - 1.0f, rMin.y }, { c + 1.0f, rMax.y }, theme.GetToken("Accent", { 0.9f, 0.9f, 0.9f, 1.0f }));
+                }
+                else if (node->SplitDir == UIDockSplitDir::Vertical)
+                {
+                    const float c = (rMin.y + rMax.y) * 0.5f;
+                    drawList.AddRoundedRect({ rMin.x, c - 1.0f }, { rMax.x, c + 1.0f }, theme.GetToken("Accent", { 0.9f, 0.9f, 0.9f, 1.0f }));
+                }
+            }
+            PaintSplitters(drawList, theme, node->First.get());
+            PaintSplitters(drawList, theme, node->Second.get());
+            return;
+        }
         if (highlighted)
         {
             // Expand 1px seam to a 2px accent highlight on hover/drag for clear ImGui-style feedback.

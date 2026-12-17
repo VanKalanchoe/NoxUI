@@ -46,6 +46,7 @@ namespace NoxUI
         // A menu button (a viewport's "Perspective", "Show"): a small chevron at the right end, after the icon and text, says that
         // a click opens a menu. Drawn in the text's colour, sized from the font (ChevronPixels).
         bool Chevron = false;
+        const UIRect& GetChevronRect() const { return m_ChevronRect; } // (where the chevron is drawn; empty without one)
 
         // The application's label -> icon table: returns "<set>:<icon>" for a button text, or empty for none. One for the
         // whole program (an editor sets it once at start-up).

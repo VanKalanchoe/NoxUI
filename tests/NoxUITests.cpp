@@ -2602,6 +2602,26 @@ static void TestSettingsCardsAndChoices()
     CHECK(std::abs(presets->GetChildren()[0]->GetBounds().Height() - well.Height()) < 0.5f);
 }
 
+// Text is measured as it is drawn: one glyph per UTF-8 character. A degree sign ("\xC2\xB0", two bytes) measured as two bytes' glyphs
+// was as wide as two letters, so "15\xC2\xB0" in a button left a gap before its chevron.
+static void TestMeasureUtf8()
+{
+#ifdef NOXUI_SOURCE_DIR
+    using namespace NoxUI;
+    const std::string path = std::string(NOXUI_SOURCE_DIR) + "/assets/fonts/OpenSans-Regular.ttf";
+    CHECK(std::filesystem::exists(path));
+    UIFont::RegisterFontPath("MeasureTest", path);
+    Ref<UIFont> font = UIFont::GetFont("MeasureTest");
+    CHECK(font && font->IsValid());
+    if (!font || !font->IsValid())
+        return;
+    const float digits = UILabel::MeasureText("15", font, 16.0f).x;
+    const float degree = UILabel::MeasureText("15\xC2\xB0", font, 16.0f).x - digits;
+    const float letterO = UILabel::MeasureText("15o", font, 16.0f).x - digits;
+    CHECK(degree > 1.0f && degree < letterO); // (a degree sign is narrower than an "o"; two bytes' glyphs were wider)
+#endif
+}
+
 // A menu button's chevron (UIButton::Chevron): the button is wider by the chevron's room, in its desired and its least width.
 static void TestButtonChevron()
 {
@@ -2623,6 +2643,12 @@ static void TestButtonChevron()
     const float extra = menu->GetBounds().Width() - plain->GetBounds().Width();
     CHECK(extra >= 12.0f && extra <= 30.0f); // (chevron 12 + a gap 6 at the default 16 px text)
     CHECK(menu->MinimumWidth() - plain->MinimumWidth() >= 12.0f);
+    // wider than it needs: the chevron stays next to the text (the pair centred), not at the far right end
+    menu->WidthMode = UISizeMode::Fixed;
+    menu->FixedSize = { menu->GetBounds().Width() + 100.0f, 0.0f };
+    menu->HeightMode = UISizeMode::Auto;
+    ctx.UpdateAndRender(dl, { 800.0f, 100.0f }, 1.0f / 60.0f);
+    CHECK(menu->GetBounds().Max.x - menu->GetChevronRect().Max.x > 40.0f);
 }
 
 // CSS-like layout keys in the style (height, min/max width, align_self, gap, divider, metrics, YAML and CSS) and the display scale.
@@ -3149,6 +3175,7 @@ int main()
     TestStyleLayoutKeys();
     TestDockPanelMinWidth();
     TestButtonChevron();
+    TestMeasureUtf8();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();

@@ -5,6 +5,7 @@
 #include "NoxUI/Rendering/UIFont.h"
 #include "Rendering/UIMSDFData.h"
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Core/UIUtf8.h"
 
 namespace NoxUI
 {
@@ -33,15 +34,17 @@ namespace NoxUI
             const auto& metrics = msdf.FontGeometry.getMetrics();
             outScale = static_cast<double>(fontSize) / (metrics.ascenderY - metrics.descenderY);
             double width = 0.0;
-            for (const char c : text)
+            // (UTF-8 decoded as the draw list draws it: a "\xC2\xB0" degree sign is one glyph, not two bytes' fallbacks)
+            for (size_t i = 0; i < text.size();)
             {
+                const uint32_t c = DecodeUtf8(text, i);
                 if (c == '\r')
                     continue;
                 if (c == ' ')
                     width += msdf.SpaceAdvance * outScale;
                 else if (c == '\t')
                     width += 4.0 * msdf.SpaceAdvance * outScale;
-                else if (const auto* glyph = msdf.Glyph(c))
+                else if (const auto* glyph = msdf.GlyphCodepoint(c))
                     width += glyph->getAdvance() * outScale;
             }
             return width;
@@ -84,9 +87,9 @@ namespace NoxUI
         double maxW = 0.0;
         double lineW = 0.0;
         int lines = 1;
-        for (size_t i = 0; i < text.size(); ++i)
+        for (size_t i = 0; i < text.size();)
         {
-            const char c = text[i];
+            const uint32_t c = DecodeUtf8(text, i); // (one glyph per character, as drawn)
             if (c == '\r')
                 continue;
             if (c == '\n')
@@ -106,7 +109,7 @@ namespace NoxUI
                 lineW += 4.0 * spaceAdv * scale;
                 continue;
             }
-            if (const auto* glyph = msdf.Glyph(c)) // ('?' for a byte the font lacks)
+            if (const auto* glyph = msdf.GlyphCodepoint(c)) // ('?' for a character the font lacks)
                 lineW += glyph->getAdvance() * scale;
         }
         maxW = std::max(maxW, lineW);

@@ -192,6 +192,18 @@ namespace NoxUI
         // The chevron of a menu button at the right end, inside the padding; the icon and text take the rest.
         const float chevronRoom = ChevronRoom(style.FontSize);
         UIRect bounds = GetBounds();
+        if (chevronRoom > 0.0f)
+        {
+            // A menu button wider than it needs (a theme's least width): the text and its chevron stay together, centred as one
+            // (or at the left for start-aligned rows), not the text centred and the chevron far off at the right end.
+            const float extra = bounds.Width() - m_ReserveRight - ComputeDesiredSize().x;
+            if (extra > 0.0f)
+            {
+                if (!startAligned)
+                    bounds.Min.x += extra * 0.5f;
+                bounds.Max.x -= startAligned ? extra : extra * 0.5f;
+            }
+        }
         bounds.Max.x = std::max(bounds.Min.x, bounds.Max.x - m_ReserveRight - chevronRoom);
         UIRect inner = bounds.Inset(ButtonPadding(*this, style));
         m_ChevronRect = {};

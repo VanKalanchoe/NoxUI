@@ -487,6 +487,7 @@ if(NOXUI_BUILD_TESTS)
 
     add_executable(NoxUITests tests/NoxUITests.cpp)
     target_link_libraries(NoxUITests PRIVATE NoxUI::Core)
+    target_compile_definitions(NoxUITests PRIVATE NOXUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}") # (the repository's fonts for measuring tests)
     if(NOXUI_HAS_FFMPEG)
         target_link_libraries(NoxUITests PRIVATE NoxUI::VideoFFmpeg)
     endif()
