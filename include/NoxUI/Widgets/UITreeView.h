@@ -58,6 +58,8 @@ namespace NoxUI
 
         float RowHeight = 24.0f;
         float IndentWidth = 16.0f;
+        // A 1 px line under each open folder's chevron down the rows inside it (the theme's "TreeGuide", else "Border").
+        bool IndentGuides = true;
         float TopPadding = 6.0f;
         float ScrollSpeed = 48.0f;
         bool ShowTagDots = true;

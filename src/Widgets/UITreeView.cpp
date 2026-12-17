@@ -569,6 +569,7 @@ namespace NoxUI
                                      static_cast<int>(std::ceil((m_ScrollY - TopPadding + b.Height()) / RowHeight)) + 1);
 
         const float rightContentEnd = b.Max.x - UIScrollBar::kLaneWidth;
+        const UIColor guide = theme.GetToken("TreeGuide", theme.GetToken("Border", { 1.0f, 1.0f, 1.0f, 0.08f }));
 
         for (int i = firstRow; i < lastRow; ++i)
         {
@@ -607,10 +608,11 @@ namespace NoxUI
             }
             else if (i == m_HoveredRow)
             {
+                // "RowHover" (a solid colour); a theme without it gets a see-through white.
                 drawList.AddRoundedRect(
                     { b.Min.x + 3.0f, y0 + 1.0f },
                     { rightContentEnd, y1 - 1.0f },
-                    { 1.0f, 1.0f, 1.0f, 0.06f },
+                    theme.GetToken("RowHover", { 1.0f, 1.0f, 1.0f, 0.06f }),
                     glm::vec4(4.0f)
                 );
             }
@@ -618,6 +620,16 @@ namespace NoxUI
             const float alphaMult = row.Node->IsDimmed ? 0.5f : 1.0f;
             const float xBase = b.Min.x + 8.0f + static_cast<float>(row.Depth) * IndentWidth;
             const float cy = (y0 + y1) * 0.5f;
+
+            // Indent guides: a 1 px line under each open folder's chevron, down the rows inside it ("TreeGuide", else "Border").
+            if (IndentGuides && row.Depth > 0 && guide.a > 0.0f)
+            {
+                for (uint32_t level = 0; level < row.Depth; ++level)
+                {
+                    const float gx = std::round(b.Min.x + 8.0f + static_cast<float>(level) * IndentWidth + 5.0f);
+                    drawList.AddRoundedRect({ gx, y0 }, { gx + 1.0f, y1 }, guide, glm::vec4(0.0f));
+                }
+            }
 
             if (!row.Node->Children.empty())
             {
@@ -727,7 +739,7 @@ namespace NoxUI
     void UITreeView::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(RowHeight, IndentWidth, TopPadding, ScrollSpeed, ShowTagDots, EmptyText, EyeOnHover, m_PrimarySelectedId, m_HoveredRow, m_HoveredEyeRow, m_ScrollY,
+        h(RowHeight, IndentWidth, IndentGuides, TopPadding, ScrollSpeed, ShowTagDots, EmptyText, EyeOnHover, m_PrimarySelectedId, m_HoveredRow, m_HoveredEyeRow, m_ScrollY,
           m_PendingSingleSelectId, m_LastClickId, m_LastClickMs, m_RenameId, m_RenameInput);
         uint64_t selected = 0; // (order-independent: the set's iteration order is not its content)
         for (const uint64_t id : m_SelectedIds)

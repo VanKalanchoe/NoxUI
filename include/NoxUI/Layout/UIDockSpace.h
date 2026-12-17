@@ -133,6 +133,9 @@ namespace NoxUI
         // `title` is open anywhere: docked, floating, or torn off into its own OS window.
         bool HasPanel(const std::string& title) const;
         bool SetPanelFlags(const std::string& title, UIDockNodeFlags flags);
+        // A muted text after a docked panel's tab title (a count: "Scene Hierarchy 12"); kept by title, so it stays when the panel
+        // is docked elsewhere. A floating window's title bar does not show it. Empty clears it.
+        void SetPanelBadge(const std::string& title, const std::string& badge);
         bool RemovePanel(const std::string& title);
         bool BeginPanelDrag(const std::string& title, UIVec2 pointerPos);
 
@@ -202,6 +205,7 @@ namespace NoxUI
         Ref<UIElement> m_OverlayHost;  // Paints dock drop-zone previews on top
         std::vector<Ref<UIWindow>> m_FloatingWindows;
         std::unordered_map<std::string, UIDockNodeFlags> m_PanelFlags;
+        std::unordered_map<std::string, std::string> m_PanelBadges;
         std::unordered_map<std::string, UIVec2> m_PreferredPanelSizes;
         std::string m_ActiveDragTitle;
         UIVec2 m_ActiveDragDesiredSize{ 0.0f, 0.0f };

@@ -168,6 +168,11 @@ namespace NoxUI
     void UIDockSpace::HookTabPanel(const Ref<UITabPanel>& tabPanel)
     {
         UITabPanel* rawPanel = tabPanel.get();
+        tabPanel->TabBadgeFor = [this](const std::string& title)
+        {
+            const auto it = m_PanelBadges.find(title);
+            return it != m_PanelBadges.end() ? it->second : std::string();
+        };
         tabPanel->OnActiveTabChanged = [this](size_t)
         {
             MarkLayoutDirty();
@@ -603,6 +608,24 @@ namespace NoxUI
             node->TabPanel->GetContentHost()->Padding = UIThickness::All(hideBar ? 0.0f : 4.0f);
         }
         return true;
+    }
+
+    void UIDockSpace::SetPanelBadge(const std::string& title, const std::string& badge)
+    {
+        auto it = m_PanelBadges.find(title);
+        if (it != m_PanelBadges.end() && it->second == badge)
+            return;
+        if (badge.empty())
+            m_PanelBadges.erase(title);
+        else
+            m_PanelBadges[title] = badge;
+        if (Ref<UIDockNode> node = FindNodeByPanelTitle(title); node && node->TabPanel)
+        {
+            for (size_t i = 0; i < node->TabPanel->GetTabCount(); ++i)
+                if (node->TabPanel->GetTabTitle(i) == title)
+                    node->TabPanel->SetTabBadge(i, badge);
+        }
+        // (Not MarkLayoutDirty: that saves the layout file; the tab bar measures the new width on the next layout pass.)
     }
 
     Ref<UIWindow> UIDockSpace::FindFloatingWindow(const std::string& title) const
@@ -1564,7 +1587,14 @@ namespace NoxUI
             entry(title, size);
             sizes += entry.Value();
         }
-        h(m_PanelFlags.size(), flags, m_PreferredPanelSizes.size(), sizes);
+        uint64_t badges = 0;
+        for (const auto& [title, badge] : m_PanelBadges)
+        {
+            UIStateHasher entry;
+            entry(title, badge);
+            badges += entry.Value();
+        }
+        h(m_PanelFlags.size(), flags, m_PreferredPanelSizes.size(), sizes, m_PanelBadges.size(), badges);
         // The dock tree (the splitters and drop previews are painted from it).
         std::vector<const UIDockNode*> stack{ m_RootNode.get() };
         while (!stack.empty())

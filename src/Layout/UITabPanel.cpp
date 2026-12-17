@@ -254,6 +254,8 @@ namespace NoxUI
         };
         btn->StyleClass = "Tab";
         btn->VAlign = UIAlignment::Center;
+        if (TabBadgeFor)
+            btn->Badge = TabBadgeFor(title);
 
         if (content)
         {
@@ -329,6 +331,12 @@ namespace NoxUI
         m_Tabs[index].Title = title;
         if (m_Tabs[index].Button)
             m_Tabs[index].Button->SetText(title);
+    }
+
+    void UITabPanel::SetTabBadge(size_t index, const std::string& badge)
+    {
+        if (index < m_Tabs.size() && m_Tabs[index].Button)
+            m_Tabs[index].Button->Badge = badge;
     }
 
     Ref<UIElement> UITabPanel::GetTabContent(size_t index) const

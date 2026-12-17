@@ -31,6 +31,11 @@ namespace NoxUI
         // (Not for a dock space's tabs: it finds its panels by title.)
         void SetTabTitle(size_t index, const std::string& title);
         Ref<UIElement> GetTabContent(size_t index) const;
+        // A muted text after a tab's title (UIButton::Badge: a count). Empty for none.
+        void SetTabBadge(size_t index, const std::string& badge);
+        // The badge a tab gets when it is added (a dock space keeps its panels' badges by title, so a panel moved to another
+        // node keeps its count). Empty function: none.
+        std::function<std::string(const std::string& title)> TabBadgeFor;
 
         const Ref<UIStackBox>& GetTabBar() const { return m_TabBar; }
         const Ref<UIStackBox>& GetContentHost() const { return m_ContentHost; }

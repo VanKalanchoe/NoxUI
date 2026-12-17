@@ -98,6 +98,15 @@ namespace NoxUI
         return Chevron ? ChevronPixels(fontSize) + std::round(std::max(12.0f, fontSize) * 0.375f) : 0.0f; // 12 + 6 px next to 16 px text
     }
 
+    float UIButton::BadgeRoom(const UIStyleBox& style) const
+    {
+        if (Badge.empty())
+            return 0.0f;
+        const std::string& fontName = !FontName.empty() ? FontName : style.Font;
+        const Ref<UIFont> font = !fontName.empty() ? UIFont::GetFont(fontName) : m_Label->FontAsset;
+        return std::round(std::max(12.0f, style.FontSize) * 0.375f) + UILabel::MeasureText(Badge, font, style.FontSize).x; // 6 px gap next to 16 px text
+    }
+
     void UIButton::SetText(const std::string& text)
     {
         m_Label->Text = text;
@@ -151,7 +160,7 @@ namespace NoxUI
             content.y = std::max(hasText ? labelSize.y : 0.0f, iconPx);
         }
         return {
-            content.x + ChevronRoom(style.FontSize) + padding.Horizontal(),
+            content.x + BadgeRoom(style) + ChevronRoom(style.FontSize) + padding.Horizontal(),
             content.y + padding.Vertical()
         };
     }
@@ -173,7 +182,7 @@ namespace NoxUI
             content = ShowsText(icon) ? labelW + iconPx + IconGap(style.FontSize) : iconPx;
         }
         const float minPad = style.Metric("min_pad", 6.0f);
-        content += ChevronRoom(style.FontSize);
+        content += BadgeRoom(style) + ChevronRoom(style.FontSize);
         return std::max(LayoutMinSize().x, content + std::min(padding.Left, minPad) + std::min(padding.Right, minPad));
     }
 
@@ -191,10 +200,11 @@ namespace NoxUI
 
         // The chevron of a menu button at the right end, inside the padding; the icon and text take the rest.
         const float chevronRoom = ChevronRoom(style.FontSize);
+        const float badgeRoom = BadgeRoom(style);
         UIRect bounds = GetBounds();
-        if (chevronRoom > 0.0f)
+        if (chevronRoom + badgeRoom > 0.0f)
         {
-            // A menu button wider than it needs (a theme's least width): the text and its chevron stay together, centred as one
+            // A menu button wider than it needs (a theme's least width): the text, its badge and its chevron stay together, centred as one
             // (or at the left for start-aligned rows), not the text centred and the chevron far off at the right end.
             const float extra = bounds.Width() - m_ReserveRight - ComputeDesiredSize().x;
             if (extra > 0.0f)
@@ -204,13 +214,23 @@ namespace NoxUI
                 bounds.Max.x -= startAligned ? extra : extra * 0.5f;
             }
         }
-        bounds.Max.x = std::max(bounds.Min.x, bounds.Max.x - m_ReserveRight - chevronRoom);
+        bounds.Max.x = std::max(bounds.Min.x, bounds.Max.x - m_ReserveRight - chevronRoom - badgeRoom);
         UIRect inner = bounds.Inset(ButtonPadding(*this, style));
+        m_BadgeRect = {};
+        m_BadgeFontSize = style.FontSize;
+        if (badgeRoom > 0.0f && inner.Max.x + badgeRoom <= GetBounds().Max.x)
+        {
+            // Right after the label's room, as high as the text, vertically centred like it.
+            const float gap = std::round(std::max(12.0f, style.FontSize) * 0.375f);
+            const float midY = (bounds.Min.y + bounds.Max.y) * 0.5f;
+            const float lineH = style.FontSize * 1.25f;
+            m_BadgeRect = { { inner.Max.x + gap, midY - lineH * 0.5f }, { inner.Max.x + badgeRoom, midY + lineH * 0.5f } };
+        }
         m_ChevronRect = {};
         if (chevronRoom > 0.0f)
         {
             const float px = ChevronPixels(style.FontSize);
-            const float right = inner.Max.x + chevronRoom;
+            const float right = inner.Max.x + badgeRoom + chevronRoom;
             const float midY = (bounds.Min.y + bounds.Max.y) * 0.5f;
             if (right - px >= GetBounds().Min.x)
                 m_ChevronRect = { { right - px, midY - px * 0.5f }, { right, midY + px * 0.5f } };
@@ -288,12 +308,19 @@ namespace NoxUI
             UISvgIcons::Get().Draw(drawList, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max, m_IconColor, IconStrokeWidth);
         if (m_ChevronRect.Width() > 0.0f)
             UISvgIcons::Get().Draw(drawList, "lucide:chevron-down", m_ChevronRect.Min, m_ChevronRect.Max, m_IconColor, IconStrokeWidth);
+        if (m_BadgeRect.Width() > 0.0f)
+        {
+            const Ref<UIFont> font = !m_Label->FontName.empty() ? UIFont::GetFont(m_Label->FontName) : m_Label->FontAsset;
+            const UIVec2 size = UILabel::MeasureText(Badge, font, m_BadgeFontSize);
+            const UIVec2 pos{ m_BadgeRect.Min.x, (m_BadgeRect.Min.y + m_BadgeRect.Max.y - size.y) * 0.5f };
+            drawList.AddText(Badge, font, pos, m_BadgeFontSize, theme.GetToken("TextMuted", m_Label->ColorOverride));
+        }
     }
 
     void UIButton::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(TextElide, m_Label, m_AutoTooltip, Icon, IconSize, IconStrokeWidth, AutoIcon, IconReplacesText, IconColor, AlignStart, Chevron, m_ChevronRect.Min, m_ChevronRect.Max, m_ReserveRight, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max,
+        h(TextElide, m_Label, m_AutoTooltip, Icon, IconSize, IconStrokeWidth, AutoIcon, IconReplacesText, IconColor, AlignStart, Chevron, Badge, m_BadgeRect.Min, m_BadgeRect.Max, m_BadgeFontSize, m_ChevronRect.Min, m_ChevronRect.Max, m_ReserveRight, m_DrawnIcon, m_IconRect.Min, m_IconRect.Max,
           m_IconColor);
     }
 }

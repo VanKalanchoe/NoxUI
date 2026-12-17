@@ -2720,6 +2720,39 @@ static void TestTabBarFromTheme()
     std::filesystem::remove(file);
 }
 
+// A docked panel's badge (a count after its tab title): the tab grows by it, and it stays when the panel is docked again.
+static void TestDockPanelBadge()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    auto dock = MakeUI<UIDockSpace>();
+    dock->WidthMode = UISizeMode::Fill;
+    dock->HeightMode = UISizeMode::Fill;
+    dock->AddPanel("Scene Hierarchy", MakeUI<UIStackBox>());
+    ctx.SetRoot(dock);
+    auto tabWidth = [&]()
+    {
+        ctx.UpdateAndRender(dl, { 800.0f, 600.0f }, 1.0f / 60.0f);
+        ctx.UpdateAndRender(dl, { 800.0f, 600.0f }, 1.0f / 60.0f);
+        Ref<UIDockNode> node = dock->FindNodeByPanelTitle("Scene Hierarchy");
+        if (!node || !node->TabPanel || node->TabPanel->GetTabBar()->GetChildren().empty())
+            return 0.0f;
+        return node->TabPanel->GetTabBar()->GetChildren()[0]->GetBounds().Width();
+    };
+    const float plain = tabWidth();
+    dock->SetPanelBadge("Scene Hierarchy", "12");
+    const float withBadge = tabWidth();
+    CHECK(plain > 0.0f && withBadge > plain + 10.0f);
+    // Docked again (a new tab button): the badge is kept by title.
+    CHECK(dock->RemovePanel("Scene Hierarchy"));
+    dock->AddPanel("Scene Hierarchy", MakeUI<UIStackBox>());
+    CHECK(std::abs(tabWidth() - withBadge) < 0.5f);
+    dock->SetPanelBadge("Scene Hierarchy", "");
+    CHECK(std::abs(tabWidth() - plain) < 0.5f);
+}
+
 static void TestStyleLayoutKeys()
 {
     using namespace NoxUI;
@@ -3213,6 +3246,7 @@ int main()
     TestButtonChevron();
     TestMeasureUtf8();
     TestTabBarFromTheme();
+    TestDockPanelBadge();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();

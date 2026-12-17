@@ -47,6 +47,9 @@ namespace NoxUI
         // a click opens a menu. Drawn in the text's colour, sized from the font (ChevronPixels).
         bool Chevron = false;
         const UIRect& GetChevronRect() const { return m_ChevronRect; } // (where the chevron is drawn; empty without one)
+        // A short text after the label in the theme's TextMuted (a tab's count: "Scene Hierarchy 12"). Measured with the button,
+        // so a badge never overlaps the label; empty for none.
+        std::string Badge;
 
         // The application's label -> icon table: returns "<set>:<icon>" for a button text, or empty for none. One for the
         // whole program (an editor sets it once at start-up).
@@ -78,6 +81,8 @@ namespace NoxUI
         // The chevron's size and the room it takes at the right end (chevron + the gap before it); 0 without Chevron.
         static float ChevronPixels(float fontSize);
         float ChevronRoom(float fontSize) const;
+        // The room the badge takes after the label (the gap before it + its text); 0 without a badge.
+        float BadgeRoom(const UIStyleBox& style) const;
 
         Ref<UILabel> m_Label;
         bool m_AutoTooltip = false;
@@ -85,5 +90,7 @@ namespace NoxUI
         UIRect m_IconRect{};
         UIColor m_IconColor{ 1.0f };
         UIRect m_ChevronRect{};      // where the chevron is drawn (empty: none)
+        UIRect m_BadgeRect{};        // where the badge is drawn (empty: none, or no room for it)
+        float m_BadgeFontSize = 0.0f;
     };
 }
