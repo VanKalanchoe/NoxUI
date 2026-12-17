@@ -77,11 +77,15 @@ namespace NoxUI
                 UIButton::OnPaint(drawList, theme);
                 if (StyleClass != "Tab.active" || theme.GetSetting("tab_indicator") != "underline")
                     return;
+                // The line's inset from the tab's sides and its height come from the theme ("Tab.active" metrics underline_inset,
+                // underline_height), its colour from the token TabUnderline (else Accent).
                 const UIRect& b = GetBounds();
-                const float inset = std::min(10.0f, b.Width() * 0.2f);
-                const float thickness = 2.0f;
+                const UIStyleBox& style = GetResolvedStyle();
+                const float inset = std::min(style.Metric("underline_inset", 10.0f), b.Width() * 0.2f);
+                const float thickness = std::max(style.Metric("underline_height", 2.0f), 1.0f);
+                const UIColor accent = theme.GetToken("Accent", { 1.0f, 1.0f, 1.0f, 1.0f });
                 drawList.AddRoundedRect({ b.Min.x + inset, b.Max.y - thickness }, { b.Max.x - inset, b.Max.y },
-                                        theme.GetToken("Accent", { 1.0f, 1.0f, 1.0f, 1.0f }), glm::vec4(1.0f));
+                                        theme.GetToken("TabUnderline", accent), glm::vec4(1.0f));
             }
 
         private:
@@ -201,6 +205,7 @@ namespace NoxUI
         m_TabBar->DrawBackground = true;
         m_TabBar->HeightMode = UISizeMode::Auto;
         m_TabBar->Padding = { 6.0f, 4.0f, 6.0f, 0.0f };
+        m_TabBar->PaddingFromStyle = true; // (the theme's TabBar padding; both built-in themes give 6, 4, 6, 0)
 
         m_ContentHost = Ref<UIStackBox>(new UIStackBox(UIOrientation::Vertical, 0.0f));
         m_ContentHost->WidthMode = UISizeMode::Fill;

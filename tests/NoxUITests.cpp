@@ -2684,6 +2684,42 @@ static void TestDockPanelMinWidth()
     CHECK(firstNode > 15.0f && firstNode < 25.0f && secondNode > 170.0f);
 }
 
+// A tab bar takes its padding and gap from the theme (TabBar): with 0 the tabs sit edge to edge from the panel's corner.
+static void TestTabBarFromTheme()
+{
+    using namespace NoxUI;
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_tabbar_test.nstyle";
+    {
+        std::ofstream f(file);
+        f << "styles:\n"
+             "  TabBar:\n    padding: 0\n    gap: 0\n"
+             "  \"Tab.active\":\n    metrics:\n      underline_inset: 0\n      underline_height: 2\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromFile(file));
+    UIContext ctx;
+    ctx.SetTheme(theme);
+    UIDrawList dl;
+    Ref<UITabPanel> tabs(new UITabPanel());
+    tabs->WidthMode = UISizeMode::Fill;
+    tabs->HeightMode = UISizeMode::Fill;
+    tabs->AddTab("One", MakeUI<UIStackBox>());
+    tabs->AddTab("Two", MakeUI<UIStackBox>());
+    ctx.SetRoot(tabs);
+    ctx.UpdateAndRender(dl, { 600.0f, 400.0f }, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, { 600.0f, 400.0f }, 1.0f / 60.0f);
+    const Ref<UIStackBox>& bar = tabs->GetTabBar();
+    CHECK(bar->Padding.Left == 0.0f && bar->Padding.Top == 0.0f);
+    const auto& kids = bar->GetChildren();
+    CHECK(kids.size() >= 2);
+    if (kids.size() >= 2)
+    {
+        CHECK(std::abs(kids[0]->GetBounds().Min.x - tabs->GetBounds().Min.x) < 0.5f);
+        CHECK(std::abs(kids[1]->GetBounds().Min.x - kids[0]->GetBounds().Max.x) < 0.5f);
+    }
+    std::filesystem::remove(file);
+}
+
 static void TestStyleLayoutKeys()
 {
     using namespace NoxUI;
@@ -3176,6 +3212,7 @@ int main()
     TestDockPanelMinWidth();
     TestButtonChevron();
     TestMeasureUtf8();
+    TestTabBarFromTheme();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
