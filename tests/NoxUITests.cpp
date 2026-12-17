@@ -2753,6 +2753,44 @@ static void TestDockPanelBadge()
     CHECK(std::abs(tabWidth() - plain) < 0.5f);
 }
 
+// A clipping element without a background clips square (a style's corner radius would cut the corners of what is inside, as
+// it did with the open tab at the left end of the editor's tab row); one that draws its background clips to its corners.
+static void TestClipRadiiFollowBackground()
+{
+    using namespace NoxUI;
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_clip_test.nstyle";
+    {
+        std::ofstream f(file);
+        f << "styles:\n  Round:\n    corner_radius: 10\n    fill: \"#202020\"\n";
+    }
+    Ref<UITheme> theme = UITheme::CreateDefault();
+    CHECK(theme->LoadFromFile(file));
+    for (int withBackground = 0; withBackground < 2; ++withBackground)
+    {
+        UIContext ctx;
+        ctx.SetTheme(theme);
+        UIDrawList dl;
+        Ref<UIStackBox> box(new UIStackBox(UIOrientation::Horizontal, 0.0f));
+        box->StyleClass = "Round";
+        box->ClipChildren = true;
+        box->DrawBackground = withBackground != 0;
+        box->WidthMode = UISizeMode::Fill;
+        box->HeightMode = UISizeMode::Fill;
+        Ref<UIElement> child = MakeUI<UIElement>();
+        child->DrawBackground = true;
+        child->InlineStyle.FillColor = UIColor(1.0f);
+        box->AddChild(child);
+        ctx.SetRoot(box);
+        dl.Clear({ 200.0f, 100.0f });
+        ctx.UpdateAndRender(dl, { 200.0f, 100.0f }, 1.0f / 60.0f);
+        float largest = 0.0f;
+        for (const UIClipRect& clip : dl.GetClipRects())
+            largest = std::max({ largest, clip.cornerRadii.x, clip.cornerRadii.y, clip.cornerRadii.z, clip.cornerRadii.w });
+        CHECK(withBackground ? largest == 10.0f : largest == 0.0f);
+    }
+    std::filesystem::remove(file);
+}
+
 static void TestStyleLayoutKeys()
 {
     using namespace NoxUI;
@@ -3247,6 +3285,7 @@ int main()
     TestMeasureUtf8();
     TestTabBarFromTheme();
     TestDockPanelBadge();
+    TestClipRadiiFollowBackground();
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();

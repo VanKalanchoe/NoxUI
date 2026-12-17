@@ -533,7 +533,7 @@ namespace NoxUI
         if (b.Height() <= 1.0f)
             return;
 
-        drawList.PushClipRect(b.Min, b.Max, style.CornerRadius.ToVec4());
+        drawList.PushClipRect(b.Min, b.Max, ChildClipRadii()); // (square unless the tree draws its background)
 
         const UIColor accent = theme.GetToken("Accent", { 0.24f, 0.56f, 0.96f, 1.0f });
         const UIColor textMuted = theme.GetToken("TextMuted", { 0.62f, 0.67f, 0.76f, 1.0f });

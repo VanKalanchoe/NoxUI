@@ -756,6 +756,13 @@ namespace NoxUI
         return Opacity * fade;
     }
 
+    glm::vec4 UIElement::ChildClipRadii() const
+    {
+        // The clip follows the corners the element draws: one without a background has no visible corners, so its clip is
+        // square (a style's corner radius on a transparent row would cut the corners of what is inside it -- a tab at its end).
+        return DrawBackground ? m_CurrentStyle.CornerRadius.ToVec4() : glm::vec4(0.0f);
+    }
+
     void UIElement::PaintRecursive(UIDrawList& drawList, const UITheme& theme)
     {
         if (!IsPaintVisible() || Opacity <= 0.001f)
@@ -781,7 +788,7 @@ namespace NoxUI
         if (ClipChildren)
         {
             const UIRect clip = GetChildClipRect();
-            drawList.PushClipRect(clip.Min, clip.Max, m_CurrentStyle.CornerRadius.ToVec4());
+            drawList.PushClipRect(clip.Min, clip.Max, ChildClipRadii());
         }
 
         for (const auto& child : m_Children)
@@ -936,7 +943,7 @@ namespace NoxUI
         if (ClipChildren)
         {
             const UIRect childClip = GetChildClipRect();
-            out.PushClipRect(childClip.Min, childClip.Max, m_CurrentStyle.CornerRadius.ToVec4());
+            out.PushClipRect(childClip.Min, childClip.Max, ChildClipRadii());
         }
         // When this element transforms, fades, or applies a blend mode in place, children cannot safely replay from
         // pass.Old (whose primitives already have last frame's transform/opacity/blend baked in), nor be replayed independently later.

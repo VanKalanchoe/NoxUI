@@ -85,7 +85,7 @@ namespace NoxUI
                 const float thickness = std::max(style.Metric("underline_height", 2.0f), 1.0f);
                 const UIColor accent = theme.GetToken("Accent", { 1.0f, 1.0f, 1.0f, 1.0f });
                 drawList.AddRoundedRect({ b.Min.x + inset, b.Max.y - thickness }, { b.Max.x - inset, b.Max.y },
-                                        theme.GetToken("TabUnderline", accent), glm::vec4(1.0f));
+                                        theme.GetToken("TabUnderline", accent), glm::vec4(style.Metric("underline_radius", 0.0f)));
             }
 
         private:

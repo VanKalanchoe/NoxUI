@@ -266,6 +266,8 @@ namespace NoxUI
         virtual void OnPaintOverlay(UIDrawList& /*drawList*/, const UITheme& /*theme*/) {}
         // The rect children are clipped to when ClipChildren is set (the bounds; a scroll view leaves out its scroll bar's lane).
         virtual UIRect GetChildClipRect() const { return m_Bounds; }
+        // The clip's corner radii: the style's when the element draws its background, else square (no visible corners to follow).
+        glm::vec4 ChildClipRadii() const;
 
         const UIStyleBox& GetResolvedStyle() const { return m_CurrentStyle; }
         // For HashState of a widget that paints what callbacks give (curve samples, an icon painter, values read live): paints the
