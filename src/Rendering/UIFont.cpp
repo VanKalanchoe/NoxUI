@@ -111,7 +111,7 @@ namespace NoxUI
         // Global-ready MSDF charset: Basic Latin + Latin Supplement + typography punctuation (bullets, dashes, arrows, symbols)
         static constexpr CharsetRange kCharsetRanges[] = {
             { 0x0020u, 0x00FFu },
-            { 0x2013u, 0x2026u }, // en/em-dash, quotes, bullet, ellipsis
+            { 0x2013u, 0x203Au }, // en/em-dash, quotes, bullet, ellipsis, per mille, primes, single angle quotes (the "›" of a breadcrumb)
             { 0x2190u, 0x2193u }, // directional arrows
             { 0x25A0u, 0x25CFu }, // geometric markers (diamonds, circles)
             { 0x2605u, 0x2606u }  // stars
