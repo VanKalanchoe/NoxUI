@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "NoxUI/Core/UIPlatform.h"
 #include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Rendering/UIDrawList.h"
 #include "NoxUI/Widgets/UILabel.h"
@@ -37,10 +38,29 @@ namespace NoxUI
             OnChanged(m_Value);
     }
 
+    float UIRotaryKnob::DialRadius() const
+    {
+        return Radius > 0.0f ? Radius : std::max(18.0f, GetResolvedStyle().FontSize * 1.55f);
+    }
+
+    std::string UIRotaryKnob::ValueText() const
+    {
+        if (FormatValue)
+            return FormatValue(m_Value);
+        char valBuf[16]{};
+        std::snprintf(valBuf, sizeof(valBuf), "%.2f", m_Value);
+        return valBuf;
+    }
+
     bool UIRotaryKnob::OnPointerDown(const UIPointerEvent& e)
     {
         if (e.Button != 1 || !IsEnabled())
             return false;
+        if (ResetOnCtrlClick && (e.Modifiers & UIMod::Ctrl) != 0)
+        {
+            SetValue(DefaultValue, true);
+            return true;
+        }
         m_Dragging = true;
         return true;
     }
@@ -50,7 +70,8 @@ namespace NoxUI
         if (!m_Dragging)
             return false;
         const float range = MaxValue - MinValue;
-        SetValue(m_Value - e.Delta.y * (range / 140.0f), true);
+        const float fine = (e.Modifiers & UIMod::Shift) != 0 ? 0.1f : 1.0f;
+        SetValue(m_Value - e.Delta.y * fine * (range / std::max(1.0f, DragPixels)), true);
         return true;
     }
 
@@ -68,9 +89,10 @@ namespace NoxUI
     {
         const UIStyleBox& style = GetResolvedStyle();
         const float fontSize = std::max(10.0f, style.FontSize * 0.82f);
-        const float radius = std::max(18.0f, style.FontSize * 1.55f);
+        const float radius = DialRadius();
         const float labelW = Label.empty() ? 0.0f : UILabel::MeasureText(Label, nullptr, fontSize).x;
-        const float w = std::max(radius * 2.0f + 16.0f, labelW + 8.0f);
+        const float valueW = UILabel::MeasureText(ValueText(), nullptr, fontSize).x;
+        const float w = std::max({ radius * 2.0f + 16.0f, labelW + 8.0f, valueW + 8.0f });
         const float h = radius * 2.0f + fontSize + (Label.empty() ? 14.0f : fontSize + 18.0f);
         return { std::max(MinSize.x, w), std::max(MinSize.y, h) };
     }
@@ -80,7 +102,7 @@ namespace NoxUI
         const UIStyleBox& style = GetResolvedStyle();
         const UIRect& b = GetBounds();
         const float fontSize = std::max(10.0f, style.FontSize * 0.82f);
-        const float radius = std::max(18.0f, style.FontSize * 1.55f);
+        const float radius = DialRadius();
         const UIVec2 center{ b.Center().x, b.Min.y + radius + 6.0f };
         const float t = std::clamp((m_Value - MinValue) / std::max(1e-5f, MaxValue - MinValue), 0.0f, 1.0f);
 
@@ -142,10 +164,9 @@ namespace NoxUI
         drawList.AddBezier(tickStart, (tickStart + tickEnd) * 0.5f, (tickStart + tickEnd) * 0.5f, tickEnd, 2.2f, textCol);
 
         const Ref<UIFont> font = UIFont::GetDefault();
-        char valBuf[16]{};
-        std::snprintf(valBuf, sizeof(valBuf), "%.2f", m_Value);
-        const UIVec2 vSz = UILabel::MeasureText(valBuf, font, fontSize);
-        drawList.AddText(valBuf, font, { center.x - vSz.x * 0.5f, center.y + radius + 3.0f }, fontSize, textCol);
+        const std::string valueText = ValueText();
+        const UIVec2 vSz = UILabel::MeasureText(valueText, font, fontSize);
+        drawList.AddText(valueText, font, { center.x - vSz.x * 0.5f, center.y + radius + 3.0f }, fontSize, textCol);
 
         if (!Label.empty())
         {
@@ -157,6 +178,6 @@ namespace NoxUI
     void UIRotaryKnob::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Label, MinValue, MaxValue, m_Value, m_Dragging);
+        h(Label, MinValue, MaxValue, m_Value, m_Dragging, Radius, ValueText());
     }
 }
