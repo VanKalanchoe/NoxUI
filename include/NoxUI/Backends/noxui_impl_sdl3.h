@@ -136,6 +136,41 @@ namespace NoxUI::Detail
         }
     }
 
+    // The UIKey of a key event, for shortcuts named by what the key types (Ctrl+Z, Ctrl+A, ...). A scancode is the key's PLACE (named
+    // after US QWERTY) and a keycode what the layout types there: on a German QWERTZ keyboard the key labelled Z sends
+    // SDL_SCANCODE_Y with SDLK_Z, and on a French AZERTY keyboard the key labelled A sends SDL_SCANCODE_Q with SDLK_A. So letters,
+    // digits and punctuation come from the keycode (SDL's default SDL_HINT_KEYCODE_OPTIONS "french_numbers,latin_letters" gives the
+    // AZERTY number row as digits and Cyrillic / Greek layouts as their QWERTY letters), everything else (F-keys, arrows, Return,
+    // modifiers, the keypad) from the scancode, and punctuation places whose keycode is a non-ASCII character (QWERTZ's ö on
+    // SDL_SCANCODE_SEMICOLON) also from the scancode. A letter place that types no Latin letter is no key here (it must not
+    // become the QWERTY letter of that place). The same split as Dear ImGui's SDL3 backend (ImGui_ImplSDL3_KeyEventToImGuiKey).
+    // Movement keys that belong to a place (WASD) should keep using the scancode -- TranslateSDLScancode.
+    inline UIKey TranslateSDLKey(SDL_Keycode keycode, SDL_Scancode sc)
+    {
+        if (keycode >= SDLK_A && keycode <= SDLK_Z)
+            return static_cast<UIKey>(static_cast<int32_t>(UIKey::A) + static_cast<int32_t>(keycode - SDLK_A));
+        if (keycode >= SDLK_0 && keycode <= SDLK_9)
+            return static_cast<UIKey>(static_cast<int32_t>(UIKey::D0) + static_cast<int32_t>(keycode - SDLK_0));
+        switch (keycode)
+        {
+        case SDLK_MINUS:        return UIKey::Minus;
+        case SDLK_EQUALS:       return UIKey::Equals;
+        case SDLK_LEFTBRACKET:  return UIKey::LeftBracket;
+        case SDLK_RIGHTBRACKET: return UIKey::RightBracket;
+        case SDLK_BACKSLASH:    return UIKey::Backslash;
+        case SDLK_SEMICOLON:    return UIKey::Semicolon;
+        case SDLK_APOSTROPHE:   return UIKey::Apostrophe;
+        case SDLK_GRAVE:        return UIKey::Grave;
+        case SDLK_COMMA:        return UIKey::Comma;
+        case SDLK_PERIOD:       return UIKey::Period;
+        case SDLK_SLASH:        return UIKey::Slash;
+        default: break;
+        }
+        if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z)
+            return UIKey::None;
+        return TranslateSDLScancode(sc);
+    }
+
     inline uint32_t ExtractEventWindowID(const SDL_Event& e)
     {
         switch (e.type)
@@ -227,13 +262,13 @@ namespace NoxUI::Detail
         }
         case SDL_EVENT_KEY_DOWN:
         {
-            const UIKey key = TranslateSDLScancode(e.key.scancode);
+            const UIKey key = TranslateSDLKey(e.key.key, e.key.scancode);
             const uint16_t mods = TranslateSDLMods(e.key.mod);
             return ctx.OnKeyDown(key, mods, e.key.repeat != 0);
         }
         case SDL_EVENT_KEY_UP:
         {
-            const UIKey key = TranslateSDLScancode(e.key.scancode);
+            const UIKey key = TranslateSDLKey(e.key.key, e.key.scancode);
             const uint16_t mods = TranslateSDLMods(e.key.mod);
             ctx.OnKeyUp(key, mods);
             return false;

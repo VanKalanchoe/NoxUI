@@ -10,6 +10,10 @@
 #include <NoxUI/Backends/noxui_video_ffmpeg.h>
 #endif
 
+#ifdef NOXUI_HAS_SDL3_TESTS
+#include <NoxUI/Backends/noxui_impl_sdl3.h>
+#endif
+
 #ifdef NOXUI_HAS_EDITOR_TESTS
 #include "NoxUIEditor/StudioTheme.h"
 #include "NoxUIEditor/UIEditorWorkspace.h"
@@ -3278,6 +3282,47 @@ static void TestThemeSettings()
     std::filesystem::remove(file, ec);
 }
 
+
+#ifdef NOXUI_HAS_SDL3_TESTS
+// Shortcuts follow what the key types, not where it sits: on a German QWERTZ keyboard the key labelled Z sends SDL_SCANCODE_Y with
+// the keycode SDLK_Z (and Y the reverse), on a French AZERTY keyboard the key labelled A sends SDL_SCANCODE_Q with SDLK_A.
+void TestSDL3KeyTranslationFollowsLayout()
+{
+    using NoxUI::Detail::TranslateSDLKey;
+    // QWERTZ: Ctrl+Z (labelled) must be UIKey::Z, Ctrl+Y (labelled) UIKey::Y.
+    CHECK(TranslateSDLKey(SDLK_Z, SDL_SCANCODE_Y) == UIKey::Z);
+    CHECK(TranslateSDLKey(SDLK_Y, SDL_SCANCODE_Z) == UIKey::Y);
+    // AZERTY: A/Q and Z/W swapped, M on the semicolon place.
+    CHECK(TranslateSDLKey(SDLK_A, SDL_SCANCODE_Q) == UIKey::A);
+    CHECK(TranslateSDLKey(SDLK_Q, SDL_SCANCODE_A) == UIKey::Q);
+    CHECK(TranslateSDLKey(SDLK_W, SDL_SCANCODE_Z) == UIKey::W);
+    CHECK(TranslateSDLKey(SDLK_M, SDL_SCANCODE_SEMICOLON) == UIKey::M);
+    // US QWERTY is unchanged.
+    CHECK(TranslateSDLKey(SDLK_Z, SDL_SCANCODE_Z) == UIKey::Z);
+    CHECK(TranslateSDLKey(SDLK_C, SDL_SCANCODE_C) == UIKey::C);
+    CHECK(TranslateSDLKey(SDLK_5, SDL_SCANCODE_5) == UIKey::D5);
+    // Punctuation by keycode (QWERTZ types '-' on the US slash place) ...
+    CHECK(TranslateSDLKey(SDLK_MINUS, SDL_SCANCODE_SLASH) == UIKey::Minus);
+    // ... and by place when the layout types a non-ASCII character there (QWERTZ 'ö' on the semicolon place).
+    CHECK(TranslateSDLKey(static_cast<SDL_Keycode>(0xF6u), SDL_SCANCODE_SEMICOLON) == UIKey::Semicolon);
+    // A letter place that types no Latin letter is no letter key (it must not become the QWERTY letter of that place).
+    CHECK(TranslateSDLKey(static_cast<SDL_Keycode>(0x0444u), SDL_SCANCODE_A) == UIKey::None);
+    // Named keys keep their place: F-keys, arrows, Return, Delete, modifiers, keypad Enter.
+    CHECK(TranslateSDLKey(SDLK_F5, SDL_SCANCODE_F5) == UIKey::F5);
+    CHECK(TranslateSDLKey(SDLK_LEFT, SDL_SCANCODE_LEFT) == UIKey::Left);
+    CHECK(TranslateSDLKey(SDLK_RETURN, SDL_SCANCODE_RETURN) == UIKey::Return);
+    CHECK(TranslateSDLKey(SDLK_DELETE, SDL_SCANCODE_DELETE) == UIKey::Delete);
+    CHECK(TranslateSDLKey(SDLK_LCTRL, SDL_SCANCODE_LCTRL) == UIKey::LeftCtrl);
+    CHECK(TranslateSDLKey(SDLK_KP_ENTER, SDL_SCANCODE_KP_ENTER) == UIKey::KeypadEnter);
+    CHECK(TranslateSDLKey(SDLK_SPACE, SDL_SCANCODE_SPACE) == UIKey::Space);
+    // The place-based translation stays for keys that belong to a place (WASD).
+    CHECK(NoxUI::Detail::TranslateSDLScancode(SDL_SCANCODE_Y) == UIKey::Y);
+
+    // (DispatchSDLEventToContext calls SDL_GetModState, a library function, so the dispatch itself is not run here: it calls
+    // TranslateSDLKey for SDL_EVENT_KEY_DOWN and SDL_EVENT_KEY_UP.)
+}
+#endif
+
 int main()
 {
     TestRefAndWeakRef();
@@ -3332,6 +3377,9 @@ int main()
     TestContextVariantLayout();
     TestVideoStreamingAndFFmpeg();
     TestUIDocumentV2BinaryBundleRoundTrip();
+#ifdef NOXUI_HAS_SDL3_TESTS
+    TestSDL3KeyTranslationFollowsLayout();
+#endif
 #ifdef NOXUI_HAS_EDITOR_TESTS
     TestEditorInteractiveClicksAndViewportResize();
 #endif
