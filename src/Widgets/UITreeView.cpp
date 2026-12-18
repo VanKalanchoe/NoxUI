@@ -717,9 +717,11 @@ namespace NoxUI
                     drawList.PushClipRect({ textStartX, y0 }, { labelRightLimit, y1 });
                     UIColor textColor = row.Node->LabelColor.a > 0.0f ? row.Node->LabelColor : style.TextColor;
                     textColor.a *= alphaMult;
-                    const UIVec2 tSize = UILabel::MeasureText(row.Node->Label, nullptr, style.FontSize);
+                    // A label longer than its room ends in "..." (never cut mid-letter at the edge).
+                    const std::string label = UILabel::ElideText(row.Node->Label, nullptr, style.FontSize, labelRightLimit - textStartX);
+                    const UIVec2 tSize = UILabel::MeasureText(label, nullptr, style.FontSize);
                     drawList.AddText(
-                        row.Node->Label,
+                        label,
                         nullptr,
                         { textStartX, cy - tSize.y * 0.5f },
                         style.FontSize,
