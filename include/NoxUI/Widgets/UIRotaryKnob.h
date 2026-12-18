@@ -35,6 +35,15 @@ namespace NoxUI
         bool ResetOnCtrlClick = false;
         // Value change per pixel dragged up = (MaxValue - MinValue) / DragPixels; Shift drags ten times finer.
         float DragPixels = 140.0f;
+        // Called once when a drag is let go or a Ctrl+click reset the value (OnChanged fires on every move): for work that should
+        // run once per change, e.g. rendering audio again.
+        std::function<void(float)> OnCommitted;
+        // The theme token of the value arc (default "Accent"): e.g. a track's colour.
+        std::string AccentToken = "Accent";
+        // The label above the value (a mixer's or synth panel's order) instead of under it.
+        bool LabelAboveValue = false;
+        // A third, muted line under the two (e.g. the parameter's real name). Empty: none.
+        std::string Caption;
 
         bool OnPointerDown(const UIPointerEvent& e) override;
         bool OnPointerMove(const UIPointerEvent& e) override;
@@ -49,5 +58,6 @@ namespace NoxUI
         std::string ValueText() const;
         float m_Value = 0.5f;
         bool m_Dragging = false;
+        float m_ValueAtPress = 0.0f;
     };
 }

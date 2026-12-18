@@ -59,9 +59,12 @@ namespace NoxUI
         if (ResetOnCtrlClick && (e.Modifiers & UIMod::Ctrl) != 0)
         {
             SetValue(DefaultValue, true);
+            if (OnCommitted)
+                OnCommitted(m_Value);
             return true;
         }
         m_Dragging = true;
+        m_ValueAtPress = m_Value;
         return true;
     }
 
@@ -80,6 +83,8 @@ namespace NoxUI
         if (e.Button == 1 && m_Dragging)
         {
             m_Dragging = false;
+            if (OnCommitted && m_Value != m_ValueAtPress)
+                OnCommitted(m_Value);
             return true;
         }
         return false;
@@ -92,8 +97,9 @@ namespace NoxUI
         const float radius = DialRadius();
         const float labelW = Label.empty() ? 0.0f : UILabel::MeasureText(Label, nullptr, fontSize).x;
         const float valueW = UILabel::MeasureText(ValueText(), nullptr, fontSize).x;
-        const float w = std::max({ radius * 2.0f + 16.0f, labelW + 8.0f, valueW + 8.0f });
-        const float h = radius * 2.0f + fontSize + (Label.empty() ? 14.0f : fontSize + 18.0f);
+        const float captionW = Caption.empty() ? 0.0f : UILabel::MeasureText(Caption, nullptr, fontSize).x;
+        const float w = std::max({ radius * 2.0f + 16.0f, labelW + 8.0f, valueW + 8.0f, captionW + 8.0f });
+        const float h = radius * 2.0f + fontSize + (Label.empty() ? 14.0f : fontSize + 18.0f) + (Caption.empty() ? 0.0f : fontSize + 3.0f);
         return { std::max(MinSize.x, w), std::max(MinSize.y, h) };
     }
 
@@ -109,7 +115,9 @@ namespace NoxUI
         const UIColor bodyFill = theme.GetToken("Surface1", { 0.145f, 0.153f, 0.180f, 1.0f });
         const UIColor borderCol = theme.GetToken("Border", { 0.235f, 0.251f, 0.298f, 1.0f });
         const UIColor trackCol = theme.GetToken("Surface2", { 0.184f, 0.194f, 0.227f, 1.0f });
-        const UIColor accentCol = theme.GetToken("Accent", { 0.259f, 0.529f, 0.961f, 1.0f });
+        UIColor accentCol = theme.GetToken(AccentToken.empty() ? std::string("Accent") : AccentToken, { 0.259f, 0.529f, 0.961f, 1.0f });
+        if (!IsEnabled())
+            accentCol.a *= 0.4f; // (a disabled dial: e.g. a pin a wire drives)
         const UIColor textCol = theme.GetToken("Text", { 0.918f, 0.929f, 0.953f, 1.0f });
         const UIColor mutedCol = theme.GetToken("TextMuted", { 0.580f, 0.616f, 0.686f, 1.0f });
 
@@ -164,20 +172,33 @@ namespace NoxUI
         drawList.AddBezier(tickStart, (tickStart + tickEnd) * 0.5f, (tickStart + tickEnd) * 0.5f, tickEnd, 2.2f, textCol);
 
         const Ref<UIFont> font = UIFont::GetDefault();
-        const std::string valueText = ValueText();
-        const UIVec2 vSz = UILabel::MeasureText(valueText, font, fontSize);
-        drawList.AddText(valueText, font, { center.x - vSz.x * 0.5f, center.y + radius + 3.0f }, fontSize, textCol);
-
-        if (!Label.empty())
+        // The lines under the dial: value then label (or label then value), then the caption.
+        float y = center.y + radius + 3.0f;
+        auto line = [&](const std::string& text, const UIColor& color)
         {
-            const UIVec2 lSz = UILabel::MeasureText(Label, font, fontSize);
-            drawList.AddText(Label, font, { center.x - lSz.x * 0.5f, center.y + radius + fontSize + 6.0f }, fontSize, mutedCol);
+            if (text.empty())
+                return;
+            const UIVec2 size = UILabel::MeasureText(text, font, fontSize);
+            drawList.AddText(text, font, { center.x - size.x * 0.5f, y }, fontSize, color);
+            y += fontSize + 3.0f;
+        };
+        const bool enabled = IsEnabled();
+        if (LabelAboveValue)
+        {
+            line(Label, mutedCol);
+            line(ValueText(), enabled ? textCol : mutedCol);
         }
+        else
+        {
+            line(ValueText(), enabled ? textCol : mutedCol);
+            line(Label, mutedCol);
+        }
+        line(Caption, theme.GetToken("TextFaint", mutedCol));
     }
 
     void UIRotaryKnob::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(Label, MinValue, MaxValue, m_Value, m_Dragging, Radius, ValueText());
+        h(Label, MinValue, MaxValue, m_Value, m_Dragging, Radius, ValueText(), AccentToken, LabelAboveValue, Caption, IsEnabled());
     }
 }
