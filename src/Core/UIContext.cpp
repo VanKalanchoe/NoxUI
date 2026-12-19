@@ -1077,7 +1077,9 @@ namespace NoxUI
                                       tipStyle.Padding.Top > 0.0f ? tipStyle.Padding.Top : fontSize * 0.45f };
                     // A long tooltip wraps: no wider than the style's max_width (default 320), nor the window.
                     const float maxBox = std::min(tipStyle.MaxWidth > 0.0f ? tipStyle.MaxWidth : 320.0f, viewportSize.x - 12.0f);
-                    tip = UILabel::WrapText(tip, nullptr, fontSize, std::max(40.0f, maxBox - pad.x * 2.0f));
+                    // (kept in a string: WrapText returns a new one -- a string_view of it pointed at freed memory, drawn as "???")
+                    const std::string wrapped = UILabel::WrapText(tip, nullptr, fontSize, std::max(40.0f, maxBox - pad.x * 2.0f));
+                    tip = wrapped;
                     const UIVec2 textSize = UILabel::MeasureText(tip, nullptr, fontSize);
                     const UIVec2 boxSize{ textSize.x + pad.x * 2.0f, textSize.y + pad.y * 2.0f };
                     UIVec2 pos{ m_LastMousePos.x + fontSize * 1.1f, m_LastMousePos.y + fontSize * 1.4f };
