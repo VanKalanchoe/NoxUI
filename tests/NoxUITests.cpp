@@ -2936,6 +2936,74 @@ static void TestDockClosablePanels()
     CHECK(plain->ClosePanel("A") && !plain->IsPanelClosed("A") && !plain->ReopenPanel("A"));
 }
 
+// A divider dragged in a dock space is saved (on release) and comes back when a new dock space with the default layout loads the
+// file (the asset windows: AssetWindowLayout builds the defaults, then loads the saved layout).
+static void TestDockSplitRatioRoundTrip()
+{
+    using namespace NoxUI;
+    UIDrawList dl;
+    auto make = [](Ref<UIDockSpace>& dock, UIContext& ctx)
+    {
+        dock = MakeUI<UIDockSpace>();
+        dock->SetContext(&ctx);
+        dock->SetTabsClosable(true);
+        for (const char* title : { "Viewport", "Notifies", "Timeline" })
+        {
+            Ref<UIStackBox> box(new UIStackBox(UIOrientation::Vertical, 0.0f));
+            box->WidthMode = UISizeMode::Fill;
+            box->HeightMode = UISizeMode::Fill;
+            if (std::string(title) == "Viewport")
+                dock->AddPanel(title, box, UIDockDropZone::Center);
+            else if (std::string(title) == "Notifies")
+                dock->AddPanel(title, box, UIDockDropZone::Right, "Viewport", 0.42f);
+            else
+                dock->AddPanel(title, box, UIDockDropZone::Bottom, "Viewport", 0.22f);
+        }
+        ctx.SetRoot(dock);
+    };
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    Ref<UIDockSpace> dock;
+    make(dock, ctx);
+    const UIVec2 size{ 1400.0f, 800.0f };
+    ctx.UpdateAndRender(dl, size, 1.0f / 60.0f);
+    ctx.UpdateAndRender(dl, size, 1.0f / 60.0f);
+    Ref<UIDockNode> timeline = dock->FindNodeByPanelTitle("Timeline");
+    // (root: [Viewport over Timeline] beside Notifies)
+    Ref<UIDockNode> root = dock->GetRootNode();
+    CHECK(timeline && root && root->First && !root->First->IsLeaf() && root->First->Second == timeline);
+    if (!timeline || !root || !root->First || root->First->IsLeaf())
+        return;
+    UIDockNode* split = root->First.get();
+    const float before = timeline->Bounds.Height();
+    const UIRect bar = split->SplitterRect;
+    const UIVec2 grab{ (bar.Min.x + bar.Max.x) * 0.5f, (bar.Min.y + bar.Max.y) * 0.5f };
+    const uint64_t version = dock->GetLayoutVersion();
+    ctx.OnPointerMove(grab);
+    ctx.OnPointerDown(grab, UIMouseButton::Left);
+    ctx.OnPointerMove({ grab.x, grab.y + 100.0f });
+    ctx.OnPointerUp({ grab.x, grab.y + 100.0f }, UIMouseButton::Left);
+    ctx.UpdateAndRender(dl, size, 1.0f / 60.0f);
+    const float after = timeline->Bounds.Height();
+    CHECK(std::abs(after - (before - 100.0f)) < 2.0f);
+    CHECK(dock->GetLayoutVersion() != version); // (the release marks the layout changed: the window saves it)
+
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_split_roundtrip.yaml";
+    CHECK(dock->SaveLayout(file));
+    UIContext ctx2;
+    ctx2.SetTheme(UITheme::CreateDefault());
+    Ref<UIDockSpace> dock2;
+    make(dock2, ctx2);
+    CHECK(dock2->LoadLayout(file));
+    ctx2.UpdateAndRender(dl, size, 1.0f / 60.0f);
+    ctx2.UpdateAndRender(dl, size, 1.0f / 60.0f);
+    Ref<UIDockNode> timeline2 = dock2->FindNodeByPanelTitle("Timeline");
+    CHECK(timeline2 && std::abs(timeline2->Bounds.Height() - after) < 2.0f);
+    Ref<UIDockNode> notifies2 = dock2->FindNodeByPanelTitle("Notifies");
+    CHECK(notifies2 && std::abs(notifies2->Bounds.Width() - dock->FindNodeByPanelTitle("Notifies")->Bounds.Width()) < 2.0f);
+    std::filesystem::remove(file);
+}
+
 // A clipping element without a background clips square (a style's corner radius would cut the corners of what is inside, as
 // it did with the open tab at the left end of the editor's tab row); one that draws its background clips to its corners.
 static void TestClipRadiiFollowBackground()
@@ -3552,6 +3620,7 @@ int main()
     TestTabBarFromTheme();
     TestDockPanelBadge();
     TestDockClosablePanels();
+    TestDockSplitRatioRoundTrip();
     TestSplitterFixedPane();
     TestClipRadiiFollowBackground();
     TestHorizontalStackDivider();
