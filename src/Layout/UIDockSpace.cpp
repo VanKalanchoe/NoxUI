@@ -12,6 +12,7 @@
 #include "NoxUI/Layout/UITabPanel.h"
 #include "NoxUI/Layout/UIWindow.h"
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Widgets/UIMenu.h"
 
 namespace NoxUI
 {
@@ -160,6 +161,7 @@ namespace NoxUI
         Ref<UITabPanel> panel(new UITabPanel());
         panel->StyleClass = "DockPanel"; // (a docked panel: drawn as "Panel" by the built-in themes; a theme can size what is inside)
         panel->GetContentHost()->Padding = UIThickness::All(4.0f);
+        panel->SetTabsClosable(m_TabsClosable);
         HookTabPanel(panel);
         m_DockHost->AddChild(panel);
         return panel;
@@ -176,6 +178,16 @@ namespace NoxUI
         tabPanel->OnActiveTabChanged = [this](size_t)
         {
             MarkLayoutDirty();
+        };
+        tabPanel->OnTabClose = [this, rawPanel](size_t tabIdx)
+        {
+            if (tabIdx < rawPanel->GetTabCount())
+                ClosePanel(std::string(rawPanel->GetTabTitle(tabIdx)));
+        };
+        tabPanel->OnTabContextMenu = [this, rawPanel](size_t tabIdx, const UIRect& tabRect)
+        {
+            if (tabIdx < rawPanel->GetTabCount())
+                ShowTabMenu(rawPanel->GetTabTitle(tabIdx), tabRect);
         };
         tabPanel->OnTabDragOut = [this, rawPanel](size_t tabIdx, UIVec2 pointerPos)
         {
@@ -370,6 +382,11 @@ namespace NoxUI
         UIWindow* rawWin = win.get();
         win->OnClose = [this, rawWin]()
         {
+            if (m_TabsClosable)
+            {
+                ClosePanel(std::string(rawWin->GetTitle())); // (remembered: ReopenPanel floats it here again)
+                return;
+            }
             if (CanClosePanel && !CanClosePanel(rawWin->GetTitle()))
                 return;
             for (const auto& w : m_FloatingWindows)
@@ -671,6 +688,185 @@ namespace NoxUI
         if (removed)
             MarkLayoutDirty();
         return removed;
+    }
+
+    namespace
+    {
+        void CollectTitles(const UIDockNode* node, std::vector<std::string>& out)
+        {
+            if (!node)
+                return;
+            if (node->IsLeaf())
+            {
+                if (node->TabPanel)
+                    for (size_t i = 0; i < node->TabPanel->GetTabCount(); ++i)
+                        out.push_back(node->TabPanel->GetTabTitle(i));
+                return;
+            }
+            CollectTitles(node->First.get(), out);
+            CollectTitles(node->Second.get(), out);
+        }
+
+        // The nodes from `node` down to the leaf holding `title` (empty: not under it).
+        bool PathToTitle(const Ref<UIDockNode>& node, const std::string& title, std::vector<Ref<UIDockNode>>& path)
+        {
+            if (!node)
+                return false;
+            path.push_back(node);
+            if (node->IsLeaf())
+            {
+                if (node->TabPanel)
+                    for (size_t i = 0; i < node->TabPanel->GetTabCount(); ++i)
+                        if (node->TabPanel->GetTabTitle(i) == title)
+                            return true;
+            }
+            else if (PathToTitle(node->First, title, path) || PathToTitle(node->Second, title, path))
+                return true;
+            path.pop_back();
+            return false;
+        }
+    }
+
+    UIContext* UIDockSpace::GetContext() const
+    {
+        return m_Context ? m_Context : UIContext::GetCurrent();
+    }
+
+    void UIDockSpace::SetTabsClosable(bool closable)
+    {
+        m_TabsClosable = closable;
+        std::vector<const UIElement*> panels;
+        CollectDockedPanels(m_RootNode.get(), panels);
+        for (const UIElement* panel : panels)
+            const_cast<UITabPanel*>(static_cast<const UITabPanel*>(panel))->SetTabsClosable(closable);
+        if (!closable)
+            m_ClosedPanels.clear();
+    }
+
+    UIDockSpace::ClosedPanel UIDockSpace::RestoreHint(const std::string& title) const
+    {
+        ClosedPanel hint;
+        if (const Ref<UIWindow> win = FindFloatingWindow(title))
+        {
+            hint.Floating = true;
+            hint.FloatPos = { win->AnchorOffsets.Left, win->AnchorOffsets.Top };
+            hint.FloatSize = win->FixedSize;
+            return hint;
+        }
+        std::vector<Ref<UIDockNode>> path;
+        if (!PathToTitle(m_RootNode, title, path))
+            return hint;
+        const Ref<UIDockNode>& leaf = path.back();
+        if (leaf->TabPanel && leaf->TabPanel->GetTabCount() > 1)
+        {
+            // One of a group of tabs: back into that group, at its place.
+            for (size_t i = 0; i < leaf->TabPanel->GetTabCount(); ++i)
+            {
+                if (leaf->TabPanel->GetTabTitle(i) == title)
+                    hint.TabIndex = i;
+                else
+                    hint.Near.push_back(leaf->TabPanel->GetTabTitle(i));
+            }
+            return hint;
+        }
+        if (path.size() < 2)
+            return hint; // (the only panel)
+        // A side of a split: that side of the other half again, as big as it was.
+        const Ref<UIDockNode>& parent = path[path.size() - 2];
+        const bool isFirst = parent->First == leaf;
+        const bool horizontal = parent->SplitDir == UIDockSplitDir::Horizontal;
+        hint.Zone = isFirst ? (horizontal ? UIDockDropZone::Left : UIDockDropZone::Top)
+                            : (horizontal ? UIDockDropZone::Right : UIDockDropZone::Bottom);
+        hint.Ratio = isFirst ? parent->SplitRatio : 1.0f - parent->SplitRatio;
+        CollectTitles((isFirst ? parent->Second : parent->First).get(), hint.Near);
+        return hint;
+    }
+
+    Ref<UIDockNode> UIDockSpace::FindCommonNode(const std::vector<std::string>& titles) const
+    {
+        std::vector<Ref<UIDockNode>> common;
+        bool any = false;
+        for (const std::string& title : titles)
+        {
+            std::vector<Ref<UIDockNode>> path;
+            if (!PathToTitle(m_RootNode, title, path))
+                continue;
+            if (!any)
+            {
+                common = std::move(path);
+                any = true;
+                continue;
+            }
+            size_t same = 0;
+            while (same < common.size() && same < path.size() && common[same] == path[same])
+                ++same;
+            common.resize(same);
+        }
+        return common.empty() ? nullptr : common.back();
+    }
+
+    bool UIDockSpace::ClosePanel(const std::string& title)
+    {
+        if (!FindNodeByPanelTitle(title) && !FindFloatingWindow(title))
+            return false;
+        if (CanClosePanel && !CanClosePanel(title))
+            return false;
+        Ref<UIElement> content;
+        if (Ref<UIDockNode> node = FindNodeByPanelTitle(title); node && node->TabPanel)
+        {
+            for (size_t i = 0; i < node->TabPanel->GetTabCount(); ++i)
+                if (node->TabPanel->GetTabTitle(i) == title)
+                    content = node->TabPanel->GetTabContent(i);
+        }
+        else if (const Ref<UIWindow> win = FindFloatingWindow(title); win && win->GetContentBox() && !win->GetContentBox()->GetChildren().empty())
+        {
+            content = win->GetContentBox()->GetChildren().front();
+        }
+        ClosedPanel hint = RestoreHint(title);
+        hint.Content = content;
+        if (content && content->GetParent())
+            content->GetParent()->RemoveChild(content); // (a floating window's box keeps it otherwise)
+        RemovePanel(title);
+        if (m_TabsClosable && content)
+            m_ClosedPanels[title] = std::move(hint);
+        if (OnPanelClosed)
+            OnPanelClosed(title);
+        return true;
+    }
+
+    bool UIDockSpace::ReopenPanel(const std::string& title)
+    {
+        auto it = m_ClosedPanels.find(title);
+        if (it == m_ClosedPanels.end())
+            return false;
+        const ClosedPanel hint = std::move(it->second);
+        m_ClosedPanels.erase(it);
+        if (hint.Floating)
+        {
+            FloatPanel(title, hint.Content, hint.FloatPos, hint.FloatSize, false);
+            return true;
+        }
+        Ref<UIDockNode> target = FindCommonNode(hint.Near);
+        if (!target)
+            target = m_RootNode;
+        if (hint.Zone == UIDockDropZone::Center || !target)
+            DockPanel(title, hint.Content, UIDockDropZone::Center, target, 0.5f, hint.TabIndex);
+        else
+            DockPanel(title, hint.Content, hint.Zone, target, hint.Ratio);
+        return true;
+    }
+
+    void UIDockSpace::ShowTabMenu(const std::string& title, const UIRect& tabRect)
+    {
+        UIContext* context = GetContext();
+        if (!context)
+            return;
+        std::vector<UIMenuItem> items;
+        UIMenuItem hide{ "Hide Tab" };
+        hide.Tooltip = "Closes this panel; the window's Window menu brings it back";
+        hide.OnTrigger = [this, title]() { ClosePanel(title); };
+        items.push_back(std::move(hide));
+        UIMenuPopup::ShowPopupMenu(*context, tabRect, std::move(items));
     }
 
     bool UIDockSpace::BeginPanelDrag(const std::string& title, UIVec2 pointerPos)
@@ -1303,6 +1499,7 @@ namespace NoxUI
     void UIDockSpace::ClearPanels()
     {
         m_RootNode = nullptr;
+        m_ClosedPanels.clear();
         m_FloatingWindows.clear();
         m_DraggingSplitter = nullptr;
         m_HoveredSplitter = nullptr;
@@ -1407,6 +1604,33 @@ namespace NoxUI
                 out << YAML::EndMap;
             }
             out << YAML::EndSeq;
+            if (!m_ClosedPanels.empty())
+            {
+                out << YAML::Key << "closed" << YAML::Value << YAML::BeginSeq;
+                for (const auto& [title, hint] : m_ClosedPanels)
+                {
+                    out << YAML::BeginMap;
+                    out << YAML::Key << "title" << YAML::Value << title;
+                    if (hint.Floating)
+                    {
+                        out << YAML::Key << "floating" << YAML::Value << true;
+                        out << YAML::Key << "x" << YAML::Value << hint.FloatPos.x;
+                        out << YAML::Key << "y" << YAML::Value << hint.FloatPos.y;
+                        out << YAML::Key << "w" << YAML::Value << hint.FloatSize.x;
+                        out << YAML::Key << "h" << YAML::Value << hint.FloatSize.y;
+                    }
+                    else
+                    {
+                        out << YAML::Key << "zone" << YAML::Value << static_cast<int>(hint.Zone);
+                        out << YAML::Key << "ratio" << YAML::Value << hint.Ratio;
+                        if (hint.TabIndex != SIZE_MAX)
+                            out << YAML::Key << "tab_index" << YAML::Value << hint.TabIndex;
+                        out << YAML::Key << "near" << YAML::Value << YAML::Flow << hint.Near;
+                    }
+                    out << YAML::EndMap;
+                }
+                out << YAML::EndSeq;
+            }
             out << YAML::EndMap;
 
             std::ofstream stream(path, std::ios::trunc);
@@ -1447,6 +1671,14 @@ namespace NoxUI
                 if (!panels.contains(title))
                     panelOrder.push_back(title);
                 panels[title] = { win->GetContentBox()->GetChildren().front(), UIDockNodeFlags::None };
+            }
+
+            for (const auto& [title, hint] : m_ClosedPanels)
+            {
+                if (!hint.Content || panels.contains(title))
+                    continue;
+                panelOrder.push_back(title);
+                panels[title] = { hint.Content, UIDockNodeFlags::None };
             }
 
             if (panels.empty())
@@ -1544,6 +1776,33 @@ namespace NoxUI
                 }
             }
 
+            // Panels closed when the layout was saved: kept closed, with where they were.
+            if (const YAML::Node closed = doc["closed"]; m_TabsClosable && closed && closed.IsSequence())
+            {
+                for (const auto& entry : closed)
+                {
+                    const std::string title = entry["title"].as<std::string>("");
+                    auto it = panels.find(title);
+                    if (it == panels.end() || consumed[title])
+                        continue;
+                    consumed[title] = true;
+                    ClosedPanel hint;
+                    hint.Content = it->second.Content;
+                    hint.Floating = entry["floating"].as<bool>(false);
+                    hint.FloatPos = { entry["x"].as<float>(160.0f), entry["y"].as<float>(120.0f) };
+                    hint.FloatSize = { entry["w"].as<float>(440.0f), entry["h"].as<float>(320.0f) };
+                    const int zone = entry["zone"].as<int>(static_cast<int>(UIDockDropZone::Center));
+                    hint.Zone = (zone >= static_cast<int>(UIDockDropZone::Center) && zone <= static_cast<int>(UIDockDropZone::Bottom))
+                        ? static_cast<UIDockDropZone>(zone) : UIDockDropZone::Center;
+                    hint.Ratio = std::clamp(entry["ratio"].as<float>(0.5f), 0.05f, 0.95f);
+                    hint.TabIndex = entry["tab_index"] ? entry["tab_index"].as<size_t>(SIZE_MAX) : SIZE_MAX;
+                    if (const YAML::Node near = entry["near"]; near && near.IsSequence())
+                        for (const auto& n : near)
+                            hint.Near.push_back(n.as<std::string>(""));
+                    m_ClosedPanels[title] = std::move(hint);
+                }
+            }
+
             // Re-dock any newly added panels not present in the saved layout.
             for (const std::string& title : panelOrder)
             {
@@ -1573,7 +1832,7 @@ namespace NoxUI
         h(m_RootNode, m_DockHost, m_SplitterHost, m_FloatHost, m_OverlayHost, m_FloatingWindows, m_ActiveDragTitle, m_ActiveDragDesiredSize,
           static_cast<const void*>(m_DraggingSplitter), static_cast<const void*>(m_HoveredSplitter), m_ExternalDragActive, m_HoverDropZone,
           m_HoverTargetNode, m_HoverPreviewRect, m_HoverIsTabBarDrop, m_HoverInsertTabIndex, m_HoverTabInsertX, static_cast<const void*>(m_Context),
-          static_cast<const void*>(m_ViewportManager));
+          static_cast<const void*>(m_ViewportManager), m_TabsClosable, m_ClosedPanels.size());
         uint64_t flags = 0, sizes = 0; // (order-independent: the maps' iteration order is not their content)
         for (const auto& [title, flag] : m_PanelFlags)
         {

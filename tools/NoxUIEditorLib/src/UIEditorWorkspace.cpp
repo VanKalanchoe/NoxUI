@@ -1743,6 +1743,8 @@ namespace NoxUI::Editor
     void UIEditorWorkspace::FocusDockPanel(const std::string& title)
     {
         if (!m_DockSpace) return;
+        if (m_DockSpace->IsPanelClosed(title))
+            m_DockSpace->ReopenPanel(title); // (closed by its X: back where it was)
         if (!m_DockSpace->HasPanel(title))
         {
             if (title == "Add Element")     m_DockSpace->AddPanel(title, m_AddElementPanel, UIDockDropZone::OuterLeft, "", 0.22f);
@@ -1752,6 +1754,8 @@ namespace NoxUI::Editor
             else if (title == "Properties") m_DockSpace->AddPanel(title, m_PropertiesPanel, UIDockDropZone::OuterRight, "", 0.25f);
             else if (title == "Data")       m_DockSpace->AddPanel(title, m_DataPanel,       UIDockDropZone::Center, "Properties", 1.0f);
             else if (title == "Resources")  m_DockSpace->AddPanel(title, m_ResourcesPanel,  UIDockDropZone::Center, "Properties", 1.0f);
+            else if (title == "Interactivity") m_DockSpace->AddPanel(title, m_InteractivityPanel, UIDockDropZone::Center, "Properties", 1.0f);
+            else if (title == "Viewport")   m_DockSpace->AddPanel(title, m_ViewportPanel,   UIDockDropZone::Center, "XML Code", 1.0f);
         }
         if (auto n = m_DockSpace->FindNodeByPanelTitle(title); n && n->TabPanel)
         {
@@ -1767,6 +1771,49 @@ namespace NoxUI::Editor
         if (title == "XML Code") RefreshCodeView();
         if (title == "Resources" && !m_ResourcesPopulated) RebuildResourcesPanel(false);
         SetStatus("Focused " + title + " panel.");
+    }
+
+    std::vector<std::string> UIEditorWorkspace::GetDockPanelTitles() const
+    {
+        return { "Viewport", "XML Code", "Animation", "Add Element", "Navigator", "Properties", "Interactivity", "Data", "Resources" };
+    }
+
+    void UIEditorWorkspace::DockDefaultPanels()
+    {
+        // Default Noesis Studio layout:
+        // Left-Top: Add Element | Left-Bottom: Navigator
+        // Center-Top: Viewport + XML Code | Center-Bottom: Animation Timeline
+        // Right: Properties + Interactivity + Data + Resources
+        const std::pair<const char*, Ref<UIElement>> contents[] = {
+            { "Viewport", m_ViewportPanel }, { "XML Code", m_CodePanel }, { "Animation", m_TimelinePanel },
+            { "Add Element", m_AddElementPanel }, { "Navigator", m_NavigatorPanel }, { "Properties", m_PropertiesPanel },
+            { "Interactivity", m_InteractivityPanel }, { "Data", m_DataPanel }, { "Resources", m_ResourcesPanel } };
+        for (const auto& [title, content] : contents)
+            if (content && content->GetParent())
+                content->GetParent()->RemoveChild(content); // (Reset: out of the old tab panels first)
+        m_DockSpace->AddPanel("Viewport",      m_ViewportPanel,      UIDockDropZone::Center, "", 1.0f);
+        m_DockSpace->AddPanel("XML Code",      m_CodePanel,          UIDockDropZone::Center, "Viewport", 1.0f);
+        m_DockSpace->AddPanel("Animation",     m_TimelinePanel,      UIDockDropZone::Bottom, "Viewport", 0.24f);
+        m_DockSpace->AddPanel("Add Element",   m_AddElementPanel,    UIDockDropZone::OuterLeft, "", 0.21f);
+        m_DockSpace->AddPanel("Navigator",     m_NavigatorPanel,     UIDockDropZone::Bottom, "Add Element", 0.48f);
+        m_DockSpace->AddPanel("Properties",    m_PropertiesPanel,    UIDockDropZone::OuterRight, "", 0.24f);
+        m_DockSpace->AddPanel("Interactivity", m_InteractivityPanel, UIDockDropZone::Center, "Properties", 1.0f);
+        m_DockSpace->AddPanel("Data",          m_DataPanel,          UIDockDropZone::Center, "Properties", 1.0f);
+        m_DockSpace->AddPanel("Resources",     m_ResourcesPanel,     UIDockDropZone::Center, "Properties", 1.0f);
+
+        if (auto vpNode = m_DockSpace->FindNodeByPanelTitle("Viewport"); vpNode && vpNode->TabPanel)
+            vpNode->TabPanel->SetActiveTab(0);
+        if (auto prNode = m_DockSpace->FindNodeByPanelTitle("Properties"); prNode && prNode->TabPanel)
+            prNode->TabPanel->SetActiveTab(0);
+    }
+
+    void UIEditorWorkspace::ResetDockLayout()
+    {
+        if (!m_DockSpace)
+            return;
+        m_DockSpace->ClearPanels();
+        DockDefaultPanels();
+        m_DockSpace->MarkLayoutDirty();
     }
 
     void UIEditorWorkspace::BuildChrome()
@@ -1862,24 +1909,10 @@ namespace NoxUI::Editor
         m_DockSpace->WidthMode = UISizeMode::Fill;
         m_DockSpace->HeightMode = UISizeMode::Fill;
 
-        // Default Noesis Studio layout:
-        // Left-Top: Add Element | Left-Bottom: Navigator
-        // Center-Top: Viewport + XML Code | Center-Bottom: Animation Timeline
-        // Right: Properties + Interactivity + Data + Resources
-        m_DockSpace->AddPanel("Viewport",      m_ViewportPanel,      UIDockDropZone::Center, "", 1.0f);
-        m_DockSpace->AddPanel("XML Code",      m_CodePanel,          UIDockDropZone::Center, "Viewport", 1.0f);
-        m_DockSpace->AddPanel("Animation",     m_TimelinePanel,      UIDockDropZone::Bottom, "Viewport", 0.24f);
-        m_DockSpace->AddPanel("Add Element",   m_AddElementPanel,    UIDockDropZone::OuterLeft, "", 0.21f);
-        m_DockSpace->AddPanel("Navigator",     m_NavigatorPanel,     UIDockDropZone::Bottom, "Add Element", 0.48f);
-        m_DockSpace->AddPanel("Properties",    m_PropertiesPanel,    UIDockDropZone::OuterRight, "", 0.24f);
-        m_DockSpace->AddPanel("Interactivity", m_InteractivityPanel, UIDockDropZone::Center, "Properties", 1.0f);
-        m_DockSpace->AddPanel("Data",          m_DataPanel,          UIDockDropZone::Center, "Properties", 1.0f);
-        m_DockSpace->AddPanel("Resources",     m_ResourcesPanel,     UIDockDropZone::Center, "Properties", 1.0f);
-
-        if (auto vpNode = m_DockSpace->FindNodeByPanelTitle("Viewport"); vpNode && vpNode->TabPanel)
-            vpNode->TabPanel->SetActiveTab(0);
-        if (auto prNode = m_DockSpace->FindNodeByPanelTitle("Properties"); prNode && prNode->TabPanel)
-            prNode->TabPanel->SetActiveTab(0);
+        // The tabs close (their X, a middle click, right-click > Hide Tab); the activity rail or the host's Window menu brings a
+        // closed panel back where it was.
+        m_DockSpace->SetTabsClosable(true);
+        DockDefaultPanels();
 
         rootDock->AddChild(m_DockSpace);
         AddChild(rootDock);

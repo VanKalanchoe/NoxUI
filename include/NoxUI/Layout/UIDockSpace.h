@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <functional>
 #include <string>
 #include <unordered_map>
@@ -115,7 +116,9 @@ namespace NoxUI
         std::function<bool(const std::string& title)> CanClosePanel;
         UIViewportManager* GetViewportManager() const { return m_ViewportManager; }
         void SetContext(UIContext* context) { m_Context = context; }
-        UIContext* GetContext() const { return m_Context; }
+        // The context set, else the one dispatching events now (UIContext::GetCurrent: a dock space inside a window that can be torn
+        // off into its own OS window -- an asset window's -- leaves it unset, so its menus and drags use the window it is in).
+        UIContext* GetContext() const;
         bool IsDragging() const { return m_DraggingSplitter != nullptr || m_ExternalDragActive; }
 
         // External drag integration (used by UIViewportManager when dragging a secondary OS window over the dockspace).
@@ -137,6 +140,21 @@ namespace NoxUI
         // is docked elsewhere. A floating window's title bar does not show it. Empty clears it.
         void SetPanelBadge(const std::string& title, const std::string& badge);
         bool RemovePanel(const std::string& title);
+
+        // Panels the user closes and brings back (an asset window's own dock space, as Unreal's asset editors): each tab gets a
+        // close mark (X; a middle click) and a right-click menu with Hide Tab, a floating panel's X closes it the same way, and
+        // the dock space keeps a closed panel's content and where it was (beside which panels, which side, how big, or its
+        // floating window's place) -- ReopenPanel puts it back there. SaveLayout / LoadLayout keep the closed ones too. Off (the
+        // default, the editor's main dock space): tabs have no close mark and a closed floating panel is dropped.
+        void SetTabsClosable(bool closable);
+        bool GetTabsClosable() const { return m_TabsClosable; }
+        // Closes `title` as the user's X does (CanClosePanel is asked first; false keeps it). False: not open or kept.
+        bool ClosePanel(const std::string& title);
+        // Puts a closed panel back where it was (false: not a closed panel).
+        bool ReopenPanel(const std::string& title);
+        bool IsPanelClosed(const std::string& title) const { return m_ClosedPanels.contains(title); }
+        // After ClosePanel closed a panel (a Window menu's check mark).
+        std::function<void(const std::string& title)> OnPanelClosed;
         bool BeginPanelDrag(const std::string& title, UIVec2 pointerPos);
 
         void ClearPanels();
@@ -159,6 +177,24 @@ namespace NoxUI
         void OnPaint(UIDrawList& drawList, const UITheme& theme) override;
 
     private:
+        // Where a closed panel was: a floating window's place, or the panels it was next to (Near: the panels of its tab group,
+        // Zone Center and its tab index; or of the other side of its split, Zone that side and Ratio its share of the split).
+        struct ClosedPanel
+        {
+            Ref<UIElement> Content;
+            bool Floating = false;
+            UIVec2 FloatPos{ 0.0f, 0.0f };
+            UIVec2 FloatSize{ 440.0f, 320.0f };
+            UIDockDropZone Zone = UIDockDropZone::Center;
+            float Ratio = 0.5f;
+            size_t TabIndex = SIZE_MAX;
+            std::vector<std::string> Near;
+        };
+        ClosedPanel RestoreHint(const std::string& title) const;
+        // The smallest node holding every open panel of `titles` (null: none open).
+        Ref<UIDockNode> FindCommonNode(const std::vector<std::string>& titles) const;
+        void ShowTabMenu(const std::string& title, const UIRect& tabRect);
+
         Ref<UITabPanel> CreateLeafTabPanel();
         void HookTabPanel(const Ref<UITabPanel>& tabPanel);
         void HookFloatingWindow(const Ref<UIWindow>& win);
@@ -207,6 +243,8 @@ namespace NoxUI
         std::unordered_map<std::string, UIDockNodeFlags> m_PanelFlags;
         std::unordered_map<std::string, std::string> m_PanelBadges;
         std::unordered_map<std::string, UIVec2> m_PreferredPanelSizes;
+        std::map<std::string, ClosedPanel> m_ClosedPanels;
+        bool m_TabsClosable = false;
         std::string m_ActiveDragTitle;
         UIVec2 m_ActiveDragDesiredSize{ 0.0f, 0.0f };
 

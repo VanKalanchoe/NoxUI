@@ -48,6 +48,14 @@ namespace NoxUI
         // Fired when the active tab changes.
         std::function<void(size_t index)> OnActiveTabChanged;
 
+        // Tabs with a close mark (an X at the right end of the open tab and of a tab under the mouse; a middle click closes too)
+        // and a menu on a right click: they ask through OnTabClose / OnTabContextMenu, which remove the tab themselves (a dock
+        // space). Off: neither (the tabs only switch and tear out).
+        void SetTabsClosable(bool closable);
+        bool GetTabsClosable() const { return m_TabsClosable; }
+        std::function<void(size_t index)> OnTabClose;
+        std::function<void(size_t index, const UIRect& tabRect)> OnTabContextMenu;
+
     protected:
         void ArrangeChildren(const UIRect& contentRect) override;
 
@@ -62,6 +70,7 @@ namespace NoxUI
         size_t FindTabIndex(const UIButton* btn) const;
         void RefreshTabStyles();
         void RefreshCornerHandleVisibility();
+        void HookTabButtonClose(TabEntry& entry);
 
         Ref<UIStackBox> m_TabBar;
         Ref<UIStackBox> m_ContentHost;
@@ -69,5 +78,6 @@ namespace NoxUI
         std::vector<TabEntry> m_Tabs;
         size_t m_ActiveIndex = 0;
         bool m_ShowUndockCornerHandle = false;
+        bool m_TabsClosable = false;
     };
 }

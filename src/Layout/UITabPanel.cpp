@@ -5,6 +5,7 @@
 #include "NoxUI/Core/UIContext.h"
 #include "NoxUI/Layout/UIWindow.h"
 #include "NoxUI/Rendering/UIDrawList.h"
+#include "NoxUI/Rendering/UIIcons.h"
 #include "NoxUI/Widgets/UIButton.h"
 
 namespace NoxUI
@@ -17,7 +18,7 @@ namespace NoxUI
             void HashState(UIStateHasher& h) const override
             {
                 UIButton::HashState(h);
-                h(m_Pressed, m_DraggedOut, m_PressPos);
+                h(m_Pressed, m_DraggedOut, m_PressPos, static_cast<bool>(OnClose), static_cast<bool>(OnContextMenu), m_OverClose, m_ClosePressed);
             }
             const std::type_info& StateHashClass() const override { return typeid(UITabButton); }
             explicit UITabButton(std::string text)
@@ -27,11 +28,47 @@ namespace NoxUI
 
             std::function<void()> OnActivate;
             std::function<void(UIVec2)> OnDragOut;
+            // Set: the tab has a close mark and closes on a middle click (UITabPanel::SetTabsClosable).
+            std::function<void()> OnClose;
+            // Set: a right click asks for the tab's menu (UITabPanel::OnTabContextMenu).
+            std::function<void()> OnContextMenu;
+
+            // The close mark: a square close_size wide (theme "Tab" metric, 16) at the tab's right end, inside its padding.
+            UIRect GetCloseRect() const
+            {
+                if (!OnClose)
+                    return {};
+                const UIRect& b = GetBounds();
+                const float size = CloseSize();
+                const float right = b.Max.x - std::max(6.0f, GetResolvedStyle().Padding.Right * 0.5f);
+                const float midY = (b.Min.y + b.Max.y) * 0.5f;
+                return { { right - size, midY - size * 0.5f }, { right, midY + size * 0.5f } };
+            }
 
             bool OnPointerDown(const UIPointerEvent& e) override
             {
-                if (e.Button != 1 || !IsEnabled())
+                if (!IsEnabled())
                     return false;
+                if (e.Button == 3 && OnContextMenu)
+                {
+                    if (OnActivate)
+                        OnActivate();
+                    auto menu = OnContextMenu; // (the menu may change the tab bar)
+                    menu();
+                    return true;
+                }
+                if (e.Button == 2 && OnClose)
+                {
+                    m_ClosePressed = true;
+                    return true;
+                }
+                if (e.Button != 1)
+                    return false;
+                if (OnClose && GetCloseRect().Inset(UIThickness::All(-3.0f)).Contains(e.Position))
+                {
+                    m_ClosePressed = true; // (closes on release over the mark; no activation, no tear-out)
+                    return true;
+                }
                 m_Pressed = true;
                 m_DraggedOut = false;
                 m_PressPos = e.Position;
@@ -42,6 +79,7 @@ namespace NoxUI
 
             bool OnPointerMove(const UIPointerEvent& e) override
             {
+                m_OverClose = OnClose && GetCloseRect().Inset(UIThickness::All(-3.0f)).Contains(e.Position);
                 if (m_Pressed && !m_DraggedOut)
                 {
                     const float dx = e.Position.x - m_PressPos.x;
@@ -61,6 +99,19 @@ namespace NoxUI
 
             bool OnPointerUp(const UIPointerEvent& e) override
             {
+                if (m_ClosePressed && (e.Button == 1 || e.Button == 2))
+                {
+                    m_ClosePressed = false;
+                    m_Pressed = false;
+                    const bool inside = e.Button == 2 ? GetBounds().Contains(e.Position)
+                                                      : GetCloseRect().Inset(UIThickness::All(-3.0f)).Contains(e.Position);
+                    if (inside && OnClose)
+                    {
+                        auto close = OnClose; // (closing removes this tab)
+                        close();
+                    }
+                    return true;
+                }
                 if (e.Button == 1)
                 {
                     m_Pressed = false;
@@ -69,12 +120,35 @@ namespace NoxUI
                 return UIButton::OnPointerUp(e);
             }
 
+            bool OnPointerLeave(const UIPointerEvent& e) override
+            {
+                m_OverClose = false;
+                return UIButton::OnPointerLeave(e);
+            }
+
         protected:
+            float CloseSize() const { return GetResolvedStyle().Metric("close_size", 16.0f); }
+            float CloseRoom() const { return OnClose ? CloseSize() + GetResolvedStyle().Metric("close_gap", 6.0f) : 0.0f; }
+
+            UIVec2 ComputeDesiredSize() override
+            {
+                UIVec2 size = UIButton::ComputeDesiredSize();
+                size.x += CloseRoom();
+                return size;
+            }
+
+            void ArrangeChildren(const UIRect& contentRect) override
+            {
+                m_ReserveRight = CloseRoom(); // (the text keeps clear of the close mark)
+                UIButton::ArrangeChildren(contentRect);
+            }
+
             // A theme with the setting "tab_indicator: underline" marks the open tab with a line under its text in the Accent
             // colour (underline tabs); without it the "Tab.active" style alone shows which tab is open.
             void OnPaint(UIDrawList& drawList, const UITheme& theme) override
             {
                 UIButton::OnPaint(drawList, theme);
+                PaintCloseMark(drawList, theme);
                 if (StyleClass != "Tab.active" || theme.GetSetting("tab_indicator") != "underline")
                     return;
                 // The line's inset from the tab's sides and its height come from the theme ("Tab.active" metrics underline_inset,
@@ -88,10 +162,30 @@ namespace NoxUI
                                         theme.GetToken("TabUnderline", accent), glm::vec4(style.Metric("underline_radius", 0.0f)));
             }
 
+            // The X on the open tab and on a tab under the mouse (Unreal's tabs): muted, Text under the mouse with a ControlHover square
+            // behind it.
+            void PaintCloseMark(UIDrawList& drawList, const UITheme& theme)
+            {
+                if (!OnClose)
+                    return;
+                const bool show = StyleClass == "Tab.active" || HasState(GetState(), UIState::Hovered) || m_OverClose;
+                if (!show)
+                    return;
+                const UIRect r = GetCloseRect();
+                if (m_OverClose)
+                    drawList.AddRoundedRect(r.Min, r.Max, theme.GetToken("ControlHover", { 1.0f, 1.0f, 1.0f, 0.1f }), glm::vec4(3.0f));
+                const UIColor color = theme.GetToken(m_OverClose ? "Text" : "TextMuted", { 0.8f, 0.8f, 0.8f, 1.0f });
+                const float inset = std::round(r.Width() * 0.28f);
+                Icons::DrawSegment(drawList, { r.Min.x + inset, r.Min.y + inset }, { r.Max.x - inset, r.Max.y - inset }, 1.5f, color);
+                Icons::DrawSegment(drawList, { r.Max.x - inset, r.Min.y + inset }, { r.Min.x + inset, r.Max.y - inset }, 1.5f, color);
+            }
+
         private:
             bool m_Pressed = false;
             bool m_DraggedOut = false;
             UIVec2 m_PressPos{ 0.0f, 0.0f };
+            bool m_OverClose = false;
+            bool m_ClosePressed = false;
         };
 
         // ImGui-style top-left corner triangle handle shown only on docked NoTabBar panels that allow undocking.
@@ -265,6 +359,7 @@ namespace NoxUI
         }
 
         m_Tabs.insert(m_Tabs.begin() + static_cast<ptrdiff_t>(insertIdx), { title, btn, content });
+        HookTabButtonClose(m_Tabs[insertIdx]);
         m_TabBar->ClearChildren();
         for (const auto& t : m_Tabs)
         {
@@ -397,6 +492,42 @@ namespace NoxUI
         return true;
     }
 
+    void UITabPanel::HookTabButtonClose(TabEntry& entry)
+    {
+        auto* btn = static_cast<UITabButton*>(entry.Button.get());
+        if (!btn)
+            return;
+        if (!m_TabsClosable)
+        {
+            btn->OnClose = nullptr;
+            btn->OnContextMenu = nullptr;
+            return;
+        }
+        btn->OnClose = [this, btn]()
+        {
+            const size_t index = FindTabIndex(btn);
+            auto cb = OnTabClose;
+            if (cb && index < m_Tabs.size())
+                cb(index);
+        };
+        btn->OnContextMenu = [this, btn]()
+        {
+            const size_t index = FindTabIndex(btn);
+            auto cb = OnTabContextMenu;
+            if (cb && index < m_Tabs.size())
+                cb(index, btn->GetBounds());
+        };
+    }
+
+    void UITabPanel::SetTabsClosable(bool closable)
+    {
+        if (m_TabsClosable == closable)
+            return;
+        m_TabsClosable = closable;
+        for (TabEntry& entry : m_Tabs)
+            HookTabButtonClose(entry);
+    }
+
     void UITabPanel::SetTabBarVisible(bool visible)
     {
         if (m_TabBar)
@@ -442,7 +573,7 @@ namespace NoxUI
     void UITabPanel::HashState(UIStateHasher& h) const
     {
         UIStackBox::HashState(h);
-        h(m_TabBar, m_ContentHost, m_CornerHandle, m_ActiveIndex, m_ShowUndockCornerHandle);
+        h(m_TabBar, m_ContentHost, m_CornerHandle, m_ActiveIndex, m_ShowUndockCornerHandle, m_TabsClosable);
         h.Add(m_Tabs.size());
         for (const TabEntry& tab : m_Tabs)
             h(tab.Title, tab.Button, tab.Content);

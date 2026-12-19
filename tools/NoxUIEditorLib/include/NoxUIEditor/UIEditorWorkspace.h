@@ -52,6 +52,10 @@ namespace NoxUI::Editor
         UIElement* GetSelected() const { return m_Selected.Lock().get(); }
         void SelectElement(UIElement* element);
         void FocusDockPanel(const std::string& title);
+        // The dock's panels by title, in the default layout's order (a host's Window menu lists them).
+        std::vector<std::string> GetDockPanelTitles() const;
+        // Every panel back where the default layout has it (a closed one too).
+        void ResetDockLayout();
 
         void SetViewMode(EditorViewMode mode);
         EditorViewMode GetViewMode() const { return m_ViewMode; }
@@ -105,6 +109,7 @@ namespace NoxUI::Editor
 
     private:
         void BuildChrome();
+        void DockDefaultPanels();
         Ref<UIElement> BuildViewportPanel();
         Ref<UIElement> BuildCodePanel();
         Ref<UIElement> BuildAddElementPanel();

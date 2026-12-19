@@ -1,6 +1,8 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <map>
+#include "NoxUI/Layout/UISplitter.h"
 #include <fstream>
 #include <string>
 
@@ -2757,6 +2759,183 @@ static void TestDockPanelBadge()
     CHECK(std::abs(tabWidth() - plain) < 0.5f);
 }
 
+// Closable panels (an asset window's own dock space, as Unreal's asset editors): the X on a tab and a middle click close it, a right
+// click offers Hide Tab; ReopenPanel puts it back where it was (its tab group at its place, or its side of the split at its
+// size); the layout file keeps the closed ones closed, with where they were.
+static void TestSplitterFixedPane()
+{
+    // A side panel keeps its width in pixels when the window grows; dragging the divider changes it and reports the end.
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    Ref<UISplitter> split(new UISplitter(UIOrientation::Horizontal));
+    split->WidthMode = UISizeMode::Fill;
+    split->HeightMode = UISizeMode::Fill;
+    split->FixedPane = UISplitterFixedPane::Second;
+    split->FixedPaneSize = 300.0f;
+    split->DividerThickness = 6.0f;
+    Ref<UIStackBox> left(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    Ref<UIStackBox> right(new UIStackBox(UIOrientation::Vertical, 0.0f));
+    for (auto& pane : { left, right })
+    {
+        pane->WidthMode = UISizeMode::Fill;
+        pane->HeightMode = UISizeMode::Fill;
+    }
+    split->SetPanes(left, right);
+    ctx.SetRoot(split);
+    auto frame = [&](float w) { ctx.UpdateAndRender(dl, { w, 600.0f }, 1.0f / 60.0f); ctx.UpdateAndRender(dl, { w, 600.0f }, 1.0f / 60.0f); };
+    frame(1000.0f);
+    CHECK(std::abs(right->GetBounds().Width() - 300.0f) < 1.5f);
+    frame(1400.0f);
+    CHECK(std::abs(right->GetBounds().Width() - 300.0f) < 1.5f); // (the growth went to the left pane)
+    CHECK(left->GetBounds().Width() > 1000.0f);
+
+    int ended = 0;
+    split->OnResizeEnd = [&]() { ++ended; };
+    const float dividerX = right->GetBounds().Min.x - 3.0f;
+    CHECK(split->GetCursorShape({ dividerX, 300.0f }) == UICursorShape::ResizeEW);
+    ctx.OnPointerMove({ dividerX, 300.0f });
+    ctx.OnPointerDown({ dividerX, 300.0f }, UIMouseButton::Left);
+    ctx.OnPointerMove({ dividerX - 100.0f, 300.0f });
+    ctx.OnPointerUp({ dividerX - 100.0f, 300.0f }, UIMouseButton::Left);
+    frame(1400.0f);
+    CHECK(ended == 1);
+    CHECK(std::abs(split->FixedPaneSize - 400.0f) < 2.0f);
+    CHECK(std::abs(right->GetBounds().Width() - 400.0f) < 2.0f);
+    frame(1100.0f);
+    CHECK(std::abs(right->GetBounds().Width() - 400.0f) < 2.0f);
+}
+
+static void TestDockClosablePanels()
+{
+    using namespace NoxUI;
+    UIContext ctx;
+    ctx.SetTheme(UITheme::CreateDefault());
+    UIDrawList dl;
+    auto make = [](Ref<UIDockSpace>& dock, std::map<std::string, Ref<UIElement>>& content, UIContext& context)
+    {
+        dock = MakeUI<UIDockSpace>();
+        dock->SetContext(&context);
+        dock->SetTabsClosable(true);
+        for (const char* title : { "Viewport", "Details", "Preview Scene Settings", "Skeleton Tree" })
+        {
+            Ref<UIStackBox> box(new UIStackBox(UIOrientation::Vertical, 0.0f));
+            box->WidthMode = UISizeMode::Fill;
+            box->HeightMode = UISizeMode::Fill;
+            content[title] = box;
+        }
+        dock->AddPanel("Viewport", content["Viewport"]);
+        dock->AddPanel("Details", content["Details"], UIDockDropZone::Right, "Viewport", 0.3f);
+        dock->AddPanel("Preview Scene Settings", content["Preview Scene Settings"], UIDockDropZone::Center, "Details");
+        dock->FindNodeByPanelTitle("Details")->TabPanel->SetActiveTab(0);
+        dock->AddPanel("Skeleton Tree", content["Skeleton Tree"], UIDockDropZone::OuterLeft, {}, 0.2f);
+    };
+    Ref<UIDockSpace> dock;
+    std::map<std::string, Ref<UIElement>> content;
+    make(dock, content, ctx);
+    ctx.SetRoot(dock);
+    auto frame = [&]() { ctx.UpdateAndRender(dl, { 1200.0f, 700.0f }, 1.0f / 60.0f); ctx.UpdateAndRender(dl, { 1200.0f, 700.0f }, 1.0f / 60.0f); };
+    frame();
+    std::vector<std::string> closedSeen;
+    dock->OnPanelClosed = [&](const std::string& title) { closedSeen.push_back(title); };
+
+    // The open tab "Details" has its X at the right end: a click there closes it (no tear-out, no activation).
+    Ref<UIDockNode> group = dock->FindNodeByPanelTitle("Details");
+    CHECK(group && group->TabPanel && group->TabPanel->GetTabsClosable());
+    const Ref<UIElement> detailsTab = group->TabPanel->GetTabBar()->GetChildren()[0];
+    const UIRect tb = detailsTab->GetBounds();
+    const UIVec2 xMark{ tb.Max.x - 14.0f, (tb.Min.y + tb.Max.y) * 0.5f };
+    ctx.OnPointerMove(xMark);
+    ctx.OnPointerDown(xMark, UIMouseButton::Left);
+    ctx.OnPointerUp(xMark, UIMouseButton::Left);
+    frame();
+    CHECK(!dock->FindNodeByPanelTitle("Details") && dock->IsPanelClosed("Details"));
+    CHECK(closedSeen.size() == 1 && closedSeen[0] == "Details");
+    CHECK(dock->FindNodeByPanelTitle("Preview Scene Settings") != nullptr);
+    // Back into its tab group, first again.
+    CHECK(dock->ReopenPanel("Details"));
+    frame();
+    group = dock->FindNodeByPanelTitle("Details");
+    CHECK(group && group == dock->FindNodeByPanelTitle("Preview Scene Settings") && group->TabPanel->GetTabTitle(0) == "Details");
+    CHECK(content["Details"]->GetParent() != nullptr);
+
+    // A middle click on the Skeleton Tree's tab closes it; reopened, it is the left side of the whole layout at its 20 %.
+    Ref<UIDockNode> treeNode = dock->FindNodeByPanelTitle("Skeleton Tree");
+    const UIRect treeTab = treeNode->TabPanel->GetTabBar()->GetChildren()[0]->GetBounds();
+    const UIVec2 tabMid{ (treeTab.Min.x + treeTab.Max.x) * 0.5f - 10.0f, (treeTab.Min.y + treeTab.Max.y) * 0.5f };
+    ctx.OnPointerMove(tabMid);
+    ctx.OnPointerDown(tabMid, UIMouseButton::Middle);
+    ctx.OnPointerUp(tabMid, UIMouseButton::Middle);
+    frame();
+    CHECK(dock->IsPanelClosed("Skeleton Tree"));
+    CHECK(dock->ReopenPanel("Skeleton Tree"));
+    frame();
+    Ref<UIDockNode> root = dock->GetRootNode();
+    CHECK(root && root->SplitDir == UIDockSplitDir::Horizontal && root->First && root->First->IsLeaf() &&
+          root->First->TabPanel->GetTabTitle(0) == "Skeleton Tree" && std::abs(root->SplitRatio - 0.2f) < 0.01f);
+
+    // A right click opens the tab's menu; Hide Tab closes it.
+    treeNode = dock->FindNodeByPanelTitle("Viewport");
+    const UIRect vpTab = treeNode->TabPanel->GetTabBar()->GetChildren()[0]->GetBounds();
+    const UIVec2 vpMid{ vpTab.Min.x + 20.0f, (vpTab.Min.y + vpTab.Max.y) * 0.5f };
+    ctx.OnPointerMove(vpMid);
+    ctx.OnPointerDown(vpMid, UIMouseButton::Right);
+    ctx.OnPointerUp(vpMid, UIMouseButton::Right);
+    frame();
+    CHECK(ctx.GetOverlayCount() == 1);
+    // (the menu's one row: Hide Tab)
+    std::function<UIElement*(UIElement*)> findRow = [&](UIElement* e) -> UIElement*
+    {
+        if (!e)
+            return nullptr;
+        if (e->Tooltip.find("Window menu") != std::string::npos)
+            return e;
+        for (const auto& c : e->GetChildren())
+            if (UIElement* f = findRow(c.get()))
+                return f;
+        return nullptr;
+    };
+    UIElement* hideRow = findRow(ctx.GetOverlay().get());
+    CHECK(hideRow != nullptr);
+    if (hideRow)
+    {
+        const UIRect r = hideRow->GetBounds();
+        const UIVec2 at{ (r.Min.x + r.Max.x) * 0.5f, (r.Min.y + r.Max.y) * 0.5f };
+        ctx.OnPointerMove(at);
+        ctx.OnPointerDown(at, UIMouseButton::Left);
+        ctx.OnPointerUp(at, UIMouseButton::Left);
+        frame();
+    }
+    CHECK(dock->IsPanelClosed("Viewport") && !dock->FindNodeByPanelTitle("Viewport"));
+
+    // Saved with Viewport closed; a new dock space with every panel docked loads it: Viewport stays closed, and reopens beside
+    // the Details group on its left.
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "noxui_closable_layout.yaml";
+    CHECK(dock->SaveLayout(file));
+    Ref<UIDockSpace> dock2;
+    std::map<std::string, Ref<UIElement>> content2;
+    UIContext ctx2;
+    ctx2.SetTheme(UITheme::CreateDefault());
+    make(dock2, content2, ctx2);
+    ctx2.SetRoot(dock2);
+    CHECK(dock2->LoadLayout(file));
+    ctx2.UpdateAndRender(dl, { 1200.0f, 700.0f }, 1.0f / 60.0f);
+    CHECK(dock2->IsPanelClosed("Viewport") && !dock2->FindNodeByPanelTitle("Viewport") && dock2->FindNodeByPanelTitle("Details"));
+    CHECK(dock2->ReopenPanel("Viewport"));
+    Ref<UIDockNode> vp = dock2->FindNodeByPanelTitle("Viewport");
+    CHECK(vp && vp->TabPanel->GetTabContent(0) == content2["Viewport"]);
+    Ref<UIDockNode> r2 = dock2->GetRootNode();
+    CHECK(r2 && r2->Second && !r2->Second->IsLeaf() && r2->Second->First == vp);
+    std::filesystem::remove(file);
+
+    // The editor's main dock space (not closable): no close mark, nothing remembered.
+    auto plain = MakeUI<UIDockSpace>();
+    plain->AddPanel("A", MakeUI<UIStackBox>());
+    CHECK(!plain->FindNodeByPanelTitle("A")->TabPanel->GetTabsClosable());
+    CHECK(plain->ClosePanel("A") && !plain->IsPanelClosed("A") && !plain->ReopenPanel("A"));
+}
+
 // A clipping element without a background clips square (a style's corner radius would cut the corners of what is inside, as
 // it did with the open tab at the left end of the editor's tab row); one that draws its background clips to its corners.
 static void TestClipRadiiFollowBackground()
@@ -3372,6 +3551,8 @@ int main()
     TestMeasureUtf8();
     TestTabBarFromTheme();
     TestDockPanelBadge();
+    TestDockClosablePanels();
+    TestSplitterFixedPane();
     TestClipRadiiFollowBackground();
     TestHorizontalStackDivider();
     TestContextVariantLayout();
