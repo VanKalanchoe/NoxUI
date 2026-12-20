@@ -278,3 +278,30 @@ NoxUI is licensed under the **MIT License** — see [LICENSE](LICENSE).
 Portions of this software are copyright © 2026 The FreeType Project (https://www.freetype.org). All rights reserved.
 
 Full third-party license notices (including FreeType, ThorVG, msdf-atlas-gen, SDL3, bundled SIL OFL 1.1 fonts, and the optional dynamically-linked LGPL v2.1+ FFmpeg video backend) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/LGPL-2.1.txt](LICENSES/LGPL-2.1.txt).
+
+## Theming vector inputs
+
+The optional `.VectorFields` class controls spacing on UIVectorEdit. Its children have the `.VectorAxis` class in addition to DragScalar. Use this example in a .nstyle file to get a full-height prefix, right-aligned values and compact integers. Omitting these classes keeps the original layout.
+
+```yaml
+tokens:
+  Chrome: "#20252E"
+  FieldFill: "$Chrome"
+  TabRow: "$Chrome"
+styles:
+  ".VectorFields":
+    gap: 6
+  ".VectorAxis":
+    fill: "$FieldFill"
+    metrics:
+      prefix_badge: 0
+      prefix_width: 21
+      prefix_edge_inset: 0
+      prefix_gap: 4
+      value_min_width: 36
+      value_right: 1
+      value_inset: 7
+      trim_integer: 1
+```
+
+Define shared tokens before their aliases. References are resolved when the theme loads. To customize just the fields, replace the FieldFill alias with a color and reload. The prefix uses the axis color token. A positive prefix_badge selects an inset square instead. value_inset is extra right padding inside the text clip. trim_integer is display-only for controls with TrimZeros enabled. Editing keeps the underlying numeric precision.

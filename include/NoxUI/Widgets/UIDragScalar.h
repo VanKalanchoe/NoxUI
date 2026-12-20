@@ -81,6 +81,7 @@ namespace NoxUI
         float PrefixInset() const;
         bool IsOverPrefix(const UIVec2& pos) const;
         float TextLeft() const;
+        float ValueOrigin(std::string_view text, float right) const;
         float TextSize() const;
         std::string DisplayText() const;
         bool HasRange() const { return Max > Min; }

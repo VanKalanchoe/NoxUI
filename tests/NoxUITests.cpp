@@ -363,6 +363,29 @@ namespace
         CHECK(cmds.Find("tree.find")->Key.Key == UIKey::F);
     }
 
+    void TestVectorPrefixLayout()
+    {
+        auto theme = UITheme::CreateDefault();
+        auto drag = CreateRef<UIDragScalar>(12.0f);
+        drag->Prefix = "X";
+        drag->PrefixColorToken = "Accent";
+        drag->MinSize.x = 0;
+        drag->TrimZeros = true;
+        drag->InlineStyle.Metrics = { {"prefix_width", 21}, {"prefix_edge_inset", 0}, {"prefix_gap", 4},
+                                     {"value_min_width", 36}, {"value_inset", 7}, {"value_right", 1}, {"trim_integer", 1} };
+        drag->UpdateStylesRecursive(*theme, 1.0f);
+        drag->Measure();
+        CHECK(drag->MinimumWidth() == 68.0f);
+        drag->Arrange({ { 0, 0 }, { 80, 34 } });
+        UIDrawList dl;
+        dl.Clear({ 100, 50 });
+        drag->PaintRecursive(dl, *theme);
+        bool flush = false;
+        for (const auto& prim : dl.GetPrimitives())
+            flush |= prim.bounds == glm::vec4(0, 0, 21, 34);
+        CHECK(flush);
+    }
+
     void TestDragScalarBadFormat()
     {
         auto theme = UITheme::CreateDefault();
@@ -3512,6 +3535,15 @@ static void TestThemeSettings()
     CHECK(theme->GetSetting("missing", "fallback") == "fallback");
     const UIColor onAccent = theme->GetToken("OnAccent");
     CHECK(std::abs(onAccent.r - 0x11 / 255.0f) < 0.01f);
+    // A shared surface can be customized without forcing every consumer to use it.
+    {
+        std::ofstream f(file);
+        f << "tokens:\n  Chrome: '#20252E'\n  Field: '$Chrome'\n  TabRow: '$Chrome'\n  Menu: '#445566'\n";
+    }
+    CHECK(theme->LoadFromFile(file));
+    CHECK(theme->GetToken("Field") == theme->GetToken("Chrome"));
+    CHECK(theme->GetToken("TabRow") == theme->GetToken("Chrome"));
+    CHECK(theme->GetToken("Menu") != theme->GetToken("Chrome"));
     // A file that fails to parse keeps the settings it had.
     {
         std::ofstream f(file);
@@ -3581,6 +3613,7 @@ int main()
     TestTextInputBlinkIdleHash();
     TestThemeFixes();
     TestCommandListFixes();
+    TestVectorPrefixLayout();
     TestDragScalarBadFormat();
     TestPartialStyleCascadeAndInlineOverrides();
     TestVisibilityHiddenVsCollapsed();

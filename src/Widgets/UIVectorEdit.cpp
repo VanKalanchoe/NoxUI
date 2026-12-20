@@ -16,6 +16,7 @@ namespace NoxUI
         , m_Components(std::clamp(components, 2, 4))
     {
         WidthMode = UISizeMode::Fill;
+        StyleClasses.emplace_back("VectorFields");
 
         static const char* kPrefixes[4] = { "X", "Y", "Z", "W" };
         static const char* kColorTokens[4] = { "AxisX", "AxisY", "AxisZ", "AxisW" };
@@ -29,6 +30,7 @@ namespace NoxUI
         for (int i = 0; i < m_Components; ++i)
         {
             auto scalar = Ref<UIDragScalar>(new UIDragScalar(initialValue[i], speed));
+            scalar->StyleClasses.emplace_back("VectorAxis");
             scalar->Prefix = kPrefixes[i];
             scalar->PrefixColor = kColors[i];
             scalar->PrefixColorToken = kColorTokens[i]; // the theme's axis colours (the editor's gizmo colours)

@@ -63,6 +63,10 @@ namespace NoxUI
                     --end;
                 text.resize(end);
             }
+            if (GetResolvedStyle().Metric("trim_integer", 0.0f) > 0.0f && text.ends_with(".0"))
+                text.resize(text.size() - 2);
+            if (text == "-0")
+                text = "0";
             if (text == "-0.0")
                 text = "0.0";
         }
@@ -92,7 +96,7 @@ namespace NoxUI
             return PrefixInset() + badge;
         const float fontSize = std::max(13.0f, TextSize() - 1.0f);
         const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, fontSize);
-        return std::max(19.0f, pSize.x + 10.0f);
+        return std::max(GetResolvedStyle().Metric("prefix_width", 19.0f), pSize.x + 10.0f);
     }
 
     bool UIDragScalar::IsOverPrefix(const UIVec2& pos) const
@@ -109,7 +113,22 @@ namespace NoxUI
         const UIRect& b = GetBounds();
         if (Prefix.empty())
             return b.Min.x + style.Padding.Left + (Stripe.a > 0.0f ? 3.0f : 0.0f);
-        return b.Min.x + PrefixWidth() + (PrefixBadge() > 0.0f ? PrefixInset() : 5.0f);
+        return b.Min.x + PrefixWidth() + (PrefixBadge() > 0.0f ? PrefixInset() : style.Metric("prefix_gap", 5.0f));
+    }
+
+    float UIDragScalar::ValueOrigin(std::string_view text, float right) const
+    {
+        const float left = TextLeft();
+        const auto& style = GetResolvedStyle();
+        if (style.Metric("value_right", 0.0f) <= 0.0f)
+            return left;
+        const float width = UILabel::MeasureText(text, nullptr, TextSize()).x;
+        const float aligned = right - style.Metric("value_inset", 0.0f) - width;
+        if (!m_Editing || width <= right - left)
+            return std::max(left, aligned);
+        // Scroll a long edit to the caret. Hit testing uses the same origin as paint.
+        const float before = UILabel::MeasureText(text.substr(0, std::min(m_Cursor, text.size())), nullptr, TextSize()).x;
+        return std::min(left, right - before - 2.0f);
     }
 
     void UIDragScalar::BeginEdit()
@@ -213,7 +232,7 @@ namespace NoxUI
         if (m_Editing)
         {
             // A click in the text puts the caret between the two nearest characters.
-            const float x = e.Position.x - TextLeft();
+            const float x = e.Position.x - ValueOrigin(m_EditText, GetBounds().Max.x - 2.0f);
             size_t best = 0;
             float bestDist = std::abs(x);
             for (size_t i = 1; i <= m_EditText.size(); ++i)
@@ -451,7 +470,10 @@ namespace NoxUI
     UIVec2 UIDragScalar::ComputeDesiredSize()
     {
         const UIStyleBox& style = GetResolvedStyle();
-        const float tagW = Prefix.empty() ? 0.0f : (PrefixWidth() + 5.0f);
+        const float tagW = Prefix.empty() ? 0.0f : (PrefixWidth() + style.Metric("prefix_gap", 5.0f));
+        const float minimum = style.Metric("value_min_width", 0.0f);
+        if (minimum > 0.0f)
+            return { std::max(MinSize.x, tagW + minimum + style.Metric("value_inset", 0.0f)), TextSize() + style.Padding.Vertical() };
         return {
             std::max(MinSize.x, tagW + TextSize() * 2.2f + style.Padding.Horizontal()),
             TextSize() + style.Padding.Vertical()
@@ -496,27 +518,28 @@ namespace NoxUI
         else if (!Prefix.empty())
         {
             const float tagW = PrefixWidth();
-            const float prefixFontSize = std::max(13.0f, TextSize() - 1.0f);
+            const float prefixFontSize = style.Metric("prefix_font_size", std::max(13.0f, TextSize() - 1.0f));
+            const float inset = std::clamp(style.Metric("prefix_edge_inset", 1.0f), 0.0f, tagW * 0.5f);
             const UIVec2 pSize = UILabel::MeasureText(Prefix, nullptr, prefixFontSize);
             const UIColor axis = PrefixColorToken.empty() ? PrefixColor : theme.GetToken(PrefixColorToken, PrefixColor);
             const UIColor pillColor = (m_HoverPrefix && IsEnabled())
                 ? glm::mix(axis, UIColor{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.22f)
                 : axis;
             drawList.AddRoundedRect(
-                { b.Min.x + 1.0f, b.Min.y + 1.0f },
-                { b.Min.x + tagW, b.Max.y - 1.0f },
+                { b.Min.x + inset, b.Min.y + inset },
+                { b.Min.x + tagW, b.Max.y - inset },
                 pillColor,
-                { std::max(0.0f, style.CornerRadius.TopLeft - 1.0f), 0.0f, 0.0f, std::max(0.0f, style.CornerRadius.BottomLeft - 1.0f) }
+                { std::max(0.0f, style.CornerRadius.TopLeft - inset), 0.0f, 0.0f, std::max(0.0f, style.CornerRadius.BottomLeft - inset) }
             );
             drawList.AddText(
                 Prefix, nullptr,
-                { b.Min.x + 0.5f + (tagW - pSize.x) * 0.5f, b.Min.y + (b.Height() - pSize.y) * 0.5f },
+                { b.Min.x + inset * 0.5f + (tagW - pSize.x) * 0.5f, b.Min.y + (b.Height() - pSize.y) * 0.5f },
                 prefixFontSize,
                 { 1.0f, 1.0f, 1.0f, 1.0f }
             );
             tagRight = b.Min.x + tagW;
         }
-        const float textLeft = TextLeft();
+        float textLeft = TextLeft();
 
         if (Stripe.a > 0.0f && Prefix.empty())
             drawList.AddRoundedRect({ b.Min.x + 1.0f, b.Min.y + 1.0f }, { b.Min.x + 4.0f, b.Max.y - 1.0f }, Stripe, { radii.x, 0.0f, 0.0f, radii.w });
@@ -585,6 +608,7 @@ namespace NoxUI
                 }
             }
         }
+        textLeft = ValueOrigin(display, b.Max.x - 2.0f - suffixRoom);
         const UIVec2 textSize = UILabel::MeasureText(display, nullptr, TextSize());
         const float textY = b.Min.y + (b.Height() - textSize.y) * 0.5f;
 
