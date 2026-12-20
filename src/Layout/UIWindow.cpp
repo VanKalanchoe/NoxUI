@@ -199,6 +199,7 @@ namespace NoxUI
             m_DraggingResize = false;
             m_ResizeEdges = EdgeNone;
             m_HoverResizeEdges = HitTestResizeEdge(e.Position);
+            if (OnPlacementChanged) OnPlacementChanged(*this);
             if (wasMove)
             {
                 auto cb = OnDragEnd;

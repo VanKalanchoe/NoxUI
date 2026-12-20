@@ -30,6 +30,8 @@ namespace NoxUI
         std::function<void()> OnActivate;
         std::function<void(UIVec2 pointerPos)> OnDragMove;
         std::function<void(UIVec2 pointerPos)> OnDragEnd;
+        // Report the final floating rectangle once per move or resize, before a drop may remove the window.
+        std::function<void(const UIWindow&)> OnPlacementChanged;
 
         UIElement* HitTest(const UIVec2& pos) override;
         UICursorShape GetCursorShape(const UIVec2& pos) const override;

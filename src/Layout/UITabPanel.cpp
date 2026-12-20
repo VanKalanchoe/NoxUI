@@ -143,13 +143,13 @@ namespace NoxUI
                 UIButton::ArrangeChildren(contentRect);
             }
 
-            // A theme with the setting "tab_indicator: underline" marks the open tab with a line under its text in the Accent
-            // colour (underline tabs); without it the "Tab.active" style alone shows which tab is open.
+            // Themes can place the active indicator at either edge, or omit it.
             void OnPaint(UIDrawList& drawList, const UITheme& theme) override
             {
                 UIButton::OnPaint(drawList, theme);
                 PaintCloseMark(drawList, theme);
-                if (StyleClass != "Tab.active" || theme.GetSetting("tab_indicator") != "underline")
+                const auto edge = theme.GetSetting("tab_indicator");
+                if (StyleClass != "Tab.active" || (edge != "overline" && edge != "underline"))
                     return;
                 // The line's inset from the tab's sides and its height come from the theme ("Tab.active" metrics underline_inset,
                 // underline_height), its colour from the token TabUnderline (else Accent).
@@ -158,7 +158,8 @@ namespace NoxUI
                 const float inset = std::min(style.Metric("underline_inset", 10.0f), b.Width() * 0.2f);
                 const float thickness = std::max(style.Metric("underline_height", 2.0f), 1.0f);
                 const UIColor accent = theme.GetToken("Accent", { 1.0f, 1.0f, 1.0f, 1.0f });
-                drawList.AddRoundedRect({ b.Min.x + inset, b.Max.y - thickness }, { b.Max.x - inset, b.Max.y },
+                const float y = edge == "overline" ? b.Min.y : b.Max.y - thickness;
+                drawList.AddRoundedRect({ b.Min.x + inset, y }, { b.Max.x - inset, y + thickness },
                                         theme.GetToken("TabUnderline", accent), glm::vec4(style.Metric("underline_radius", 0.0f)));
             }
 
