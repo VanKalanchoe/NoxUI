@@ -1,3 +1,4 @@
+#include <NoxUI/Widgets/UIVectorEdit.h>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -361,6 +362,29 @@ namespace
         CHECK(evicted.empty());
         CHECK(cmds.Find("view.focus")->Key.Key == UIKey::F);
         CHECK(cmds.Find("tree.find")->Key.Key == UIKey::F);
+    }
+
+    void TestMixedVectorAxis()
+    {
+        UIVectorEdit axes(3, {12.f, 4.f, 3.f, 0.f});
+        CHECK(!axes.Axis(-1) && !axes.Axis(3));
+        int changed = -1;
+        axes.OnAxisChanged = [&](int i, float value) { changed = i; CHECK(value == 4.f); };
+        auto* y = axes.Axis(1);
+        y->Mixed = true;
+        y->ResetOnPrefixClick = true;
+        y->DefaultValue = 4.f;
+        y->InlineStyle.Metrics = { {"prefix_width", 21}, {"prefix_edge_inset", 0} };
+        auto theme = UITheme::CreateDefault();
+        y->UpdateStylesRecursive(*theme, 1.f);
+        y->Measure();
+        y->Arrange({{0, 0}, {80, 34}});
+        UIPointerEvent click{};
+        click.Button = 1;
+        click.Position = {10, 15};
+        CHECK(y->OnPointerDown(click));
+        CHECK(changed == 1 && !y->Mixed);
+        CHECK(axes.GetValue().x == 12.f && axes.GetValue().z == 3.f);
     }
 
     void TestVectorPrefixLayout()
@@ -3613,6 +3637,7 @@ int main()
     TestTextInputBlinkIdleHash();
     TestThemeFixes();
     TestCommandListFixes();
+    TestMixedVectorAxis();
     TestVectorPrefixLayout();
     TestDragScalarBadFormat();
     TestPartialStyleCascadeAndInlineOverrides();

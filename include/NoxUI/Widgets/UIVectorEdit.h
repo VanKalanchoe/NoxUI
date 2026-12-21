@@ -22,6 +22,9 @@ namespace NoxUI
             std::function<void(const glm::vec4&)> onChanged = {});
 
         void SetValue(const glm::vec4& value, bool notify = false);
+        // Per-axis callbacks let inspectors edit one component without rewriting unrelated axes.
+        UIDragScalar* Axis(int i) const { return i >= 0 && i < m_Components ? m_Axes[i].get() : nullptr; }
+        std::function<void(int, float)> OnAxisChanged;
         void SetDefaultValue(const glm::vec4& defaults);
         void SetSpeed(float speed);
         void SetFormat(const std::string& format);

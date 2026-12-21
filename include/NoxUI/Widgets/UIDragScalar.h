@@ -37,6 +37,8 @@ namespace NoxUI
         std::string Prefix;
         UIColor PrefixColor{ 0.24f, 0.56f, 0.96f, 1.0f };
         std::string PrefixColorToken;
+        // Mixed selections display no representative number. Typing even the original value commits it.
+        bool Mixed = false;
         float DefaultValue = 0.0f;
         // Clicking the coloured Prefix pill resets Value to DefaultValue (or calls OnPrefixClick when set).
         bool ResetOnPrefixClick = false;

@@ -41,6 +41,9 @@ namespace NoxUI
         // Group; the theme's PropertyGroup padding), read with the style. The label column gets that much narrower, so the editors
         // of indented rows start at the same x as their parent's (like Unreal's Details panel).
         float LabelIndent = 0.0f;
+        const Ref<UIElement>& LabelWidget() const { return m_Label; }
+        const Ref<UIElement>& ValueWidget() const { return m_Value; }
+        void SetLabelMenu(std::function<std::vector<UIMenuItem>()> items);
         float LabelWidth(float width) const;
         bool IsStacked(float width) const;
         float ComputeHeightForWidth(float width) override;

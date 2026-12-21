@@ -192,6 +192,21 @@ namespace NoxUI
         AddChild(value);
     }
 
+    void UIPropertyRow::SetLabelMenu(std::function<std::vector<UIMenuItem>()> items)
+    {
+        if (!m_Label) return;
+        auto* label = m_Label.get();
+        label->HitTestMode = UIHitTestMode::Self;
+        label->OnMouseDown = [](const UIPointerEvent& e) { return e.Button == 1 || e.Button == 3; };
+        label->OnMouseUp = [label, items = std::move(items)](const UIPointerEvent& e)
+        {
+            if ((e.Button != 1 && e.Button != 3) || !label->GetBounds().Contains(e.Position)) return false;
+            if (auto* context = UIContext::GetCurrent())
+                UIMenuPopup::ShowPopupMenu(*context, label->GetBounds(), items());
+            return true;
+        };
+    }
+
     void UIPropertyRow::ApplyStyleLayout(const UIStyleBox& style)
     {
         LabelRatio = style.Metric("label_ratio", LabelRatio);

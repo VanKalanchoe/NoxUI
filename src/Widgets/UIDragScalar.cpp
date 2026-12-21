@@ -34,8 +34,9 @@ namespace NoxUI
             next = std::round(next / Step) * Step;
         if (HasRange())
             next = std::clamp(next, Min, Max);
-        if (next != Value)
+        if (Mixed || next != Value)
         {
+            Mixed = false;
             Value = next;
             if (OnChanged)
                 OnChanged(Value);
@@ -44,6 +45,7 @@ namespace NoxUI
 
     std::string UIDragScalar::DisplayText() const
     {
+        if (Mixed) return "-";
         std::string text;
         try
         {
@@ -139,7 +141,7 @@ namespace NoxUI
         m_SelectAll = true;
         m_BlinkTimer = 0.0f;
         // The value itself, not its rounded display: what is typed over is what the field really holds.
-        m_EditText = Step >= 1.0f ? std::format("{:.0f}", Value) : std::format("{}", Value);
+        m_EditText = Mixed ? std::string() : Step >= 1.0f ? std::format("{:.0f}", Value) : std::format("{}", Value);
         m_Cursor = m_EditText.size();
     }
 
@@ -643,7 +645,7 @@ namespace NoxUI
     {
         UIElement::HashState(h);
         const bool caretVisible = m_Editing && std::fmod(m_BlinkTimer, 1.0f) < 0.55f;
-        h(Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, PrefixColorToken, DefaultValue, ResetOnPrefixClick, Format, TrimZeros, Suffix);
+        h(Mixed, Value, Speed, Min, Max, Step, ShowFill, FontSize, Stripe, Prefix, PrefixColor, PrefixColorToken, DefaultValue, ResetOnPrefixClick, Format, TrimZeros, Suffix);
         h(m_HoverPrefix, m_Pressed, m_Scrubbing, m_PressX, m_ScrubValue, m_Editing, m_SelectAll, m_EditText, m_Cursor, caretVisible);
     }
 }

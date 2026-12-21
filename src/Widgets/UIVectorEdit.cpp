@@ -42,8 +42,10 @@ namespace NoxUI
             scalar->TrimZeros = true;
             scalar->MinSize.x = 0.0f;
             scalar->WidthMode = UISizeMode::Fill;
-            scalar->OnChanged = [this](float)
+            scalar->OnChanged = [this, i](float value)
             {
+                if (OnAxisChanged)
+                    OnAxisChanged(i, value);
                 if (OnChanged)
                     OnChanged(GetValue());
             };
