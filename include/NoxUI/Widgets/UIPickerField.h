@@ -31,6 +31,7 @@ namespace NoxUI
 
         // Called on a click with the field's bounds (open the picker under it).
         std::function<void(const UIRect& bounds)> OnOpen;
+        std::function<void(const UIRect& bounds)> OnContextMenu;
 
         bool OnPointerUp(const UIPointerEvent& e) override;
         // The tile, the chevron and a few letters of the name (metric min_text: that many times the font size, default 4).

@@ -1,4 +1,6 @@
 #include <NoxUI/Widgets/UIVectorEdit.h>
+#include <NoxUI/Widgets/UISearchPicker.h>
+#include <NoxUI/Widgets/UIPickerField.h>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -362,6 +364,35 @@ namespace
         CHECK(evicted.empty());
         CHECK(cmds.Find("view.focus")->Key.Key == UIKey::F);
         CHECK(cmds.Find("tree.find")->Key.Key == UIKey::F);
+    }
+
+    void TestAssetPickerRows()
+    {
+        UIContext ctx;
+        ctx.SetRoot(CreateRef<UIStackBox>(UIOrientation::Vertical, 0.f));
+        UISearchPickerSettings settings;
+        int count = 0;
+        uint64_t chosen = 0;
+        Ref<UIButton> current;
+        settings.DecorateRow = [&](const Ref<UIButton>& b, uint64_t id, bool selected) -> Ref<UIElement> {
+            ++count;
+            CHECK(selected == (id == 2));
+            if (selected) current = b;
+            return b;
+        };
+        UISearchPicker::Show(ctx, {{0, 0}, {120, 34}}, {{"A", "", 1}, {"B", "", 2}}, 2,
+            [&](uint64_t id) { chosen = id; }, settings);
+        CHECK(count == 2 && current);
+        if (current) current->OnClick();
+        CHECK(chosen == 2);
+        UIPickerField picker;
+        picker.Arrange({{0, 0}, {120, 34}});
+        UIPointerEvent event{};
+        event.Position = {10, 10};
+        event.Button = UIMouseButton::Right;
+        CHECK(!picker.OnPointerUp(event));
+        picker.OnContextMenu = [&](const UIRect&) { ++count; };
+        CHECK(picker.OnPointerUp(event) && count == 3);
     }
 
     void TestMixedVectorAxis()
@@ -3637,6 +3668,7 @@ int main()
     TestTextInputBlinkIdleHash();
     TestThemeFixes();
     TestCommandListFixes();
+    TestAssetPickerRows();
     TestMixedVectorAxis();
     TestVectorPrefixLayout();
     TestDragScalarBadFormat();
