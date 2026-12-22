@@ -171,6 +171,10 @@ namespace NoxUI
         // sizes (SVG icons) are rasterized at size * this so they stay sharp after the list is scaled.
         void SetRasterScale(float scale) { m_RasterScale = scale > 0.0f ? scale : 1.0f; }
         float GetRasterScale() const { return m_RasterScale; }
+        // Hard-texel pictures and the start of a text go to the nearest output pixel (UIContext::SetWholeNumberScale): a centred
+        // element may lie on half a unit, which would cut a pixel-art picture between its texels and show seams in its nine-slice.
+        void SetPixelSnap(bool enabled) { m_PixelSnap = enabled; }
+        glm::vec2 SnapToPixel(const glm::vec2& position) const { return m_PixelSnap ? glm::floor(position * m_RasterScale + 0.5f) / m_RasterScale : position; }
         // Forces MSDF rendering for subtrees with non-identity scale (keeps zoomed text infinitely crisp).
         void PushForceMSDF() { ++m_ForceMSDFDepth; }
         void PopForceMSDF() { if (m_ForceMSDFDepth > 0) --m_ForceMSDFDepth; }
@@ -281,6 +285,7 @@ namespace NoxUI
         bool m_FingerprintOnly = false;
         int m_ForceMSDFDepth = 0;
         float m_RasterScale = 1.0f;
+        bool m_PixelSnap = false;
         inline static std::atomic<uint64_t> s_RevisionCounter{ 0 };
     };
 }

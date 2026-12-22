@@ -159,10 +159,12 @@ namespace NoxUI
             content.x = hasText ? labelSize.x + iconPx + IconGap(style.FontSize) : iconPx;
             content.y = std::max(hasText ? labelSize.y : 0.0f, iconPx);
         }
-        return {
-            content.x + BadgeRoom(style) + ChevronRoom(style.FontSize) + padding.Horizontal(),
-            content.y + padding.Vertical()
-        };
+        UIVec2 desired{ content.x + BadgeRoom(style) + ChevronRoom(style.FontSize) + padding.Horizontal(), content.y + padding.Vertical() };
+        // Elements a document put into the button (a picture, several labels) lie over its whole area: it is at least as large as they are.
+        for (const auto& child : GetChildren())
+            if (child != m_Label)
+                desired = glm::max(desired, child->Measure() + UIVec2(Padding.Horizontal(), Padding.Vertical()));
+        return desired;
     }
 
     float UIButton::MinimumWidth()
@@ -186,7 +188,7 @@ namespace NoxUI
         return std::max(LayoutMinSize().x, content + std::min(padding.Left, minPad) + std::min(padding.Right, minPad));
     }
 
-    void UIButton::ArrangeChildren(const UIRect&)
+    void UIButton::ArrangeChildren(const UIRect& contentRect)
     {
         const UIStyleBox style = ResolveButtonStyle(*this, GetResolvedStyle());
         m_Label->FontName = !FontName.empty() ? FontName : style.Font;
@@ -298,6 +300,14 @@ namespace NoxUI
         {
             Tooltip.clear();
             m_AutoTooltip = false;
+        }
+
+        // The elements a document put into the button, each by its own alignment and margin. The button's own label was placed above.
+        if (GetChildren().size() > 1)
+        {
+            const UIRect own = m_Label->GetBounds();
+            UIElement::ArrangeChildren(contentRect);
+            m_Label->Arrange(own);
         }
     }
 

@@ -1450,6 +1450,33 @@ static void TestImageRegionSliceAndWholeScale()
     context.SetWholeNumberScale(true);
     context.UpdateAndRender(list, { 1920.0f, 1080.0f }, 0.016f);
     CHECK(context.GetEffectiveUIScale() == 4.0f);
+
+    // Half a unit at three pixels per unit is no pixel: a hard-texel picture goes to the nearest one, others stay where they are.
+    list.Clear({ 100.0f, 100.0f });
+    list.SetRasterScale(3.0f);
+    list.SetPixelSnap(true);
+    list.AddImage({ 0.5f, 0.0f }, { 16.5f, 16.0f }, 1, { 16, 16 }, {}, {}, true);
+    list.AddImage({ 0.5f, 0.0f }, { 16.5f, 16.0f }, 1, { 16, 16 }, {}, {}, false);
+    CHECK(list.GetPrimitives().size() == 2 && std::abs(list.GetPrimitives()[0].bounds.x * 3.0f - 2.0f) < 1e-4f && list.GetPrimitives()[1].bounds.x == 0.5f);
+}
+
+// A button shows what a document puts into it, over its whole area, and keeps its own text in the middle.
+static void TestButtonContent()
+{
+    std::string err;
+    Ref<UIElement> root = UIMarkup::LoadXmlString(
+        R"(<Overlay><Button Name="Row" Text="Hi" Width="100" Height="20" HAlign="Start" VAlign="Start"><Label Name="Left" Text="Left" HAlign="Start" VAlign="Start" Margin="12, 6, 0, 0" /><Element Name="Mark" Width="10" Height="10" HAlign="End" VAlign="Center" /></Button></Overlay>)", &err);
+    CHECK(root && err.empty());
+    if (!root) return;
+    UIDrawList list;
+    UIContext context;
+    context.SetTheme(UITheme::CreateDefault());
+    context.SetRoot(root);
+    context.UpdateAndRender(list, { 400.0f, 300.0f }, 0.016f);
+    const UIElement* left = UIMarkup::FindByName<UIElement>(*root, "Left");
+    const UIElement* mark = UIMarkup::FindByName<UIElement>(*root, "Mark");
+    CHECK(left && left->GetBounds().Width() > 1.0f && std::abs(left->GetBounds().Min.x - 12.0f) < 0.01f);
+    CHECK(mark && std::abs(mark->GetBounds().Max.x - 100.0f) < 0.01f && std::abs(mark->GetBounds().Min.y - 5.0f) < 0.01f);
 }
 
 static void TestNoesisStudio4ParityFeatures()
@@ -3693,6 +3720,7 @@ int main()
     TestDataContextCommandsRepeaterAndDocument();
     TestNoesisStudio4ParityFeatures();
     TestImageRegionSliceAndWholeScale();
+    TestButtonContent();
     TestThorVGAndLottie();
     TestSvgIconsAndStrokeCaps();
     TestThemeSettings();

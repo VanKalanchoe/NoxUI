@@ -189,10 +189,11 @@ namespace NoxUI
         return count;
     }
 
-    void UIDrawList::AddImage(const glm::vec2& min, const glm::vec2& max, UITextureID textureId, const glm::vec2& textureSize,
+    void UIDrawList::AddImage(const glm::vec2& from, const glm::vec2& to, UITextureID textureId, const glm::vec2& textureSize,
                               const glm::vec4& region, const UIThickness& slice, bool nearest, const glm::vec4& tint,
                               const glm::vec4& cornerRadii, float blurRadius)
     {
+        const glm::vec2 min = nearest ? SnapToPixel(from) : from, max = nearest ? SnapToPixel(to) : to;
         ImagePatch patches[9];
         const uint32_t count = BuildImagePatches(min, max, textureSize, region, slice, patches);
         for (uint32_t i = 0; i < count; ++i)
@@ -233,13 +234,14 @@ namespace NoxUI
         return true;
     }
 
-    void UIDrawList::AddText(std::string_view text, const Ref<UIFont>& fontIn, const glm::vec2& topLeftPos,
+    void UIDrawList::AddText(std::string_view text, const Ref<UIFont>& fontIn, const glm::vec2& position,
                              float fontSizePx, const glm::vec4& color,
                              const glm::vec4& glowColor, float glowBlur)
     {
         Touch();
         if (text.empty() || fontSizePx <= 0.0f)
             return;
+        const glm::vec2 topLeftPos = SnapToPixel(position);
 
         Ref<UIFont> font = fontIn ? fontIn : UIFont::GetDefault();
         if (!font || !font->IsValid() || !font->GetMSDFData())
