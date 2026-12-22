@@ -641,6 +641,34 @@ namespace NoxUI
         constexpr float kFieldFontSize = 15.0f; // the rows' label size: four fields fit in an inspector's value column
     }
 
+    namespace
+    {
+        // Keep picker input, keyboard focus and themed field sizing. Only the face changes.
+        class ColorField final : public UIPickerField
+        {
+        public:
+            using UIPickerField::UIPickerField;
+            float MinimumWidth() override { return std::max(LayoutMinSize().x, GetStyle().Metric("tile_size", 20.f)); }
+
+        protected:
+            void OnPaint(UIDrawList& list, const UITheme& theme) override
+            {
+                const auto& box = GetBounds();
+                const auto& style = GetStyle();
+                const auto radius = style.CornerRadius.ToVec4();
+                const bool active = HasState(GetState(), UIState::Hovered) || HasState(GetState(), UIState::Focused);
+                if (Swatch.a < 1.f)
+                {
+                    list.PushClipRect(box.Min, box.Max, radius);
+                    DrawChecker(list, box, std::max(4.f, std::floor(box.Height() / 3.f)));
+                    list.PopClipRect();
+                }
+                list.AddRoundedRect(box.Min, box.Max, Swatch, radius, std::max(active ? 1.5f : 1.f, style.BorderThickness),
+                                    theme.GetToken(active ? "Accent" : "Border", style.BorderColor));
+            }
+        };
+    }
+
     UIColorEdit::UIColorEdit(
         UIContext* context,
         const UIColor& initialColor,
@@ -681,7 +709,7 @@ namespace NoxUI
             m_Fields[i] = field;
             AddChild(field);
         }
-        m_Field = Ref<UIPickerField>(new UIPickerField({}, [this](const UIRect&) { OpenPicker(); }));
+        m_Field = Ref<UIPickerField>(new ColorField({}, [this](const UIRect&) { OpenPicker(); }));
         m_Field->ShowChevron = false;
         m_Field->Tooltip = "Click to open the colour picker";
         AddChild(m_Field);
@@ -707,15 +735,14 @@ namespace NoxUI
         }
         if (m_Field)
         {
-            // "B8B2A6", and the opacity when it is not full ("B8B2A6  50%").
-            char buf[32];
-            std::snprintf(buf, sizeof(buf), "%02X%02X%02X", static_cast<unsigned>(ToByte(m_Color.r)), static_cast<unsigned>(ToByte(m_Color.g)),
-                          static_cast<unsigned>(ToByte(m_Color.b)));
-            std::string text = buf;
-            if (ShowAlpha && m_Color.a < 0.999f)
-                text += "  " + std::to_string(static_cast<int>(std::lround(std::clamp(m_Color.a, 0.0f, 1.0f) * 100.0f))) + "%";
-            m_Field->Text = std::move(text);
-            m_Field->Swatch = { m_Color.r, m_Color.g, m_Color.b, 1.0f };
+            char channels[80];
+            std::snprintf(channels, sizeof(channels), "   RGB  %d, %d, %d", static_cast<int>(ToByte(m_Color.r)),
+                          static_cast<int>(ToByte(m_Color.g)), static_cast<int>(ToByte(m_Color.b)));
+            m_Field->Text = UIColorPicker::FormatHex(m_Color, false);
+            m_Field->Tooltip = m_Field->Text + channels;
+            if (ShowAlpha && m_Color.a < 1.f)
+                m_Field->Tooltip += "   Alpha " + std::to_string(static_cast<int>(std::lround(std::clamp(m_Color.a, 0.f, 1.f) * 100.f))) + "%";
+            m_Field->Swatch = { m_Color.r, m_Color.g, m_Color.b, ShowAlpha ? std::clamp(m_Color.a, 0.f, 1.f) : 1.f };
         }
     }
 
@@ -749,6 +776,7 @@ namespace NoxUI
         {
             for (int i = 0; i < 4; ++i)
                 m_Fields[i]->Visible = false;
+            if (!ShowAlpha && m_Field->Swatch.a != 1.f) SyncFields();
             m_Field->Arrange(contentRect);
             m_SwatchRect = contentRect; // (the picker opens under the field)
             return;

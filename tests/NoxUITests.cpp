@@ -1,6 +1,7 @@
 #include <NoxUI/Widgets/UIVectorEdit.h>
 #include <NoxUI/Widgets/UISearchPicker.h>
 #include <NoxUI/Widgets/UIPickerField.h>
+#include <NoxUI/Widgets/UIColorPicker.h>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -443,6 +444,33 @@ namespace
         for (const auto& prim : dl.GetPrimitives())
             flush |= prim.bounds == glm::vec4(0, 0, 21, 34);
         CHECK(flush);
+    }
+
+    void TestColorFieldSwatch()
+    {
+        auto theme = UITheme::CreateDefault();
+        auto color = CreateRef<UIColorEdit>();
+        color->SetColor({1.f, .5f, 0.f, .5f});
+        color->UpdateStylesRecursive(*theme, 1.f);
+        color->Measure();
+        color->Arrange({{0, 0}, {240, 34}});
+        UIDrawList dl;
+        dl.Clear({260, 50});
+        color->PaintRecursive(dl, *theme);
+        const auto* field = dynamic_cast<const UIPickerField*>(color->GetChildren().back().get());
+        CHECK(field && field->Tooltip.find("#FF8000") != std::string::npos);
+        CHECK(field && field->Tooltip.find("50%") != std::string::npos);
+        bool full = false;
+        for (const auto& primitive : dl.GetPrimitives())
+            full |= primitive.bounds == glm::vec4(0, 0, 240, 34);
+        CHECK(full && dl.GetPrimitives().size() > 2);
+        color->ShowAlpha = false;
+        color->SetColor({0.f, 0.f, 0.f, 0.f});
+        CHECK(field && field->Swatch.a == 1.f && field->Tooltip.find("Alpha") == std::string::npos);
+        color->Arrange({{0, 0}, {72, 34}});
+        dl.Clear({100, 50});
+        color->PaintRecursive(dl, *theme);
+        CHECK(!dl.GetPrimitives().empty() && dl.GetPrimitives().back().bounds == glm::vec4(0, 0, 72, 34));
     }
 
     void TestDragScalarBadFormat()
@@ -3675,6 +3703,7 @@ int main()
     TestAssetPickerRows();
     TestMixedVectorAxis();
     TestVectorPrefixLayout();
+    TestColorFieldSwatch();
     TestDragScalarBadFormat();
     TestPartialStyleCascadeAndInlineOverrides();
     TestVisibilityHiddenVsCollapsed();

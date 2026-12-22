@@ -82,7 +82,7 @@ namespace NoxUI
 
     class UIPickerField;
 
-    // A colour property: one field with the colour on a tile and its hex value (a UIPickerField: the field look of where it sits);
+    // A colour property: a full-field swatch with hex and RGB in the tooltip and checkerboard transparency;
     // a click opens the picker in a popup -- the square, hue and alpha bars, the new colour beside the one it replaces, RGB, HSV and
     // hex fields. With ShowChannels: the colour's swatch and, where there is room, its R / G / B (/ A) values as number fields
     // (0..255: drag them or click to type), the fields leaving first when the editor gets narrow.
@@ -97,7 +97,7 @@ namespace NoxUI
 
         // false: an RGB colour (no A field, no alpha bar; alpha stays 1).
         bool ShowAlpha = true;
-        // true: the swatch and R / G / B (/ A) number fields instead of the one field with the hex value.
+        // true: the swatch and R / G / B (/ A) number fields instead of the full-field swatch.
         bool ShowChannels = false;
 
         // The popup opens in the context the click came from; this one is only the fallback outside of an event.
