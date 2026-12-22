@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "NoxUI/Core/UIRef.h"
@@ -63,6 +64,10 @@ namespace NoxUI
         using PathResolver = std::function<std::filesystem::path(const std::filesystem::path&)>;
         static void SetPathResolver(PathResolver resolver) { s_PathResolver = std::move(resolver); }
 
+        /// The bytes of a font file that is not on the disk (inside a game's packed files). Asked by GetFont for a name that is a path.
+        using BytesLoader = std::function<bool(const std::string& path, std::vector<uint8_t>& outBytes)>;
+        static void SetBytesLoader(BytesLoader loader) { s_BytesLoader = std::move(loader); }
+
     private:
         void Load(const std::vector<uint8_t>& fontData, const std::string& name);
 
@@ -81,5 +86,7 @@ namespace NoxUI
         inline static std::unordered_map<std::string, Ref<UIFont>> s_FontCache;
         inline static AtlasUploadCallback s_UploadCallback;
         inline static PathResolver s_PathResolver;
+        inline static BytesLoader s_BytesLoader;
+        inline static std::unordered_set<std::string> s_MissingFonts; // told once: a label asks every time it is drawn
     };
 }

@@ -250,6 +250,17 @@ namespace NoxUI
                 return loaded;
             }
         }
+        else if (std::vector<uint8_t> bytes; s_BytesLoader && !s_MissingFonts.contains(key) && s_BytesLoader(key, bytes) && !bytes.empty())
+        {
+            Ref<UIFont> loaded = CreateRef<UIFont>(bytes, key);
+            if (loaded->IsValid())
+            {
+                s_FontCache[key] = loaded;
+                return loaded;
+            }
+        }
+        if (s_MissingFonts.insert(key).second)
+            LogMessage(LogLevel::Warn, "UIFont: no font '" + key + "'; the default font is used");
         return GetDefault();
     }
 
@@ -271,6 +282,7 @@ namespace NoxUI
     {
         s_DefaultFont = nullptr;
         s_FontCache.clear();
+        s_MissingFonts.clear();
     }
 
     void UIFont::SetAtlasUploadCallback(AtlasUploadCallback callback)

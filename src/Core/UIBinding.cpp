@@ -1,6 +1,7 @@
 #include "NoxUI/Core/UIBinding.h"
 
 #include <algorithm>
+#include <format>
 #include <fstream>
 #include <sstream>
 
@@ -9,8 +10,13 @@
 #include "NoxUI/Core/UIContext.h"
 #include "NoxUI/Core/UIMarkup.h"
 #include "NoxUI/Widgets/UIButton.h"
+#include "NoxUI/Widgets/UICheckBox.h"
+#include "NoxUI/Widgets/UIDropdown.h"
 #include "NoxUI/Widgets/UIIconButton.h"
 #include "NoxUI/Widgets/UIItemsRepeater.h"
+#include "NoxUI/Widgets/UISlider.h"
+#include "NoxUI/Widgets/UITextInput.h"
+#include "NoxUI/Widgets/UIToggleSwitch.h"
 
 namespace NoxUI
 {
@@ -285,7 +291,7 @@ namespace NoxUI
             {
                 const std::string cmdName = node->Command;
                 const std::string cmdParam = node->CommandParameter;
-                auto fire = [weakCommands, cmdName, cmdParam]()
+                auto fireWith = [weakCommands, cmdName](const std::string& cmdParam)
                 {
                     // Run at the start of the next frame: a handler may re-apply the data context, which rewires this very
                     // callback or rebuilds the ItemsRepeater row that holds the clicked button.
@@ -302,8 +308,32 @@ namespace NoxUI
                     else
                         run();
                 };
+                auto fire = [fireWith, cmdParam]() { fireWith(cmdParam); };
+                // A widget with a value gives the command its new value; with a CommandParameter "parameter=value", so that one command
+                // serves many of them.
+                auto fireValue = [fireWith, cmdParam](const std::string& value) { fireWith(cmdParam.empty() ? value : cmdParam + "=" + value); };
 
-                if (auto* btn = dynamic_cast<UIButton*>(node))
+                if (auto* slider = dynamic_cast<UISlider*>(node))
+                {
+                    slider->OnChanged = [fireValue](float value) { fireValue(std::format("{}", value)); }; // ('.' in every language)
+                }
+                else if (auto* check = dynamic_cast<UICheckBox*>(node))
+                {
+                    check->OnChanged = [fireValue](bool on) { fireValue(on ? "true" : "false"); };
+                }
+                else if (auto* toggle = dynamic_cast<UIToggleSwitch*>(node))
+                {
+                    toggle->OnToggled = [fireValue](bool on) { fireValue(on ? "true" : "false"); };
+                }
+                else if (auto* input = dynamic_cast<UITextInput*>(node))
+                {
+                    input->OnChanged = [fireValue](const std::string& text) { fireValue(text); };
+                }
+                else if (auto* dropdown = dynamic_cast<UIDropdown*>(node))
+                {
+                    dropdown->OnSelectionChanged = [fireValue](int index) { fireValue(std::to_string(index)); };
+                }
+                else if (auto* btn = dynamic_cast<UIButton*>(node))
                 {
                     btn->OnClick = fire;
                 }
