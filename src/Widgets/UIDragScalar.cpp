@@ -469,6 +469,15 @@ namespace NoxUI
         return true;
     }
 
+    float UIDragScalar::FormattedWidth() const
+    {
+        const auto& style = GetResolvedStyle();
+        const float suffix = Suffix.empty() ? 0.f :
+            UILabel::MeasureText(Suffix, nullptr, std::max(10.f, TextSize() - 2.f)).x + 10.f + style.Padding.Right - 2.f;
+        return TextLeft() - GetBounds().Min.x + UILabel::MeasureText(DisplayText(), nullptr, TextSize()).x
+             + style.Metric("value_inset", 0.f) + 2.f + suffix;
+    }
+
     UIVec2 UIDragScalar::ComputeDesiredSize()
     {
         const UIStyleBox& style = GetResolvedStyle();

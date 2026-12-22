@@ -431,6 +431,10 @@ namespace
         drag->UpdateStylesRecursive(*theme, 1.0f);
         drag->Measure();
         CHECK(drag->MinimumWidth() == 68.0f);
+        const float shortWidth = drag->FormattedWidth();
+        drag->Value = -12450.5f;
+        CHECK(drag->FormattedWidth() > shortWidth);
+        drag->Value = 12.f;
         drag->Arrange({ { 0, 0 }, { 80, 34 } });
         UIDrawList dl;
         dl.Clear({ 100, 50 });
