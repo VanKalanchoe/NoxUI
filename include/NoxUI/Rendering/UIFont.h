@@ -62,6 +62,7 @@ namespace NoxUI
 
         using PathResolver = std::function<std::filesystem::path(const std::filesystem::path&)>;
         static void SetPathResolver(PathResolver resolver) { s_PathResolver = std::move(resolver); }
+        static void SetCacheDirectory(const std::filesystem::path& dir) { s_CacheDirectory = dir; }
 
     private:
         void Load(const std::vector<uint8_t>& fontData, const std::string& name);
@@ -81,5 +82,6 @@ namespace NoxUI
         inline static std::unordered_map<std::string, Ref<UIFont>> s_FontCache;
         inline static AtlasUploadCallback s_UploadCallback;
         inline static PathResolver s_PathResolver;
+        inline static std::filesystem::path s_CacheDirectory;
     };
 }
