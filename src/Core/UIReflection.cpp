@@ -164,6 +164,33 @@ namespace NoxUI
             return false;
         }
 
+        // "x, y, width, height" in texels; empty: the whole picture.
+        std::string FormatRegion(const glm::vec4& r)
+        {
+            if (r.z <= 0.0f || r.w <= 0.0f)
+                return {};
+            return FormatFloat(r.x) + ", " + FormatFloat(r.y) + ", " + FormatFloat(r.z) + ", " + FormatFloat(r.w);
+        }
+
+        bool ParseRegion(std::string_view sv, glm::vec4& out)
+        {
+            if (Trim(sv).empty()) { out = glm::vec4(0.0f); return true; }
+            const std::vector<std::string_view> parts = Split(sv, ',');
+            glm::vec4 r{ 0.0f };
+            if (parts.size() != 4 || !ParseFloat(parts[0], r.x) || !ParseFloat(parts[1], r.y) || !ParseFloat(parts[2], r.z) || !ParseFloat(parts[3], r.w))
+                return false;
+            out = r;
+            return true;
+        }
+
+        bool ParseFilter(std::string_view sv, bool& nearest)
+        {
+            sv = Trim(sv);
+            if (sv.empty() || sv == "Linear") { nearest = false; return true; }
+            if (sv == "Nearest") { nearest = true; return true; }
+            return false;
+        }
+
         bool ParseGridLengths(std::string_view sv, std::vector<UIGridLength>& out)
         {
             out.clear();
@@ -857,6 +884,21 @@ namespace NoxUI
             { "FillImage", "Style", UIPropKind::String,
               [](const UIElement& e) { return e.FillImage; },
               [](UIElement& e, std::string_view v) { e.FillImage = std::string(Trim(v)); return true; } },
+            { "HoverFillImage", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.HoverFillImage; },
+              [](UIElement& e, std::string_view v) { e.HoverFillImage = std::string(Trim(v)); return true; } },
+            { "PressFillImage", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.PressFillImage; },
+              [](UIElement& e, std::string_view v) { e.PressFillImage = std::string(Trim(v)); return true; } },
+            { "FillImageRegion", "Style", UIPropKind::String,
+              [](const UIElement& e) { return FormatRegion(e.FillImageRegion); },
+              [](UIElement& e, std::string_view v) { return ParseRegion(v, e.FillImageRegion); } },
+            { "FillImageSlice", "Style", UIPropKind::Thickness,
+              [](const UIElement& e) { return FormatThickness(e.FillImageSlice); },
+              [](UIElement& e, std::string_view v) { return ParseThickness(v, e.FillImageSlice); } },
+            { "FillImageFilter", "Style", UIPropKind::String,
+              [](const UIElement& e) { return e.FillImageNearest ? std::string("Nearest") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFilter(v, e.FillImageNearest); } },
             { "TextGlowColor", "Effects", UIPropKind::String,
               [](const UIElement& e) { return e.TextGlowBlur > 0.0f ? FormatHexColor(e.TextGlowColor) : std::string(); },
               [](UIElement& e, std::string_view v) {
@@ -1323,7 +1365,16 @@ namespace NoxUI
               } },
             { "AspectRatio", "Layout", UIPropKind::Float,
               [](const UIElement& e) { return FormatFloat(static_cast<const UIImage&>(e).AspectRatio); },
-              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIImage&>(e).AspectRatio); } }
+              [](UIElement& e, std::string_view v) { return ParseFloat(v, static_cast<UIImage&>(e).AspectRatio); } },
+            { "Region", "Content", UIPropKind::String,
+              [](const UIElement& e) { return FormatRegion(static_cast<const UIImage&>(e).Region); },
+              [](UIElement& e, std::string_view v) { return ParseRegion(v, static_cast<UIImage&>(e).Region); } },
+            { "Slice", "Layout", UIPropKind::Thickness,
+              [](const UIElement& e) { return FormatThickness(static_cast<const UIImage&>(e).Slice); },
+              [](UIElement& e, std::string_view v) { return ParseThickness(v, static_cast<UIImage&>(e).Slice); } },
+            { "Filter", "Style", UIPropKind::String,
+              [](const UIElement& e) { return static_cast<const UIImage&>(e).Nearest ? std::string("Nearest") : std::string(); },
+              [](UIElement& e, std::string_view v) { return ParseFilter(v, static_cast<UIImage&>(e).Nearest); } }
         });
 
         Register<UIPath>("Path", "Element", {

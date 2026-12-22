@@ -34,6 +34,7 @@ namespace NoxUI
         inline constexpr uint32_t BlendMask      = 3u << 2u;
         inline constexpr uint32_t TextGlow       = 1u << 4;
         inline constexpr uint32_t BlurEffect     = 1u << 5;
+        inline constexpr uint32_t Nearest        = 1u << 6; // (textured quads: hard texels, pixel art)
 
         inline constexpr uint32_t PackBlend(UIBlendMode mode)
         {
@@ -117,7 +118,21 @@ namespace NoxUI
                              const glm::vec2& uvMax = glm::vec2(1.0f, 1.0f),
                              const glm::vec4& tint = glm::vec4(1.0f),
                              const glm::vec4& cornerRadii = glm::vec4(0.0f),
-                             float blurRadius = 0.0f);
+                             float blurRadius = 0.0f, bool nearest = false);
+
+        // A picture's part (`region`: x, y, width, height in texels from the top left; width 0 is the whole picture), optionally as a
+        // nine-slice: corners of `slice` texels keep their size (one texel is one UI unit), the edges and the centre stretch. A box
+        // smaller than its corners shrinks them. Every patch's UVs stay inside the region.
+        struct ImagePatch
+        {
+            glm::vec4 Bounds{ 0.0f }; // min, max
+            glm::vec4 UV{ 0.0f };     // min, max
+        };
+        static uint32_t BuildImagePatches(const glm::vec2& min, const glm::vec2& max, const glm::vec2& textureSize, const glm::vec4& region,
+                                          const UIThickness& slice, ImagePatch (&out)[9]);
+        void AddImage(const glm::vec2& min, const glm::vec2& max, UITextureID textureId, const glm::vec2& textureSize, const glm::vec4& region,
+                      const UIThickness& slice, bool nearest, const glm::vec4& tint = glm::vec4(1.0f), const glm::vec4& cornerRadii = glm::vec4(0.0f),
+                      float blurRadius = 0.0f);
 
         void AddText(std::string_view text, const Ref<UIFont>& font, const glm::vec2& topLeftPos,
                      float fontSizePx, const glm::vec4& color,

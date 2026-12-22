@@ -128,7 +128,7 @@ namespace NoxUI
     void UIDrawList::AddTexturedQuad(const glm::vec2& min, const glm::vec2& max, UITextureID textureId,
                                      const glm::vec2& uvMin, const glm::vec2& uvMax,
                                      const glm::vec4& tint, const glm::vec4& cornerRadii,
-                                     float blurRadius)
+                                     float blurRadius, bool nearest)
     {
         Touch();
         if (max.x <= min.x || max.y <= min.y || textureId == kInvalidTextureID)
@@ -144,8 +144,63 @@ namespace NoxUI
         prim.clipIndex = CurrentClipIndex();
         prim.textureIndex = static_cast<uint32_t>(textureId);
         prim.flags = (blurRadius > 0.01f ? UIPrimitiveFlags::BlurEffect : 0u) |
+                     (nearest ? UIPrimitiveFlags::Nearest : 0u) |
                      UIPrimitiveFlags::PackBlend(CurrentBlendMode());
         m_Primitives.push_back(prim);
+    }
+
+    uint32_t UIDrawList::BuildImagePatches(const glm::vec2& min, const glm::vec2& max, const glm::vec2& textureSize, const glm::vec4& region,
+                                           const UIThickness& slice, ImagePatch (&out)[9])
+    {
+        const glm::vec2 size = max - min;
+        if (size.x <= 0.0f || size.y <= 0.0f)
+            return 0;
+        // Without the texture's size only the whole picture can be drawn.
+        const bool sized = textureSize.x > 0.0f && textureSize.y > 0.0f;
+        glm::vec2 from{ 0.0f }, extent = sized ? textureSize : glm::vec2(1.0f);
+        if (sized && region.z > 0.0f && region.w > 0.0f)
+        {
+            from = { region.x, region.y };
+            extent = { region.z, region.w };
+        }
+        const glm::vec2 texel = sized ? 1.0f / textureSize : glm::vec2(1.0f);
+        const bool sliced = sized && (slice.Horizontal() > 0.0f || slice.Vertical() > 0.0f);
+        if (!sliced)
+        {
+            out[0] = { glm::vec4(min, max), glm::vec4(from * texel, (from + extent) * texel) };
+            return 1;
+        }
+
+        const float shrinkX = slice.Horizontal() > size.x ? size.x / slice.Horizontal() : 1.0f;
+        const float shrinkY = slice.Vertical() > size.y ? size.y / slice.Vertical() : 1.0f;
+        const float x[4] = { min.x, min.x + slice.Left * shrinkX, max.x - slice.Right * shrinkX, max.x };
+        const float y[4] = { min.y, min.y + slice.Top * shrinkY, max.y - slice.Bottom * shrinkY, max.y };
+        const float u[4] = { from.x, from.x + slice.Left, from.x + extent.x - slice.Right, from.x + extent.x };
+        const float v[4] = { from.y, from.y + slice.Top, from.y + extent.y - slice.Bottom, from.y + extent.y };
+        uint32_t count = 0;
+        for (int row = 0; row < 3; ++row)
+            for (int column = 0; column < 3; ++column)
+            {
+                if (x[column + 1] - x[column] <= 0.001f || y[row + 1] - y[row] <= 0.001f)
+                    continue;
+                out[count++] = { { x[column], y[row], x[column + 1], y[row + 1] },
+                                 { u[column] * texel.x, v[row] * texel.y, u[column + 1] * texel.x, v[row + 1] * texel.y } };
+            }
+        return count;
+    }
+
+    void UIDrawList::AddImage(const glm::vec2& min, const glm::vec2& max, UITextureID textureId, const glm::vec2& textureSize,
+                              const glm::vec4& region, const UIThickness& slice, bool nearest, const glm::vec4& tint,
+                              const glm::vec4& cornerRadii, float blurRadius)
+    {
+        ImagePatch patches[9];
+        const uint32_t count = BuildImagePatches(min, max, textureSize, region, slice, patches);
+        for (uint32_t i = 0; i < count; ++i)
+        {
+            const ImagePatch& patch = patches[i];
+            AddTexturedQuad({ patch.Bounds.x, patch.Bounds.y }, { patch.Bounds.z, patch.Bounds.w }, textureId, { patch.UV.x, patch.UV.y },
+                            { patch.UV.z, patch.UV.w }, tint, count == 1 ? cornerRadii : glm::vec4(0.0f), blurRadius, nearest);
+        }
     }
 
     bool UIDrawList::DrawCachedGlyph(UIGlyphCache& cache, const UIFont& font, float fontSizePx, uint32_t codepoint, double penX, double baselineY,

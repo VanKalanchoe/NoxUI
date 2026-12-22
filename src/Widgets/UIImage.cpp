@@ -123,8 +123,17 @@ namespace NoxUI
         UIVec2 uv0 = UVMin;
         UIVec2 uv1 = UVMax;
 
+        // The part shown: the region of the picture, else the whole.
+        const bool hasRegion = Region.z > 0.0f && Region.w > 0.0f && SourceSize.x > 0.0f && SourceSize.y > 0.0f;
+        const UIVec2 shownSize = hasRegion ? UIVec2{ Region.z, Region.w } : SourceSize;
+        if (hasRegion)
+        {
+            uv0 = UIVec2{ Region.x, Region.y } / SourceSize;
+            uv1 = uv0 + shownSize / SourceSize;
+        }
+
         const float effectiveAr = AspectRatio > 0.0f ? AspectRatio
-            : (SourceSize.x > 0.0f && SourceSize.y > 0.0f ? SourceSize.x / SourceSize.y : 0.0f);
+            : (shownSize.x > 0.0f && shownSize.y > 0.0f ? shownSize.x / shownSize.y : 0.0f);
 
         if (b.Width() > 0.0f && b.Height() > 0.0f)
         {
@@ -168,11 +177,11 @@ namespace NoxUI
                     uv1.x -= crop;
                 }
             }
-            else if (Stretch == UIImageStretch::None && SourceSize.x > 0.0f && SourceSize.y > 0.0f)
+            else if (Stretch == UIImageStretch::None && shownSize.x > 0.0f && shownSize.y > 0.0f)
             {
                 const UIVec2 c = b.Center();
-                b.Min = c - SourceSize * 0.5f;
-                b.Max = c + SourceSize * 0.5f;
+                b.Min = c - shownSize * 0.5f;
+                b.Max = c + shownSize * 0.5f;
             }
         }
 
@@ -181,7 +190,10 @@ namespace NoxUI
 
         if (TextureId != kInvalidTextureID)
         {
-            drawList.AddTexturedQuad(b.Min, b.Max, TextureId, uv0, uv1, Tint, radVec, BlurRadius);
+            if (Stretch == UIImageStretch::Fill && (Slice.Horizontal() > 0.0f || Slice.Vertical() > 0.0f))
+                drawList.AddImage(b.Min, b.Max, TextureId, SourceSize, Region, Slice, Nearest, Tint, radVec, BlurRadius);
+            else
+                drawList.AddTexturedQuad(b.Min, b.Max, TextureId, uv0, uv1, Tint, radVec, BlurRadius, Nearest);
         }
         else
         {
@@ -199,6 +211,6 @@ namespace NoxUI
     void UIImage::HashState(UIStateHasher& h) const
     {
         UIElement::HashState(h);
-        h(m_Source, TextureId, UVMin, UVMax, Tint, CornerRadius, CornerRadiusFromStyle, static_cast<uint8_t>(Stretch), AspectRatio, SourceSize, m_Desired);
+        h(m_Source, TextureId, UVMin, UVMax, Tint, CornerRadius, CornerRadiusFromStyle, static_cast<uint8_t>(Stretch), AspectRatio, SourceSize, m_Desired, Region, Slice, Nearest);
     }
 }

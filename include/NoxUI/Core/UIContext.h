@@ -119,6 +119,16 @@ namespace NoxUI
             }
         }
         const UIVec2& GetReferenceResolution() const { return m_ReferenceResolution; }
+        // The reference resolution's scale rounded down to 1, 2, 3 ... : pixel art stays even (every texel the same size).
+        void SetWholeNumberScale(bool whole)
+        {
+            if (whole != m_WholeNumberScale)
+            {
+                m_WholeNumberScale = whole;
+                m_ChangedSinceFrame = true;
+            }
+        }
+        bool GetWholeNumberScale() const { return m_WholeNumberScale; }
         float GetEffectiveUIScale() const { return m_EffectiveUIScale; }
 
         void PushToast(std::string message, float durationSeconds = 3.0f, const UIColor& accentColor = { 0.24f, 0.56f, 0.96f, 1.0f });
@@ -304,6 +314,7 @@ namespace NoxUI
         float m_UIScale = 1.0f;
         float m_DisplayScale = 1.0f;
         UIVec2 m_ReferenceResolution{ 0.0f, 0.0f };
+        bool m_WholeNumberScale = false;
         float m_EffectiveUIScale = 1.0f;
         float ComputeEffectiveUIScale(const UIVec2& physicalViewport) const;
         uint16_t m_Modifiers = 0;

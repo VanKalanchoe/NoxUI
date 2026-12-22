@@ -283,7 +283,8 @@ namespace NoxUI
     {
         h(Name, StyleClass, StyleVariant, EffectiveStyleVariant(), ChildStyleVariant, StyleClasses, InlineStyle, FontName, Command, CommandParameter, HoverFillColor, HoverBorderColor, PressFillColor, HoverScale,
           Interactive, Tooltip, Visible, Visibility, Opacity, RenderTransform, BlendMode, BlurRadius, VignetteStrength, VignetteSize, VignetteColor,
-          NoiseAmount, NoiseMonochromatic, NoiseSeed, GradientAngle, UseRadialGradient, FillImage, TextGlowColor, TextGlowBlur, Locked, ClipChildren,
+          NoiseAmount, NoiseMonochromatic, NoiseSeed, GradientAngle, UseRadialGradient, FillImage, HoverFillImage, PressFillImage, FillImageRegion, FillImageSlice, FillImageNearest,
+          TextGlowColor, TextGlowBlur, Locked, ClipChildren,
           DrawBackground, Focusable, CapturesTab, HitTestMode, WidthMode, HeightMode, FixedSize, MinSize, MaxSize, FlexWeight,
           VeilWhenDisabled, HAlign, VAlign, Margin, Padding, PaddingFromStyle, AnchorMin, AnchorMax, AnchorOffsets, GridRow, GridColumn, GridRowSpan,
           GridColumnSpan, Dock, AcceptedDropType);
@@ -1067,20 +1068,21 @@ namespace NoxUI
 
         if (!FillImage.empty())
         {
-            if (m_FillImageLoadedPath != FillImage || m_FillImageTexId == kInvalidTextureID)
+            const std::string& picture = !PressFillImage.empty() && HasState(m_State, UIState::Pressed) ? PressFillImage
+                : !HoverFillImage.empty() && HasState(m_State, UIState::Hovered)                        ? HoverFillImage
+                                                                                                        : FillImage;
+            if (m_FillImageLoadedPath != picture || m_FillImageTexId == kInvalidTextureID)
             {
-                m_FillImageLoadedPath = FillImage;
+                m_FillImageLoadedPath = picture;
                 m_FillImageTexId = kInvalidTextureID;
                 uint32_t tw = 0, th = 0;
-                UIImage::LoadTexturePath(FillImage, m_FillImageTexId, tw, th);
+                UIImage::LoadTexturePath(picture, m_FillImageTexId, tw, th);
+                m_FillImageSize = { static_cast<float>(tw), static_cast<float>(th) };
             }
             if (m_FillImageTexId != kInvalidTextureID)
             {
-                drawList.AddTexturedQuad(
-                    m_Bounds.Min, m_Bounds.Max,
-                    m_FillImageTexId, { 0.0f, 0.0f }, { 1.0f, 1.0f },
-                    { 1.0f, 1.0f, 1.0f, 1.0f }, m_CurrentStyle.CornerRadius.ToVec4(), BlurRadius
-                );
+                drawList.AddImage(m_Bounds.Min, m_Bounds.Max, m_FillImageTexId, m_FillImageSize, FillImageRegion, FillImageSlice, FillImageNearest,
+                                  { 1.0f, 1.0f, 1.0f, 1.0f }, m_CurrentStyle.CornerRadius.ToVec4(), BlurRadius);
             }
         }
     }

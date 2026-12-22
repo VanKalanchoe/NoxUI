@@ -54,6 +54,9 @@ namespace NoxUI
         UIImageStretch Stretch = UIImageStretch::Uniform;
         float AspectRatio = 0.0f; // > 0 preserves width / height ratio on auto-sizing and paint
         UIVec2 SourceSize{ 0.0f, 0.0f };
+        glm::vec4 Region{ 0.0f };  // x, y, width, height in texels: a part of the picture (an atlas); width 0: UVMin .. UVMax
+        UIThickness Slice;         // nine-slice (with Stretch Fill): corners of this many texels keep their size
+        bool Nearest = false;      // hard texels (pixel art)
 
     protected:
         float ComputeHeightForWidth(float width) override;

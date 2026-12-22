@@ -419,6 +419,13 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
             }
             sampled = (accum / wSum) * prim.color0;
         }
+        else if ((prim.flags & 64u) != 0u)
+        {
+            // Nearest (pixel art): at a texel's centre the linear sampler returns that texel alone.
+            float2 texSize;
+            tex.GetDimensions(texSize.x, texSize.y);
+            sampled = tex.SampleLevel(samp, (floor(input.uv * texSize) + 0.5) / texSize, 0.0) * prim.color0;
+        }
         else
         {
             sampled = tex.Sample(samp, input.uv) * prim.color0;

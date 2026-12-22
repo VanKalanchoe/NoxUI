@@ -164,6 +164,11 @@ namespace NoxUI
         float GradientAngle = 0.0f; // degrees (0 = top-to-bottom, 90 = left-to-right)
         bool UseRadialGradient = false;
         std::string FillImage;      // ImageBrush texture path (draws over background fill)
+        std::string HoverFillImage; // shown instead while hovered / pressed (empty: FillImage)
+        std::string PressFillImage;
+        glm::vec4 FillImageRegion{ 0.0f }; // x, y, width, height in texels: a part of the picture (an atlas); width 0: all of it
+        UIThickness FillImageSlice;        // nine-slice: corners of this many texels keep their size
+        bool FillImageNearest = false;     // hard texels (pixel art)
         UIColor TextGlowColor{ 0.0f, 0.0f, 0.0f, 0.0f };
         float TextGlowBlur = 0.0f;
         bool Locked = false;        // Studio editor lock (skips canvas click selection)
@@ -404,6 +409,7 @@ namespace NoxUI
         float m_NoisePhase = 0.0f;
         std::string m_FillImageLoadedPath;
         UITextureID m_FillImageTexId = kInvalidTextureID;
+        glm::vec2 m_FillImageSize{ 0.0f };
 
         // HeightForWidth's answers in the current layout pass (two widths: a row asks its label and value at theirs, a stack at its own)
         // -- with the layout cache, kept while MeasureKey stays (and the desired size they were found with).

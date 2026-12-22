@@ -1416,6 +1416,42 @@ static void TestDataContextCommandsRepeaterAndDocument()
     CHECK(title && std::abs(title->Opacity - 0.5f) < 0.01f);
 }
 
+// Pictures: a region of an atlas, nine-slices, hard texels; the attributes' text round trip; the scale in whole numbers.
+static void TestImageRegionSliceAndWholeScale()
+{
+    std::string err;
+    Ref<UIElement> root = UIMarkup::LoadXmlString(
+        R"(<Element Name="Panel" FillImage="Panel.png" FillImageRegion="0, 0, 24, 24" FillImageSlice="8" FillImageFilter="Nearest"><Image Name="Icon" Region="16, 0, 16, 16" Slice="4, 4, 4, 4" Filter="Nearest" /></Element>)", &err);
+    CHECK(root && err.empty());
+    if (!root) return;
+    std::vector<uint8_t> bytes;
+    CHECK(UIMarkup::CookToBinary(*root, bytes));
+    Ref<UIElement> cooked = UIMarkup::LoadBinary(bytes.data(), bytes.size(), &err);
+    CHECK(cooked && cooked->FillImageNearest && cooked->FillImageRegion == glm::vec4(0, 0, 24, 24) && cooked->FillImageSlice.Left == 8.0f);
+    auto* icon = cooked ? UIMarkup::FindByName<UIImage>(*cooked, "Icon") : nullptr;
+    CHECK(icon && icon->Nearest && icon->Region == glm::vec4(16, 0, 16, 16) && icon->Slice.Bottom == 4.0f);
+
+    UIDrawList list;
+    list.Clear({ 100.0f, 100.0f });
+    list.AddImage({ 0, 0 }, { 50, 50 }, 1, { 64, 64 }, { 0, 0, 24, 24 }, UIThickness::All(8.0f), true);
+    CHECK(list.GetPrimitives().size() == 9);
+    bool nearest = true, inside = true;
+    for (const UIPrimitive& prim : list.GetPrimitives())
+    {
+        nearest = nearest && (prim.flags & UIPrimitiveFlags::Nearest) != 0u;
+        inside = inside && prim.uvOrP0P1.z <= 24.0f / 64.0f + 1e-5f && prim.uvOrP0P1.w <= 24.0f / 64.0f + 1e-5f;
+    }
+    CHECK(nearest && inside);
+
+    UIContext context;
+    context.SetTheme(UITheme::CreateDefault());
+    context.SetRoot(root);
+    context.SetReferenceResolution({ 426.0f, 240.0f });
+    context.SetWholeNumberScale(true);
+    context.UpdateAndRender(list, { 1920.0f, 1080.0f }, 0.016f);
+    CHECK(context.GetEffectiveUIScale() == 4.0f);
+}
+
 static void TestNoesisStudio4ParityFeatures()
 {
     using namespace NoxUI;
@@ -3656,6 +3692,7 @@ int main()
     TestPaintCacheWithRenderTransformAndOpacity();
     TestDataContextCommandsRepeaterAndDocument();
     TestNoesisStudio4ParityFeatures();
+    TestImageRegionSliceAndWholeScale();
     TestThorVGAndLottie();
     TestSvgIconsAndStrokeCaps();
     TestThemeSettings();

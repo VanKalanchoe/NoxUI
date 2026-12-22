@@ -757,6 +757,8 @@ namespace NoxUI
         {
             const float autoS = std::min(physicalViewport.x / m_ReferenceResolution.x,
                                          physicalViewport.y / m_ReferenceResolution.y);
+            if (m_WholeNumberScale)
+                return std::clamp(std::floor(autoS + 0.001f), 1.0f, 16.0f);
             s *= std::clamp(autoS, 0.5f, 4.0f);
         }
         else
