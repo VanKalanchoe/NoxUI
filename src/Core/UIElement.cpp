@@ -1035,7 +1035,7 @@ namespace NoxUI
 
         // Containers with ClipChildren paint their border AFTER clipped children so full-bleed child Images/Boxes
         // never cover or fragment the container's border or hover outline.
-        const bool deferBorder = ClipChildren && !m_Children.empty() &&
+        const bool deferBorder = DrawBackground && ClipChildren && !m_Children.empty() &&
                                  m_CurrentStyle.BorderThickness > 0.0f && m_CurrentStyle.BorderColor.a > 0.0f;
         m_DeferredBorder = deferBorder;
         const float borderT = deferBorder ? 0.0f : m_CurrentStyle.BorderThickness;
