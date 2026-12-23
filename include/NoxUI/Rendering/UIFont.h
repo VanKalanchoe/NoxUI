@@ -63,6 +63,7 @@ namespace NoxUI
 
         using PathResolver = std::function<std::filesystem::path(const std::filesystem::path&)>;
         static void SetPathResolver(PathResolver resolver) { s_PathResolver = std::move(resolver); }
+        static void SetCacheDirectory(const std::filesystem::path& dir) { s_CacheDirectory = dir; }
 
         /// The bytes of a font file that is not on the disk (inside a game's packed files). Asked by GetFont for a name that is a path.
         using BytesLoader = std::function<bool(const std::string& path, std::vector<uint8_t>& outBytes)>;
@@ -88,5 +89,6 @@ namespace NoxUI
         inline static PathResolver s_PathResolver;
         inline static BytesLoader s_BytesLoader;
         inline static std::unordered_set<std::string> s_MissingFonts; // told once: a label asks every time it is drawn
+        inline static std::filesystem::path s_CacheDirectory;
     };
 }

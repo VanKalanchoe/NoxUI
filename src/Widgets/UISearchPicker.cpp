@@ -179,6 +179,14 @@ namespace NoxUI
                     row->Padding = UIThickness::Symmetric(8.0f, 4.0f);
                     if (!detail.empty())
                         row->Tooltip = detail;
+                    if (m_Settings.DecorateRow)
+                    {
+                        if (auto content = m_Settings.DecorateRow(row, id, id == m_Current))
+                        {
+                            m_Scroll->AddChild(content);
+                            return;
+                        }
+                    }
                     m_Scroll->AddChild(row);
                 };
                 const auto addNote = [this](const std::string& text)

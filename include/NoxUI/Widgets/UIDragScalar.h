@@ -67,6 +67,7 @@ namespace NoxUI
         void OnFocusChanged(bool focused) override;
 
         // Its desired width: the letter and about three digits (narrower, Paint drops decimals to fit).
+        float FormattedWidth() const;
         float MinimumWidth() override { return std::max(0.0f, GetDesiredSize().x - Margin.Horizontal()); }
 
     protected:

@@ -106,7 +106,8 @@ panel -- and keeps every other editor beside it.
 
 **Fields and pickers.** `UIPickerField` shows what is picked (an asset, a file, a colour): a tile with its type's icon, picture
 or colour, its name (middle-elided) and a chevron; a click calls `OnOpen(bounds)` to open the application's list. `UIColorEdit`
-shows a swatch and the hex value in one such field (`ShowChannels` brings back the R / G / B fields). `UIDragScalar` draws its
+fills the field with a color swatch. Alpha uses a checkerboard. Hover for hex and RGB, or click to edit.
+`ShowChannels` opts into inline channel fields. `UIDragScalar` draws its
 prefix letter as a small badge inside the field when its style has the metric `prefix_badge` (the badge size). `UIOptionList`
 (rows with a radio) and `UIPictureChoice` (picture cards) pick one of a few options shown in full. `UICollapsibleCard::Create`
 takes an icon for its title.

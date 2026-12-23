@@ -184,12 +184,32 @@ namespace NoxUI
     }
 
     UIPropertyRow::UIPropertyRow(const Ref<UIElement>& label, const Ref<UIElement>& value)
-        : m_Label(label), m_Value(value)
+        : m_Label(label), m_LabelArea(label), m_Value(value)
     {
         StyleClass = "PropertyRow";
         WidthMode = UISizeMode::Fill;
         AddChild(label);
         AddChild(value);
+    }
+
+    void UIPropertyRow::SetLeadingAction(const Ref<UIElement>& action)
+    {
+        RemoveChild(m_LabelArea);
+        if (m_LabelArea != m_Label)
+        {
+            m_LabelArea->RemoveChild(m_Label);
+            m_LabelArea = m_Label;
+        }
+        if (action)
+        {
+            auto line = Ref<UIStackBox>(new UIStackBox(UIOrientation::Horizontal, 0.f));
+            line->WidthMode = UISizeMode::Fill;
+            line->AddChild(action);
+            m_Label->WidthMode = UISizeMode::Fill;
+            line->AddChild(m_Label);
+            m_LabelArea = line;
+        }
+        AddChild(m_LabelArea);
     }
 
     void UIPropertyRow::SetLabelMenu(std::function<std::vector<UIMenuItem>()> items)
@@ -249,15 +269,15 @@ namespace NoxUI
     float UIPropertyRow::ComputeHeightForWidth(float width)
     {
         if (IsStacked(width))
-            return m_Label->HeightForWidth(width) + StackGap + m_Value->HeightForWidth(width) + Padding.Vertical();
+            return m_LabelArea->HeightForWidth(width) + StackGap + m_Value->HeightForWidth(width) + Padding.Vertical();
         const float labelW = LabelWidth(width);
         const float valueW = std::max(0.0f, width - labelW - Gap);
-        return std::max(m_Label->HeightForWidth(labelW), m_Value->HeightForWidth(valueW)) + Padding.Vertical();
+        return std::max(m_LabelArea->HeightForWidth(labelW), m_Value->HeightForWidth(valueW)) + Padding.Vertical();
     }
 
     UIVec2 UIPropertyRow::ComputeDesiredSize()
     {
-        const UIVec2 l = m_Label->Measure();
+        const UIVec2 l = m_LabelArea->Measure();
         const UIVec2 v = m_Value->Measure();
         return { std::min(l.x, std::max(0.0f, MaxLabelWidth - LabelIndent)) + Gap + v.x, std::max(l.y, v.y) + Padding.Vertical() };
     }
@@ -267,9 +287,9 @@ namespace NoxUI
         if (IsStacked(rect.Width()))
         {
             // Narrow: the label on its own line, the editor under it at the row's full width.
-            const float labelH = m_Label->HeightForWidth(rect.Width());
+            const float labelH = m_LabelArea->HeightForWidth(rect.Width());
             const float valueY = rect.Min.y + labelH + StackGap;
-            m_Label->Arrange({ rect.Min, { rect.Max.x, rect.Min.y + labelH } });
+            m_LabelArea->Arrange({ rect.Min, { rect.Max.x, rect.Min.y + labelH } });
             m_Value->Arrange({ { rect.Min.x, valueY }, { rect.Max.x, std::max(valueY, std::min(rect.Max.y, valueY + m_Value->HeightForWidth(rect.Width()))) } });
             return;
         }
@@ -277,9 +297,9 @@ namespace NoxUI
         const float valueX = rect.Min.x + labelW + Gap;
         const float valueH = std::min(rect.Height(), m_Value->HeightForWidth(std::max(0.0f, rect.Max.x - valueX)));
         const float valueY = rect.Min.y + (rect.Height() - valueH) * 0.5f;
-        const float labelH = std::min(rect.Height(), m_Label->HeightForWidth(labelW)); // (a long label wraps)
+        const float labelH = std::min(rect.Height(), m_LabelArea->HeightForWidth(labelW)); // (a long label wraps)
         const float labelY = rect.Min.y + (rect.Height() - labelH) * 0.5f;
-        m_Label->Arrange({ { rect.Min.x, labelY }, { rect.Min.x + labelW, labelY + labelH } });
+        m_LabelArea->Arrange({ { rect.Min.x, labelY }, { rect.Min.x + labelW, labelY + labelH } });
         m_Value->Arrange({ { valueX, valueY }, { rect.Max.x, valueY + valueH } });
     }
 

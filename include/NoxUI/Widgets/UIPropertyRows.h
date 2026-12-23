@@ -43,6 +43,7 @@ namespace NoxUI
         float LabelIndent = 0.0f;
         const Ref<UIElement>& LabelWidget() const { return m_Label; }
         const Ref<UIElement>& ValueWidget() const { return m_Value; }
+        void SetLeadingAction(const Ref<UIElement>& action);
         void SetLabelMenu(std::function<std::vector<UIMenuItem>()> items);
         float LabelWidth(float width) const;
         bool IsStacked(float width) const;
@@ -54,7 +55,7 @@ namespace NoxUI
         void ApplyStyleLayout(const UIStyleBox& style) override;
 
     private:
-        Ref<UIElement> m_Label;
+        Ref<UIElement> m_Label, m_LabelArea;
         Ref<UIElement> m_Value;
     };
 

@@ -12,6 +12,42 @@ namespace NoxUI
 {
     namespace
     {
+        constexpr uint32_t kMsdfCacheMagic = 0x4644534Du; // "MSDF"
+        constexpr uint32_t kMsdfCacheVersion = 2u;
+
+        uint64_t HashBytes(const uint8_t* data, size_t size)
+        {
+            uint64_t h = 14695981039346656037ULL;
+            for (size_t i = 0; i < size; ++i)
+            {
+                h ^= data[i];
+                h *= 1099511628211ULL;
+            }
+            return h;
+        }
+
+        struct MsdfCacheHeader
+        {
+            uint32_t Magic = kMsdfCacheMagic;
+            uint32_t Version = kMsdfCacheVersion;
+            uint64_t FontHash = 0;
+            uint64_t FontSize = 0;
+            uint32_t Width = 0;
+            uint32_t Height = 0;
+            uint32_t GlyphCount = 0;
+        };
+
+        std::filesystem::path CacheFileFor(const std::filesystem::path& cacheDir, const std::string& name, uint64_t fontHash)
+        {
+            std::string stem = std::filesystem::path(name).stem().string();
+            for (char& c : stem)
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
+                    c = '_';
+            char suffix[24];
+            std::snprintf(suffix, sizeof(suffix), "_%016llx.msdf", static_cast<unsigned long long>(fontHash));
+            return cacheDir / (stem + suffix);
+        }
+
         template <typename T, typename S, int N, msdf_atlas::GeneratorFunction<S, N> GenFunc>
         void GenerateMSDFAtlasRGBA8(
             const std::vector<msdf_atlas::GlyphGeometry>& glyphs,
@@ -149,17 +185,60 @@ namespace NoxUI
         m_AtlasWidth = static_cast<uint32_t>(std::max(1, width));
         m_AtlasHeight = static_cast<uint32_t>(std::max(1, height));
 
-        constexpr float kDefaultAngleThreshold = 3.0f;
-        constexpr uint64_t kLcgMultiplier = 6364136223846793005ULL;
-        uint64_t glyphSeed = 0;
-        for (msdf_atlas::GlyphGeometry& glyph : m_Data->Glyphs)
+        bool loadedFromCache = false;
+        std::filesystem::path cachePath;
+        uint64_t fontHash = 0;
+        if (!s_CacheDirectory.empty())
         {
-            glyphSeed *= kLcgMultiplier;
-            glyph.edgeColoring(msdfgen::edgeColoringInkTrap, kDefaultAngleThreshold, glyphSeed);
+            fontHash = HashBytes(fontData.data(), fontData.size());
+            cachePath = CacheFileFor(s_CacheDirectory, name, fontHash);
+            std::ifstream in(cachePath, std::ios::binary);
+            MsdfCacheHeader hdr{};
+            if (in && in.read(reinterpret_cast<char*>(&hdr), sizeof(hdr)) &&
+                hdr.Magic == kMsdfCacheMagic && hdr.Version == kMsdfCacheVersion &&
+                hdr.FontHash == fontHash && hdr.FontSize == static_cast<uint64_t>(fontData.size()) &&
+                hdr.Width == m_AtlasWidth && hdr.Height == m_AtlasHeight &&
+                hdr.GlyphCount == static_cast<uint32_t>(m_Data->Glyphs.size()))
+            {
+                const size_t byteCount = static_cast<size_t>(m_AtlasWidth) * static_cast<size_t>(m_AtlasHeight) * 4u;
+                m_AtlasPixels.resize(byteCount);
+                if (in.read(reinterpret_cast<char*>(m_AtlasPixels.data()), static_cast<std::streamsize>(byteCount)))
+                    loadedFromCache = true;
+            }
         }
 
-        GenerateMSDFAtlasRGBA8<uint8_t, float, 3, msdf_atlas::msdfGenerator>(
-            m_Data->Glyphs, m_AtlasWidth, m_AtlasHeight, m_AtlasPixels);
+        if (!loadedFromCache)
+        {
+            constexpr float kDefaultAngleThreshold = 3.0f;
+            constexpr uint64_t kLcgMultiplier = 6364136223846793005ULL;
+            uint64_t glyphSeed = 0;
+            for (msdf_atlas::GlyphGeometry& glyph : m_Data->Glyphs)
+            {
+                glyphSeed *= kLcgMultiplier;
+                glyph.edgeColoring(msdfgen::edgeColoringInkTrap, kDefaultAngleThreshold, glyphSeed);
+            }
+
+            GenerateMSDFAtlasRGBA8<uint8_t, float, 3, msdf_atlas::msdfGenerator>(
+                m_Data->Glyphs, m_AtlasWidth, m_AtlasHeight, m_AtlasPixels);
+
+            if (!cachePath.empty() && !m_AtlasPixels.empty())
+            {
+                std::error_code ec;
+                std::filesystem::create_directories(s_CacheDirectory, ec);
+                std::ofstream out(cachePath, std::ios::binary | std::ios::trunc);
+                if (out)
+                {
+                    MsdfCacheHeader hdr{};
+                    hdr.FontHash = fontHash;
+                    hdr.FontSize = static_cast<uint64_t>(fontData.size());
+                    hdr.Width = m_AtlasWidth;
+                    hdr.Height = m_AtlasHeight;
+                    hdr.GlyphCount = static_cast<uint32_t>(m_Data->Glyphs.size());
+                    out.write(reinterpret_cast<const char*>(&hdr), sizeof(hdr));
+                    out.write(reinterpret_cast<const char*>(m_AtlasPixels.data()), static_cast<std::streamsize>(m_AtlasPixels.size()));
+                }
+            }
+        }
         m_Data->BuildByteGlyphs();
 
         if (s_UploadCallback)

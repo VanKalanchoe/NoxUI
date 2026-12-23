@@ -6,11 +6,12 @@
 #include <string>
 #include <vector>
 
-#include "NoxUI/Core/UITypes.h"
+#include "NoxUI/Core/UIElement.h"
 
 namespace NoxUI
 {
     class UIContext;
+    class UIButton;
 
     // A popup list with a search field above it, anchored under (or above, when there is more room) a button: an asset picker,
     // a "pick a bone / an entity / a type" list. Typing filters the rows (label or detail contains the text, any case); a click,
@@ -31,6 +32,8 @@ namespace NoxUI
         size_t MaxShown = 60;
         bool AlignRight = false;          // right edges of popup and anchor in line (a button at a panel's right side)
         float MinWidth = 270.0f, MaxWidth = 360.0f;
+        // Optional decorator for application-owned row visuals. Keep the supplied button for selection and keyboard parity.
+        std::function<Ref<UIElement>(const Ref<UIButton>&, uint64_t id, bool current)> DecorateRow;
     };
 
     class UISearchPicker

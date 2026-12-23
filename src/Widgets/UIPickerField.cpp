@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "NoxUI/Core/UITheme.h"
+#include "NoxUI/Core/UIPlatform.h"
 #include "NoxUI/Rendering/UIDrawList.h"
 #include "NoxUI/Rendering/UIFont.h"
 #include "NoxUI/Rendering/UIIcons.h"
@@ -46,6 +47,12 @@ namespace NoxUI
 
     bool UIPickerField::OnPointerUp(const UIPointerEvent& e)
     {
+        if (e.Button == UIMouseButton::Right && IsEnabled() && OnContextMenu && GetBounds().Contains(e.Position))
+        {
+            auto open = OnContextMenu;
+            open(GetBounds());
+            return true;
+        }
         if (e.Button != 1 || !IsEnabled())
             return false;
         if (GetBounds().Contains(e.Position) && OnOpen)

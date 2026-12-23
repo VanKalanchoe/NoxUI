@@ -1,4 +1,7 @@
 #include <NoxUI/Widgets/UIVectorEdit.h>
+#include <NoxUI/Widgets/UISearchPicker.h>
+#include <NoxUI/Widgets/UIPickerField.h>
+#include <NoxUI/Widgets/UIColorPicker.h>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -364,6 +367,35 @@ namespace
         CHECK(cmds.Find("tree.find")->Key.Key == UIKey::F);
     }
 
+    void TestAssetPickerRows()
+    {
+        UIContext ctx;
+        ctx.SetRoot(CreateRef<UIStackBox>(UIOrientation::Vertical, 0.f));
+        UISearchPickerSettings settings;
+        int count = 0;
+        uint64_t chosen = 0;
+        Ref<UIButton> current;
+        settings.DecorateRow = [&](const Ref<UIButton>& b, uint64_t id, bool selected) -> Ref<UIElement> {
+            ++count;
+            CHECK(selected == (id == 2));
+            if (selected) current = b;
+            return b;
+        };
+        UISearchPicker::Show(ctx, {{0, 0}, {120, 34}}, {{"A", "", 1}, {"B", "", 2}}, 2,
+            [&](uint64_t id) { chosen = id; }, settings);
+        CHECK(count == 2 && current);
+        if (current) current->OnClick();
+        CHECK(chosen == 2);
+        UIPickerField picker;
+        picker.Arrange({{0, 0}, {120, 34}});
+        UIPointerEvent event{};
+        event.Position = {10, 10};
+        event.Button = UIMouseButton::Right;
+        CHECK(!picker.OnPointerUp(event));
+        picker.OnContextMenu = [&](const UIRect&) { ++count; };
+        CHECK(picker.OnPointerUp(event) && count == 3);
+    }
+
     void TestMixedVectorAxis()
     {
         UIVectorEdit axes(3, {12.f, 4.f, 3.f, 0.f});
@@ -400,6 +432,10 @@ namespace
         drag->UpdateStylesRecursive(*theme, 1.0f);
         drag->Measure();
         CHECK(drag->MinimumWidth() == 68.0f);
+        const float shortWidth = drag->FormattedWidth();
+        drag->Value = -12450.5f;
+        CHECK(drag->FormattedWidth() > shortWidth);
+        drag->Value = 12.f;
         drag->Arrange({ { 0, 0 }, { 80, 34 } });
         UIDrawList dl;
         dl.Clear({ 100, 50 });
@@ -408,6 +444,33 @@ namespace
         for (const auto& prim : dl.GetPrimitives())
             flush |= prim.bounds == glm::vec4(0, 0, 21, 34);
         CHECK(flush);
+    }
+
+    void TestColorFieldSwatch()
+    {
+        auto theme = UITheme::CreateDefault();
+        auto color = CreateRef<UIColorEdit>();
+        color->SetColor({1.f, .5f, 0.f, .5f});
+        color->UpdateStylesRecursive(*theme, 1.f);
+        color->Measure();
+        color->Arrange({{0, 0}, {240, 34}});
+        UIDrawList dl;
+        dl.Clear({260, 50});
+        color->PaintRecursive(dl, *theme);
+        const auto* field = dynamic_cast<const UIPickerField*>(color->GetChildren().back().get());
+        CHECK(field && field->Tooltip.find("#FF8000") != std::string::npos);
+        CHECK(field && field->Tooltip.find("50%") != std::string::npos);
+        bool full = false;
+        for (const auto& primitive : dl.GetPrimitives())
+            full |= primitive.bounds == glm::vec4(0, 0, 240, 34);
+        CHECK(full && dl.GetPrimitives().size() > 2);
+        color->ShowAlpha = false;
+        color->SetColor({0.f, 0.f, 0.f, 0.f});
+        CHECK(field && field->Swatch.a == 1.f && field->Tooltip.find("Alpha") == std::string::npos);
+        color->Arrange({{0, 0}, {72, 34}});
+        dl.Clear({100, 50});
+        color->PaintRecursive(dl, *theme);
+        CHECK(!dl.GetPrimitives().empty() && dl.GetPrimitives().back().bounds == glm::vec4(0, 0, 72, 34));
     }
 
     void TestDragScalarBadFormat()
@@ -3700,8 +3763,10 @@ int main()
     TestTextInputBlinkIdleHash();
     TestThemeFixes();
     TestCommandListFixes();
+    TestAssetPickerRows();
     TestMixedVectorAxis();
     TestVectorPrefixLayout();
+    TestColorFieldSwatch();
     TestDragScalarBadFormat();
     TestPartialStyleCascadeAndInlineOverrides();
     TestVisibilityHiddenVsCollapsed();
