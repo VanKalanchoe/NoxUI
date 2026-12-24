@@ -40,6 +40,7 @@ struct NoxUI_ImplNoxRHI_InitInfo
     uint32_t framesInFlight = 2;
     bool linearColorOutput = true;
     std::string shaderPath; // Optional path to UIPrimitives.slang; falls back to embedded source
+    std::string builtinShaderPath; // Where the embedded source is written for the compiler; written again whenever this build's differs
     NoxUI::UIViewportManager* viewportManager = nullptr;
 };
 
@@ -397,6 +398,8 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         Texture2D tex = loadUITexture(pc.imageHeapIndexOffset + prim.textureIndex);
         SamplerState samp = loadUISampler(pc.samplerSlot);
         float4 sampled;
+        // (the picture is linear where the output is: the tint has to be too, or it is paler than the same colour of a text)
+        const float4 tint = pc.linearColorOutput != 0u ? float4(srgbToLinear(prim.color0.rgb), prim.color0.a) : prim.color0;
         if ((prim.flags & 32u) != 0u && prim.extraOrP2P3.x > 0.01)
         {
             const float2 uvLo = min(prim.uvOrP0P1.xy, prim.uvOrP0P1.zw);
@@ -417,18 +420,18 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
                 accum += tex.SampleLevel(samp, clamp(input.uv + offset, uvLo, uvHi), 0.0) * w;
                 wSum += w;
             }
-            sampled = (accum / wSum) * prim.color0;
+            sampled = (accum / wSum) * tint;
         }
         else if ((prim.flags & 64u) != 0u)
         {
             // Nearest (pixel art): at a texel's centre the linear sampler returns that texel alone.
             float2 texSize;
             tex.GetDimensions(texSize.x, texSize.y);
-            sampled = tex.SampleLevel(samp, (floor(input.uv * texSize) + 0.5) / texSize, 0.0) * prim.color0;
+            sampled = tex.SampleLevel(samp, (floor(input.uv * texSize) + 0.5) / texSize, 0.0) * tint;
         }
         else
         {
-            sampled = tex.Sample(samp, input.uv) * prim.color0;
+            sampled = tex.Sample(samp, input.uv) * tint;
         }
 
         const float2 halfSize = 0.5 * (prim.bounds.zw - prim.bounds.xy);
@@ -778,17 +781,18 @@ float4 fragMain(UIVSOutput input, uniform UIPushConstants pc) : SV_TARGET0
         cmd.setLogicOpEnable(false);
     }
 
-    inline std::string EnsureShaderFile(const std::string& requestedPath)
+    // requestedPath: a shader of the application's own, used as it is. builtinPath: the file for the embedded source.
+    inline std::string EnsureShaderFile(const std::string& requestedPath, const std::string& builtinPath = {})
     {
         std::error_code ec;
         if (!requestedPath.empty() && std::filesystem::exists(requestedPath, ec))
             return requestedPath;
 
-        if (std::filesystem::exists("shaders/UIPrimitives.slang", ec))
+        if (builtinPath.empty() && std::filesystem::exists("shaders/UIPrimitives.slang", ec))
             return "shaders/UIPrimitives.slang";
 
-        std::filesystem::path shaderPath = !requestedPath.empty()
-            ? std::filesystem::path(requestedPath)
+        std::filesystem::path shaderPath = !builtinPath.empty() ? std::filesystem::path(builtinPath)
+            : !requestedPath.empty() ? std::filesystem::path(requestedPath)
             : (std::filesystem::path("shader_cache_noxui") / "noxui_primitives_builtin.slang");
         std::filesystem::path folder = shaderPath.parent_path();
         if (!folder.empty())
@@ -1272,7 +1276,7 @@ inline bool NoxUI_ImplNoxRHI_Init(const NoxUI_ImplNoxRHI_InitInfo& info)
         bd->compiler.setTargetAPI(api);
     }
 
-    const std::string shaderPath = NoxUI::Detail::EnsureShaderFile(info.shaderPath);
+    const std::string shaderPath = NoxUI::Detail::EnsureShaderFile(info.shaderPath, info.builtinShaderPath);
     bd->pipeline = bd->device->createPipeline({
         .type = NRI_PIPELINE_GRAPHICS,
         .shaders = {
