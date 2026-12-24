@@ -224,10 +224,11 @@ namespace NoxUI
             rawPanel->RemoveTab(tabIdx);
             CompactTree();
 
-            // Place floating window so its titlebar is right under the cursor.
+            // Place floating window so its titlebar is right under the cursor (in dock-local coords, clamped below MenuBar).
+            const UIRect& dockBounds = GetBounds();
             UIVec2 spawnPos{
-                pointerPos.x - floatSize.x * 0.35f,
-                pointerPos.y - 14.0f
+                std::max(0.0f, pointerPos.x - dockBounds.Min.x - floatSize.x * 0.35f),
+                std::max(0.0f, pointerPos.y - dockBounds.Min.y - 14.0f)
             };
             FloatPanel(title, content, spawnPos, floatSize, true);
         };
@@ -1340,7 +1341,24 @@ namespace NoxUI
         if (m_SplitterHost)
             m_SplitterHost->Arrange(contentRect);
         if (m_FloatHost)
+        {
+            // Keep every floating window's titlebar reachable inside the dock space (never stuck behind the MenuBar or off-screen).
+            if (contentRect.Width() > 1.0f && contentRect.Height() > 1.0f)
+            {
+                for (const auto& win : m_FloatingWindows)
+                {
+                    if (!win)
+                        continue;
+                    const float w = std::max(win->FixedSize.x, win->MinSize.x);
+                    const float minLeft = -(w - 64.0f);
+                    const float maxLeft = std::max(0.0f, contentRect.Width() - 64.0f);
+                    const float maxTop = std::max(0.0f, contentRect.Height() - 32.0f);
+                    win->AnchorOffsets.Left = std::clamp(win->AnchorOffsets.Left, minLeft, maxLeft);
+                    win->AnchorOffsets.Top = std::clamp(win->AnchorOffsets.Top, 0.0f, maxTop);
+                }
+            }
             m_FloatHost->Arrange(contentRect);
+        }
         if (m_OverlayHost)
             m_OverlayHost->Arrange(contentRect);
     }
@@ -1355,19 +1373,21 @@ namespace NoxUI
         UIVec2 rMax = node->SplitterRect.Max;
         if (SplitterThickness() > 1.0f)
         {
-            // A gap between lifted panels: the page shows through it; a 2 px Accent line in its middle under the mouse / while dragged.
-            if (highlighted)
+            // Draw a subtle 1px $Border hairline at rest so every resizable split is clearly defined,
+            // expanding to a 2px $Accent line on hover/drag.
+            const UIColor lineColor = highlighted
+                ? theme.GetToken("Accent", { 0.95f, 0.96f, 0.98f, 1.0f })
+                : theme.GetToken("Border", { 0.23f, 0.26f, 0.31f, 1.0f });
+            const float halfThick = highlighted ? 1.0f : 0.5f;
+            if (node->SplitDir == UIDockSplitDir::Horizontal)
             {
-                if (node->SplitDir == UIDockSplitDir::Horizontal)
-                {
-                    const float c = (rMin.x + rMax.x) * 0.5f;
-                    drawList.AddRoundedRect({ c - 1.0f, rMin.y }, { c + 1.0f, rMax.y }, theme.GetToken("Accent", { 0.9f, 0.9f, 0.9f, 1.0f }));
-                }
-                else if (node->SplitDir == UIDockSplitDir::Vertical)
-                {
-                    const float c = (rMin.y + rMax.y) * 0.5f;
-                    drawList.AddRoundedRect({ rMin.x, c - 1.0f }, { rMax.x, c + 1.0f }, theme.GetToken("Accent", { 0.9f, 0.9f, 0.9f, 1.0f }));
-                }
+                const float c = (rMin.x + rMax.x) * 0.5f;
+                drawList.AddRoundedRect({ c - halfThick, rMin.y }, { c + halfThick, rMax.y }, lineColor);
+            }
+            else if (node->SplitDir == UIDockSplitDir::Vertical)
+            {
+                const float c = (rMin.y + rMax.y) * 0.5f;
+                drawList.AddRoundedRect({ rMin.x, c - halfThick }, { rMax.x, c + halfThick }, lineColor);
             }
             PaintSplitters(drawList, theme, node->First.get());
             PaintSplitters(drawList, theme, node->Second.get());
@@ -1769,7 +1789,7 @@ namespace NoxUI
                     FloatPanel(
                         title,
                         it->second.Content,
-                        { fw["x"].as<float>(160.0f), fw["y"].as<float>(120.0f) },
+                        { std::max(0.0f, fw["x"].as<float>(160.0f)), std::max(0.0f, fw["y"].as<float>(120.0f)) },
                         { fw["w"].as<float>(440.0f), fw["h"].as<float>(320.0f) },
                         false
                     );

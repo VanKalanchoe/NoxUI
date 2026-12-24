@@ -162,6 +162,21 @@ namespace NoxUI
         {
             AnchorOffsets.Left += e.Delta.x;
             AnchorOffsets.Top += e.Delta.y;
+            // Never allow a floating panel's titlebar to slide above the dock space (behind the MenuBar)
+            // or completely off-screen where it can no longer be dragged or closed.
+            AnchorOffsets.Top = std::max(0.0f, AnchorOffsets.Top);
+            if (UIElement* parent = GetParent())
+            {
+                const UIRect& pb = parent->GetBounds();
+                if (pb.Width() > 1.0f && pb.Height() > 1.0f)
+                {
+                    const float minLeft = -(std::max(FixedSize.x, MinSize.x) - 64.0f);
+                    const float maxLeft = std::max(0.0f, pb.Width() - 64.0f);
+                    const float maxTop = std::max(0.0f, pb.Height() - m_TitleBarHeight);
+                    AnchorOffsets.Left = std::clamp(AnchorOffsets.Left, minLeft, maxLeft);
+                    AnchorOffsets.Top = std::clamp(AnchorOffsets.Top, 0.0f, maxTop);
+                }
+            }
             auto cb = OnDragMove;
             if (cb)
                 cb(e.Position);
